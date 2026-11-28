@@ -18,7 +18,7 @@
 - **Hypotheses ruled out, with the evidence:**
   - (a) The citation and post-checks use another permission scope. Ruled out: every layer uses `build_accessible_document_filter` with direct user grants. The rejections are validator verdicts, and the chro answer on ND-EXEC-001 (PRIVATE, granted) kept its citation.
   - (b) The model refuses because of the CONFIDENTIAL/RESTRICTED labels. Ruled out: all 14 drafts state the value; none refuses.
-  - (c) The claim-relevance threshold 0.78 or the token ratio 0.99 is uncalibrated. Ruled out as the cause: claim similarities were 0.834-0.893, and prompts were 2.2-2.3k tokens. The validator does misjudge table numbers, but through the number rule above, not a threshold.
+  - (c) The claim-relevance threshold 0.78 or the token ratio 0.99 is uncalibrated. Ruled out as the cause: claim similarities were 0.789-0.893 (threshold 0.78), and prompts were 2.25-2.54k tokens. The validator does misjudge table numbers, but through the number rule above, not a threshold.
   - (d) EVAL_AS_OF_DATE or the lifecycle filter drops ND-EXEC-001 (effective 2027-01-01). Ruled out: its chunks are sources 1 and 2. Authority only orders tied candidates, and only DRAFT documents are filtered.
   - (e) The cap of 2 chunks per document cuts the value. Ruled out: the value-bearing chunk is source 1 in every failure.
 - **Also seen, not changed:** the PDF text wraps the code EXEC-2027-R7 at its hyphen (`EXEC-2027-` / `R7`), so the chunk never holds the code as one string.
