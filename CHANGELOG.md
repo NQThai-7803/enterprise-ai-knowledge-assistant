@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Numbers in bare table cells -- 2026-11-29
+
+- **Added:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` (off by default). In simple mode's number check, a claim's value is supported by the same value written bare in its source (a table whose unit is in its header), and only a real unit counts as a unit.
+- **Tests:** `tests/unit/test_unitless_evidence_numbers.py` (made-up text).
+- **Eval:** `EVAL_UNITLESS_NUMBERS` in `scripts/eval/compose.uat-eval.yaml`; results in `docs/design/unitless-evidence-numbers.md`.
+
 ### Corpus v3 -- 2026-11-28
 
 - **Added:** `EVAL_AS_OF_DATE` (eval stacks only; unset keeps the database date; production refuses it).

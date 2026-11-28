@@ -1,5 +1,13 @@
 # Project Status
 
+## Numbers in bare table cells: corpus v3 controls -- 2026-11-29
+
+- **Cause** of the 6 controls with NO_ANSWER: the simple mode number check (normalized path) took the word after a number for its unit. A table gives its unit once, in a header, so the right value was rejected as contradicted. Retrieval, permissions, the prompt, the thresholds and the as-of date were ruled out.
+- **Fix:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED`, off by default.
+  - Corpus v3 with the flag: controls 7/7 with the right values, the 13 negatives still NO_ANSWER, and the 10-account matrix unchanged.
+  - Dev sets, 2 rounds: leaks 0, no set up in false answers + wrong values, ND-018 fixed in both rounds.
+- **Owner:** whether the flag becomes the default.
+
 ## Corpus v3: grants by name, 10 accounts, EVAL_AS_OF_DATE -- 2026-11-28
 
 - **Manifest (repo copy):**
