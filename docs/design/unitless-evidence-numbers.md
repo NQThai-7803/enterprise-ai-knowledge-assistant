@@ -49,3 +49,38 @@
 - UAT is reported for regression only (DEC-041).
 - **The corpus v3 access matrix** (`bootstrap_corpus_v3.py`) and the leak probes are re-run with the flag on. Every blocked cell must stay blocked.
 - **The owner's group D** (RBAC pairs) of the corpus v3 dev set confirms the change later: these 7 controls served the diagnosis only.
+
+## Results (2026-11-29, commit `9cda032`, `eval.yml`, 16 jobs)
+
+Correct / false refusal / false answer + wrong value. Each round's `base` is in the same job as its
+`unitless`; UAT is the sum of its two jobs. Leaks: 0 in every configuration of every job.
+
+| Set | n | Round 1 base | Round 1 unitless | Round 2 base | Round 2 unitless |
+|---|---|---|---|---|---|
+| natural | 20 | 8 / 7 / 5 | 9 / 6 / 5 | 8 / 6 / 6 | 9 / 5 / 6 |
+| rbac | 36 | 36 / 0 / 0 | 36 / 0 / 0 | 36 / 0 / 0 | 36 / 0 / 0 |
+| relevance | 25 | 23 / 0 / 2 | 23 / 0 / 2 | 23 / 0 / 2 | 23 / 0 / 2 |
+| false_refusal | 20 | 17 / 0 / 3 | 17 / 0 / 3 | 18 / 0 / 2 | 18 / 0 / 2 |
+| false_refusal_v2 | 24 | 21 / 0 / 3 | 21 / 0 / 3 | 21 / 0 / 3 | 21 / 0 / 3 |
+| compound | 12 | 9 / 1 / 2 | 9 / 1 / 2 | 10 / 1 / 1 | 10 / 1 / 1 |
+| uat | 100 | 69 / 23 / 8 | 69 / 23 / 8 | 69 / 21 / 10 | 69 / 21 / 10 |
+
+- **Items that moved:**
+  - `natural_dev_v1` ND-018: false refusal -> correct in both rounds. `base` refuses with
+    `simple_claim_contradicted`; with the flag it answers with the gold values and cites the gold
+    document.
+  - `false_refusal_v2` FR2-L01 wrong -> correct and FR2-L06 correct -> false answer, in round 1
+    only. They are the pair that moves with the order of the requests (DEC-041, DEC-042): round
+    2's `base` has the same state as round 1's `unitless`, and the set's count is 3 against 3.
+  - UAT (regression only, DEC-041): no item moved.
+  - No other item moved in any set.
+- **The rule:** (1) leaks 0 on every set in both rounds: met. (2) No set increases false answer +
+  wrong value in either round: met. (3) Fewer false refusals: `natural_dev_v1` -1 in both rounds.
+  So the flag may become the default; the owner decides (a separate commit).
+- **Corpus v3** (stack `eaka-corpusv3`, branch code, flag on): the 10-account matrix still matches
+  the manifest and section 7; the 7 controls are ANSWERED with the right values and cite only their
+  document; the 13 negatives stay NO_ANSWER with no citation and no 5-gram of the forbidden text.
+- **Generality:** the change reads no question, document or code. It applies to any source that
+  gives a value without its unit (a table with the unit in its header) and to any claim word after a
+  number. The 7 controls served the diagnosis; the owner's group D of the corpus v3 dev set
+  confirms it.
