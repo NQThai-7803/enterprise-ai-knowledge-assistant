@@ -1,5 +1,12 @@
 # Project Status
 
+## BR-17: background answers for the streaming chat -- 2026-11-29
+
+- **Design:** ADR 0006, DEC-043 (proposed). A `chat-worker` (queue `chat`, concurrency 1) runs the answer of `POST .../messages/stream`. The API commits the question and an empty answer as `PENDING`, then relays the answer's events from Redis. A client that leaves no longer loses the answer.
+- **API:** resume `GET /chat/messages/{id}/events` (`Last-Event-ID`, `snapshot` once the events expired), `GET /chat/active`, `POST /chat/messages/{id}/cancel`; messages carry `status` and `error_code`; `409 CHAT_GENERATION_IN_PROGRESS`.
+- **Unchanged:** answers are published only after validation; the synchronous `POST .../messages` used by the eval.
+- **Tests:** `tests/api/test_chat_background_jobs.py` (disconnect, resume, snapshot, 404 for others, 409, cancel, worker death, permissions at job start); the streaming tests run through the job.
+
 ## Numbers in bare table cells: corpus v3 controls -- 2026-11-29
 
 - **Cause** of the 6 controls with NO_ANSWER: the simple mode number check (normalized path) took the word after a number for its unit. A table gives its unit once, in a header, so the right value was rejected as contradicted. Retrieval, permissions, the prompt, the thresholds and the as-of date were ruled out.

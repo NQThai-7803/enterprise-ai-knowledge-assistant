@@ -590,6 +590,7 @@ Behavior:
 - History returns USER and ASSISTANT messages only, ordered by `created_at ASC, id ASC`.
 - SYSTEM messages are hidden.
 - Assistant messages include `citations` for the current page, loaded in a batch query.
+- Every message has `status` and `error_code` (BR-17, see "BR-17 message status"): an answer still `PENDING` or `STREAMING` is listed with empty `content`, and its question has the same status.
 - Every message has `grounding_status` (BR-3): `ANSWERED` or `NO_ANSWER` on an ASSISTANT message, as returned when it was sent; `null` on USER messages and on ASSISTANT messages stored before migration `20261120_0013`. The `assistant_message` of `POST .../messages` carries the same field; the stream's `message.completed` already has `grounding_status` at the top level. Example:
 
   ```json
@@ -703,6 +704,24 @@ Inline answer markers are public numeric markers `[1]`, `[2]`, and match `citati
 
 ### POST `/chat/sessions/{session_id}/messages/stream`
 
+**BR-17 (2026-11-29, ADR 0006, DEC-043): the answer runs as a background job, apart from this
+connection.** The endpoint stores the question and an empty answer as `PENDING`, commits, queues
+the job on the Celery `chat` queue and streams the answer's events from its Redis Stream. A client
+that disconnects only stops reading: the job still finishes and stores the answer, and the client
+resumes with `GET /chat/messages/{message_id}/events`. What changed for a client:
+
+- Errors found before the job starts are JSON error responses, not SSE events: `404
+  CHAT_SESSION_NOT_FOUND`, `409 CHAT_GENERATION_IN_PROGRESS` (one running answer per user),
+  `422`, `429`.
+- `stream.started` also carries `message_id` (the answer) and `user_message_id` (the question).
+- Each event's SSE `id` is its Redis Stream entry id (`<milliseconds>-<sequence>`, increasing).
+  `heartbeat` has no `id`.
+- `?include_status=true` adds the `status` events (below). Without it the stream holds only the
+  events listed in this section, as before.
+- A failed or cancelled answer leaves the pair stored with `status` `FAILED` / `CANCELLED` and an
+  empty answer content; a disconnect no longer cancels anything.
+- The rest of this section (event payloads, the buffer-after-validation rule) is unchanged.
+
 TASK-027 adds a backward-compatible SSE transport for chat answers. The existing `POST /chat/sessions/{session_id}/messages` endpoint keeps its JSON request, JSON response, status code, and error contract.
 
 TASK-029 conversation memory behavior is identical for streaming and non-streaming chat because both endpoints call the same grounded answer service after authentication and rate limiting.
@@ -785,11 +804,76 @@ TASK-027 deliberately emits the validated final answer as one delta. It does not
 
 The stream never sends API keys, provider headers, raw provider events, raw provider response bodies, prompts, retrieved context, chunk text, citation source registries, SQL details, stack traces, or internal exceptions.
 
-Persistence behavior matches the grounded Chat service: the USER message, ASSISTANT message, citations, and audit events are committed atomically only after retrieval, generation, grounding, citation validation, and final persistence succeed. Provider failure, grounding failure, citation failure, timeout, or disconnect persists no partial ASSISTANT message.
+Persistence (BR-17): the USER message and an empty ASSISTANT message are committed as `PENDING` before the stream starts. The job writes the answer content, `grounding_status`, `segments`, citations and audit events onto that ASSISTANT row in one transaction, only after retrieval, generation, grounding and citation validation succeed. On a provider, grounding or citation failure, a timeout or a cancel, no partial answer content is stored: the pair is `FAILED` or `CANCELLED`.
 
-Client disconnect is the TASK-027 stop-generation mechanism. The serving instance cancels active provider work where the underlying coroutine is cancellable and closes the HTTP stream. A cross-instance cancel endpoint is not included.
+Stopping an answer is `POST /chat/messages/{message_id}/cancel`. A disconnect does not stop it.
 
-Reverse proxies must disable buffering for SSE, avoid caching, and use a read timeout longer than `LLM_STREAM_MAX_DURATION_SECONDS` plus deployment margin.
+Reverse proxies must disable buffering for SSE (this endpoint and `GET /chat/messages/{message_id}/events`), avoid caching, and use a read timeout longer than `LLM_STREAM_HEARTBEAT_SECONDS` plus margin: the server sends a heartbeat at that interval while it waits.
+
+### BR-17 message status
+
+Every message has `status` and `error_code` (migration `20261129_0015`):
+
+| `status` | Meaning |
+|---|---|
+| `PENDING` | stored, waiting for the chat worker |
+| `STREAMING` | the worker is generating and validating the answer |
+| `COMPLETED` | finished; every message stored before BR-17 and every `POST .../messages` answer |
+| `FAILED` | the job failed; `error_code` says why (below) |
+| `CANCELLED` | cancelled by its owner |
+
+- A question and its answer always have the same status.
+- An answer's `content` is empty until it is `COMPLETED`: the answer is only published once it is validated, so there is no partial content to show.
+- `error_code` on a `FAILED` answer is a safe code: `CHAT_GENERATION_TIMEOUT` (ran longer than `CHAT_GENERATION_TIMEOUT_SECONDS`), `CHAT_GENERATION_EXPIRED` (still queued after that long), `CHAT_GENERATION_INTERRUPTED` (its worker stopped while it ran), `CHAT_USER_INACTIVE` (the account was locked before it started), `CHAT_GENERATION_ENQUEUE_FAILED`, `CHAT_GENERATION_FAILED`, or a chat/LLM/citation code of `API_ERROR_CODES.md`.
+- Only `COMPLETED` pairs are conversation memory for later questions.
+- The worker reads the owner and the owner's permissions from the database when the job starts. A role, department or grant change made before that applies; the job never takes a permission scope from the request. Logging out or a revoked refresh token does not stop a job.
+
+### BR-17 events
+
+The stream of `POST .../messages/stream` and of `GET /chat/messages/{message_id}/events` is, in order:
+
+```text
+stream.started -> status(PENDING) -> status(STREAMING) -> heartbeat*
+  -> message.delta -> citations.ready? -> status(COMPLETED) -> message.completed
+  |  status(FAILED) -> stream.error
+  |  status(CANCELLED) -> stream.cancelled
+```
+
+- `status`: `{ "message_id": "uuid", "status": "PENDING" | "STREAMING" | "COMPLETED" | "FAILED" | "CANCELLED", "error_code"?: "..." }`. The last `status` comes right before the terminal event, so the terminal event is always the last one.
+- `snapshot` (only from `GET .../events`): `{ "session_id": "uuid", "message": <the message as in GET /chat/sessions/{id}, with status, content, segments and citations> }`, sent alone when the events have expired (`CHAT_EVENT_STREAM_TTL_SECONDS` after the end) or when the client asks after the terminal event. The stream closes after it.
+- `stream.cancelled`: `{ "code": "CHAT_GENERATION_CANCELLED", "message": "...", "retryable": false }`.
+- Payloads of `stream.started`, `message.delta`, `citations.ready`, `message.completed` and `stream.error` are those described above (with `segments`, `break_after` and `evidence_spans`).
+
+### GET `/chat/messages/{message_id}/events`
+
+SSE. Resumes the answer's events after `Last-Event-ID` (header) or `?after=` (query; the header wins), both a Redis Stream id `<milliseconds>-<sequence>`. Without either it starts from the first event. Always includes `status` events.
+
+- Owner only: another user, Admin included, and an unknown id get `404 CHAT_MESSAGE_NOT_FOUND`.
+- The answer is identified by the `message_id` of `stream.started`.
+- Events after the given id are sent once each, in order, up to the terminal event. The stream closes after it.
+- Expired events give one `snapshot` from the database.
+- Headers as for `POST .../messages/stream`.
+
+### GET `/chat/active`
+
+The current user's answers that are `PENDING` or `STREAMING` (at most one), for a badge and to resume:
+
+```json
+{ "data": [ { "message_id": "uuid", "session_id": "uuid", "status": "STREAMING",
+              "created_at": "2026-11-29T08:00:00Z" } ], "meta": null }
+```
+
+Answers that went stale (still queued after `CHAT_GENERATION_TIMEOUT_SECONDS`, or running a minute past it) are failed first and not listed.
+
+### POST `/chat/messages/{message_id}/cancel`
+
+Cancels a running answer. Idempotent.
+
+- `200` with `{ "data": { "message_id", "session_id", "status", "error_code" } }`.
+  - A `PENDING` or `STREAMING` answer becomes `CANCELLED` with its question. It is audited (`CHAT_GENERATION_CANCELLED`, actor = the owner), and `status` + `stream.cancelled` are added to its events.
+  - The worker stops at the pipeline's next safe point: nothing is written before its last step, which checks the status again under a row lock.
+  - An answer that already ended returns its status unchanged and records nothing.
+- Owner only: `404 CHAT_MESSAGE_NOT_FOUND` for anyone else.
 
 TASK-026 multi-LLM behavior:
 
@@ -970,6 +1054,8 @@ The stable `event_type` values (`app/audit/events.py`, `AuditEventType`). The fi
 | `CHAT_SESSION_CREATED` / `CHAT_SESSION_DELETED` | chat session changes | `CHAT_SESSION` |
 | `CHAT_QUESTION_SUBMITTED` | a question is stored | `CHAT_MESSAGE` |
 | `CHAT_ANSWER_GENERATED` / `CHAT_NO_ANSWER_GENERATED` | an answer is stored, `ANSWERED` / `NO_ANSWER` | `CHAT_MESSAGE` |
+| `CHAT_GENERATION_CANCELLED` | BR-17: the owner cancels a running answer (actor = the owner) | `CHAT_MESSAGE` |
+| `CHAT_GENERATION_FAILED` | BR-17: a background answer ends `FAILED` (outcome `FAILURE`, `error_code` set, actor = the answer's owner) | `CHAT_MESSAGE` |
 | `FEEDBACK_UPSERTED` | feedback is set or changed | `FEEDBACK` |
 
 Audit items never include the client IP address or raw headers.

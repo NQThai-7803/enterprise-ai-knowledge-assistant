@@ -52,9 +52,18 @@
 | LLM_PROVIDER_UNAVAILABLE | 503 | Selected LLM provider or network is unavailable |
 | LLM_PROVIDER_BAD_RESPONSE | 502 | Selected LLM provider returned malformed or empty data |
 | LLM_REQUEST_REJECTED | 502 | Selected LLM provider rejected the request safely |
-| STREAM_TIMEOUT | SSE event | Streaming chat exceeded the configured maximum duration |
-| STREAM_INTERNAL_ERROR | SSE event | Streaming chat failed after headers were sent; details are sanitized |
-| STREAM_CANCELLED | SSE event | Streaming chat was cancelled before completion |
+| CHAT_MESSAGE_NOT_FOUND | 404 | BR-17: the chat message does not exist or belongs to another user |
+| CHAT_GENERATION_IN_PROGRESS | 409 | BR-17: the user already has an answer PENDING or STREAMING |
+| CHAT_GENERATION_TIMEOUT | SSE event / `error_code` | BR-17: the answer ran longer than `CHAT_GENERATION_TIMEOUT_SECONDS` |
+| CHAT_GENERATION_EXPIRED | SSE event / `error_code` | BR-17: the answer was still queued after `CHAT_GENERATION_TIMEOUT_SECONDS` |
+| CHAT_GENERATION_INTERRUPTED | SSE event / `error_code` | BR-17: its worker stopped while the answer ran |
+| CHAT_GENERATION_ENQUEUE_FAILED | SSE event / `error_code` | BR-17: the job could not be queued |
+| CHAT_GENERATION_FAILED | SSE event / `error_code` | BR-17: the job failed unexpectedly; details are sanitized |
+| CHAT_GENERATION_CANCELLED | SSE event | BR-17: the owner cancelled the answer (`stream.cancelled`) |
+| CHAT_USER_INACTIVE | SSE event / `error_code` | BR-17: the account was locked before the answer started |
+| STREAM_TIMEOUT | SSE event | Before BR-17: streaming chat exceeded the configured maximum duration (no longer sent) |
+| STREAM_INTERNAL_ERROR | SSE event | Before BR-17: streaming chat failed after headers were sent (no longer sent) |
+| STREAM_CANCELLED | SSE event | Before BR-17: streaming chat was cancelled before completion (no longer sent) |
 | DATABASE_UNAVAILABLE | 503 | Database is unavailable |
 | RATE_LIMIT_EXCEEDED | 429 | Too many requests; response includes `Retry-After` |
 | INTERNAL_ERROR | 500 | Unexpected error |
@@ -109,6 +118,16 @@ No new HTTP endpoint is added for pipeline error inspection in TASK-015.
 Legacy TASK-019 internal aliases remain covered for backward-compatible tests and fakes: `LLM_TIMEOUT`, `LLM_AUTHENTICATION_FAILED`, `LLM_RATE_LIMITED`, `LLM_RESPONSE_INVALID`, and `LLM_GENERATION_FAILED`.
 
 Provider bodies, prompts, questions, answers, context, API keys, authorization headers, endpoint credentials, SQL details, and stack traces are not returned.
+
+BR-17 (DEC-043): `CHAT_GENERATION_IN_PROGRESS` (`409`) uses the standard error envelope (`API_SPEC.md` section 3, the BR-10 format) with `details: null`:
+
+```json
+{ "error": { "code": "CHAT_GENERATION_IN_PROGRESS",
+             "message": "Another answer is still being generated; wait for it or cancel it.",
+             "details": null, "request_id": null } }
+```
+
+`CHAT_MESSAGE_NOT_FOUND` (`404`) answers a missing message, one of another user (Admin included) and a USER message id alike. The `CHAT_GENERATION_*` and `CHAT_USER_INACTIVE` codes appear in `stream.error` and in a `FAILED` message's `error_code`; `retryable` is true for `TIMEOUT`, `EXPIRED`, `INTERRUPTED` and `ENQUEUE_FAILED`.
 
 TASK-027 SSE errors use the same safe chat/LLM/citation codes inside `stream.error` after SSE headers have been sent. `STREAM_TIMEOUT`, `STREAM_INTERNAL_ERROR`, and `STREAM_CANCELLED` are stream-event codes, not JSON error-envelope HTTP responses.
 ## TASK-020 citation errors

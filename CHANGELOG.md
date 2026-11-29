@@ -6,6 +6,21 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### BR-17: background answers for the streaming chat -- 2026-11-29
+
+- **Added:** `chat-worker` (Celery queue `chat`), `app/workers/chat_tasks.py`, `app/services/chat_generation_service.py`, `app/chat/event_stream.py` (Redis Stream `chat:msg:{message_id}`).
+- **Added:** `GET /chat/messages/{message_id}/events`, `GET /chat/active`, `POST /chat/messages/{message_id}/cancel`; message `status` and `error_code` (migration `20261129_0015`, with `started_at` and `reply_to_message_id`).
+- **Added:** error codes `CHAT_MESSAGE_NOT_FOUND`, `CHAT_GENERATION_IN_PROGRESS` and the `CHAT_GENERATION_*` failure codes; audit `CHAT_GENERATION_CANCELLED`, `CHAT_GENERATION_FAILED`.
+- **Added:** settings `CELERY_CHAT_QUEUE`, `CHAT_GENERATION_TIMEOUT_SECONDS`, `CHAT_EVENT_STREAM_TTL_SECONDS`; compose `CHAT_WORKER_CONCURRENCY`.
+- **Changed:** `POST .../messages/stream` runs its answer as a job and relays its events.
+  - Errors before the stream are JSON responses (a foreign session is `404`).
+  - `stream.started` carries `message_id` and `user_message_id`.
+  - Event ids are Redis Stream ids.
+  - `status` events only with `?include_status=true`.
+  - A disconnect no longer cancels the answer.
+- **Changed:** conversation memory reads finished (`COMPLETED`) pairs only.
+- **Docs:** ADR 0006, DEC-043, API_SPEC, API_ERROR_CODES, ARCHITECTURE, DEPLOYMENT, ENVIRONMENT_VARIABLES, `docs/ui/BR-17-contract.md`.
+
 ### Numbers in bare table cells -- 2026-11-29
 
 - **Added:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` (off by default). In simple mode's number check, a claim's value is supported by the same value written bare in its source (a table whose unit is in its header), and only a real unit counts as a unit.

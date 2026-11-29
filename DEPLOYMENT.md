@@ -31,6 +31,7 @@ Nginx
 
 - backend
 - worker
+- chat-worker (BR-17, ADR 0006: answers of the streaming chat; exactly one container, `CHAT_WORKER_CONCURRENCY` processes; it takes the API's LLM and RAG settings)
 - postgres
 - redis
 - frontend

@@ -101,6 +101,11 @@ app/
 - Xử lý document bất đồng bộ.
 - Retry có kiểm soát.
 - Cập nhật trạng thái và error message.
+- BR-17 (ADR 0006): worker `chat` riêng (service compose `chat-worker`, queue `chat`, `--concurrency ${CHAT_WORKER_CONCURRENCY:-1}`).
+  - Nó sinh câu trả lời cho `POST .../messages/stream`: cùng `GroundedAnswerService` như đường đồng bộ, dựng bằng `app/services/answer_service_factory.py`.
+  - Nó ghi event vào Redis Stream `chat:msg:{message_id}`; API chỉ đọc lại các event đó cho client (`app/services/chat_generation_service.py`).
+  - Khi khởi động, worker chuyển tin đang `STREAMING` của lượt chạy trước sang `FAILED`. Vì vậy chỉ chạy một container `chat`.
+  - `POST .../messages` (eval) vẫn chạy đồng bộ trong API.
 
 ## 4. Dependency rules
 

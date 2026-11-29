@@ -1213,3 +1213,21 @@ That job has no complete `2a`, and it was not run a third time: the rule needs b
 - UAT 2a, PR #59 jobs against round 2: Q003, Q020, Q031, Q057, Q074, Q076, Q080.
 
 The UAT gain of 2a is no larger than the variation of base between jobs.
+
+## DEC-043 — BR-17: answers of the streaming chat run as a background job (2026-11-29)
+
+**Status: proposed in PR, waiting for the owner's review of the content.** Design: ADR 0006.
+
+- **Problem:** `POST .../messages/stream` generated the answer inside the SSE request. A client that changed page aborted it and the answer was lost.
+- **Decision:** a Celery queue `chat` with its own worker (`chat-worker`, concurrency 1 by default) runs the answer.
+  - The API stores the question and an empty answer as `PENDING` and commits before it streams.
+  - The worker writes the events to the Redis Stream `chat:msg:{message_id}`; any connection relays them, and `GET /chat/messages/{id}/events` resumes after `Last-Event-ID`.
+  - Status `PENDING -> STREAMING -> COMPLETED | FAILED | CANCELLED`, shared by the question and its answer; only `COMPLETED` pairs are conversation memory.
+  - Endpoints `GET /chat/messages/{id}/events`, `GET /chat/active`, `POST /chat/messages/{id}/cancel`; owner only, everyone else `404`.
+  - One running answer per user (`409 CHAT_GENERATION_IN_PROGRESS`).
+  - Timeout `CHAT_GENERATION_TIMEOUT_SECONDS`; the worker's start-up sweep fails answers left `STREAMING`.
+  - Audit `CHAT_GENERATION_CANCELLED` and `CHAT_GENERATION_FAILED` (BR-11).
+- **Kept:** answers are only published after validation (buffer after validation), so there is no partial content. The synchronous `POST .../messages`, which the eval uses, does not go through the job.
+- **Rejected:** a task inside the API process (ADR 0006, Options). It needs no extra memory, but loses running answers on every API restart, and the GPU limit would be per API process.
+- **Limits:** one `chat-worker` container (the sweep assumes it). A job lost in the broker stays `PENDING` until it expires. The current frontend gets no `status` events unless it asks for them (`?include_status=true`). The UI contract is `docs/ui/BR-17-contract.md`.
+
