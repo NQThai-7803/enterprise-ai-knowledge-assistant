@@ -19,6 +19,7 @@
   - A lease per worker before running more than one `chat-worker` container (the start-up sweep assumes one).
   - The admin monitoring still reports `LLM_STREAM_MAX_DURATION_SECONDS`, which no longer bounds the stream.
   - Memory: the chat worker holds its own e5-small (about 0.85 GiB once it has answered), next to the api's copy.
+  - UI: the chat page does not yet resume the SSE by itself when the network drops mid-answer (the backend supports it: `GET /chat/messages/{id}/events` with `Last-Event-ID`, BR-17 contract section 4).
 
 ## Numbers in bare table cells (corpus v3 controls) -- 2026-11-29
 
