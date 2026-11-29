@@ -6,6 +6,8 @@ export type DocumentPermissionLevel = "VIEW" | "EDIT" | "MANAGE";
 export type FeedbackRating = "HELPFUL" | "NOT_HELPFUL";
 export type ChatMessageRole = "USER" | "ASSISTANT";
 export type GroundingStatus = "ANSWERED" | "NO_ANSWER";
+/** BR-17: a question and its answer share one status; the answer has content only once COMPLETED. */
+export type ChatMessageStatus = "PENDING" | "STREAMING" | "COMPLETED" | "FAILED" | "CANCELLED";
 export type DocumentLifecycleStatus = "ACTIVE" | "SUPERSEDED" | "ARCHIVED" | "DRAFT";
 
 export interface PaginationMeta {
@@ -167,6 +169,26 @@ export interface ChatMessage {
   grounding_status: GroundingStatus | null;
   /** null on USER, NO_ANSWER and answers stored before the segments migration. */
   segments?: AnswerSegment[] | null;
+  /** BR-17: absent from an API before it; treat absent as COMPLETED. */
+  status?: ChatMessageStatus;
+  /** BR-17: why a FAILED answer failed (API_ERROR_CODES.md). */
+  error_code?: string | null;
+}
+
+/** BR-17 `GET /chat/active`: the user's answer still running (at most one). */
+export interface ActiveChatAnswer {
+  message_id: string;
+  session_id: string;
+  status: "PENDING" | "STREAMING";
+  created_at: string;
+}
+
+/** BR-17 `POST /chat/messages/{id}/cancel`. */
+export interface ChatCancelResult {
+  message_id: string;
+  session_id: string;
+  status: ChatMessageStatus;
+  error_code: string | null;
 }
 
 export interface ChatSessionSummary {
@@ -304,6 +326,9 @@ export interface StreamStartedPayload {
   provider?: string | null;
   model?: string | null;
   strategy: "buffer_after_validation";
+  /** BR-17: the answer (key for events and cancel) and the question. */
+  message_id?: string;
+  user_message_id?: string;
 }
 
 export interface MessageDeltaPayload {
@@ -334,20 +359,37 @@ export interface StreamErrorPayload {
   retryable: boolean;
 }
 
+/** BR-17: sent with `?include_status=true` and always on `/chat/messages/{id}/events`. */
+export interface StreamStatusPayload {
+  message_id: string;
+  status: ChatMessageStatus;
+  error_code?: string | null;
+}
+
+/** BR-17: the stored message, alone, when the events expired or ended before the resume. */
+export interface StreamSnapshotPayload {
+  session_id: string;
+  message: ChatMessage;
+}
+
 export type StreamEventName =
   | "stream.started"
   | "heartbeat"
+  | "status"
   | "message.delta"
   | "citations.ready"
   | "message.completed"
   | "stream.error"
-  | "stream.cancelled";
+  | "stream.cancelled"
+  | "snapshot";
 
 export type StreamEvent =
   | { event: "stream.started"; id?: string; data: StreamStartedPayload }
   | { event: "heartbeat"; id?: string; data: Record<string, never> }
+  | { event: "status"; id?: string; data: StreamStatusPayload }
   | { event: "message.delta"; id?: string; data: MessageDeltaPayload }
   | { event: "citations.ready"; id?: string; data: CitationsReadyPayload }
   | { event: "message.completed"; id?: string; data: MessageCompletedPayload }
   | { event: "stream.error"; id?: string; data: StreamErrorPayload }
-  | { event: "stream.cancelled"; id?: string; data: StreamErrorPayload };
+  | { event: "stream.cancelled"; id?: string; data: StreamErrorPayload }
+  | { event: "snapshot"; id?: string; data: StreamSnapshotPayload };

@@ -7,10 +7,12 @@ import {
   setStoredTokens,
 } from "./tokenStore";
 import type {
+  ActiveChatAnswer,
   AdminSystemResponse,
   AuditLogListResponse,
   AuthenticatedUser,
   ChatAnswerResponse,
+  ChatCancelResult,
   ChatSessionDetail,
   ChatSessionSummary,
   DataResponse,
@@ -282,6 +284,14 @@ export const apiClient = {
         body: payload,
         timeoutMs: 150_000,
       });
+    },
+    /** BR-17: the answer still running, if any (at most one per user). */
+    active() {
+      return request<{ data: ActiveChatAnswer[]; meta: null }>("/chat/active");
+    },
+    /** BR-17: the only way to stop an answer; idempotent. */
+    cancel(messageId: string) {
+      return request<DataResponse<ChatCancelResult>>(`/chat/messages/${messageId}/cancel`, { method: "POST" });
     },
   },
   feedback: {

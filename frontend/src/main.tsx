@@ -6,6 +6,7 @@ import { App } from "./app/App";
 import { AuthProvider } from "./features/auth/AuthProvider";
 import { ToastProvider } from "./components/feedback/ToastProvider";
 import { ErrorBoundary } from "./components/feedback/ErrorBoundary";
+import { RunningAnswersProvider } from "./features/chat/runningAnswers";
 import "./styles/index.css";
 
 const queryClient = new QueryClient({
@@ -22,13 +23,15 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <ToastProvider>
-          <AuthProvider>
-            <BrowserRouter>
-              <App />
-            </BrowserRouter>
-          </AuthProvider>
-        </ToastProvider>
+        <RunningAnswersProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <BrowserRouter>
+                <App />
+              </BrowserRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </RunningAnswersProvider>
       </QueryClientProvider>
     </ErrorBoundary>
   </React.StrictMode>,

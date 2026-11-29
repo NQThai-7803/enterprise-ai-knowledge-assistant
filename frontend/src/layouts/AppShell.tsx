@@ -23,6 +23,7 @@ import { roleLabel } from "../lib/permissions";
 import { useAuth } from "../features/auth/AuthProvider";
 import { safeErrorMessage } from "../api/errors";
 import { useToast } from "../components/feedback/ToastProvider";
+import { useAnswerNotifications } from "../features/chat/backgroundAnswers";
 
 interface NavItem {
   to: string;
@@ -72,6 +73,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const { pushToast } = useToast();
   const [mobileOpen, setMobileOpen] = useState(false);
+  useAnswerNotifications();
 
   const readyQuery = useQuery({
     queryKey: ["health", "ready"],

@@ -1,5 +1,10 @@
 import type { Citation, MessageCompletedPayload, StreamErrorPayload, StreamEvent } from "../../api/types";
 
+/** What the page needs of a finished answer: from message.completed, or from a BR-17 snapshot. */
+export type CompletedAnswer = Pick<MessageCompletedPayload, "message_id" | "segments"> & {
+  grounding_status: MessageCompletedPayload["grounding_status"] | null;
+};
+
 export type ChatStreamStatus =
   | "idle"
   | "connecting"
@@ -17,8 +22,11 @@ export interface ChatStreamState {
   strategy: "buffer_after_validation" | null;
   content: string;
   citations: Citation[];
-  completed: MessageCompletedPayload | null;
+  completed: CompletedAnswer | null;
   error: StreamErrorPayload | null;
+  /** BR-17: the answer's id (stream.started, or the one resumed): the key for events and cancel. */
+  messageId: string | null;
+  userMessageId: string | null;
   lastEventId: string | null;
   sequence: number;
   terminal: boolean;
@@ -34,13 +42,15 @@ export const initialChatStreamState: ChatStreamState = {
   citations: [],
   completed: null,
   error: null,
+  messageId: null,
+  userMessageId: null,
   lastEventId: null,
   sequence: 0,
   terminal: false,
 };
 
-export function connectingChatStreamState(): ChatStreamState {
-  return { ...initialChatStreamState, status: "connecting" };
+export function connectingChatStreamState(messageId: string | null = null): ChatStreamState {
+  return { ...initialChatStreamState, status: "connecting", messageId };
 }
 
 export function applyChatStreamEvent(
@@ -59,11 +69,14 @@ export function applyChatStreamEvent(
       provider: event.data.provider ?? null,
       model: event.data.model ?? null,
       strategy: event.data.strategy,
+      messageId: event.data.message_id ?? state.messageId,
+      userMessageId: event.data.user_message_id ?? state.userMessageId,
       lastEventId: event.id ?? state.lastEventId,
     };
   }
 
-  if (event.event === "heartbeat") {
+  // BR-17 status: the terminal event that follows carries the outcome.
+  if (event.event === "heartbeat" || event.event === "status") {
     return {
       ...state,
       lastEventId: event.id ?? state.lastEventId,
@@ -101,9 +114,33 @@ export function applyChatStreamEvent(
       content: event.data.content,
       citations: event.data.citations,
       completed: event.data,
+      messageId: event.data.message_id,
       lastEventId: event.id ?? state.lastEventId,
       terminal: true,
     };
+  }
+
+  if (event.event === "snapshot") {
+    const { message } = event.data;
+    const ended = { ...state, messageId: message.id, lastEventId: event.id ?? state.lastEventId, terminal: true };
+    if (message.status === "COMPLETED") {
+      return {
+        ...ended,
+        status: "completed",
+        content: message.content,
+        citations: message.citations,
+        completed: { message_id: message.id, grounding_status: message.grounding_status, segments: message.segments },
+      };
+    }
+    if (message.status === "CANCELLED") {
+      return { ...ended, status: "cancelled", error: { code: "CHAT_GENERATION_CANCELLED", message: "", retryable: false } };
+    }
+    if (message.status === "FAILED") {
+      const code = message.error_code ?? "CHAT_GENERATION_FAILED";
+      return { ...ended, status: "error", error: { code, message: "Không hoàn tất được câu trả lời.", retryable: false } };
+    }
+    // Still running (not expected after a snapshot): keep waiting; the page follows it from /chat/active.
+    return ended;
   }
 
   if (event.event === "stream.error") {
@@ -121,22 +158,6 @@ export function applyChatStreamEvent(
     status: "cancelled",
     error: event.data,
     lastEventId: event.id ?? state.lastEventId,
-    terminal: true,
-  };
-}
-
-export function cancelChatStreamState(state: ChatStreamState): ChatStreamState {
-  if (state.terminal) {
-    return state;
-  }
-  return {
-    ...state,
-    status: "cancelled",
-    error: {
-      code: "STREAM_CANCELLED",
-      message: "The stream was cancelled.",
-      retryable: true,
-    },
     terminal: true,
   };
 }
