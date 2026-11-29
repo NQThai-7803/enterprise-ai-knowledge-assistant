@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { parseStreamEvent, SseParser, streamChatMessage } from "./sse";
+import { parseStreamEvent, resumeChatEvents, SseParser, streamChatMessage } from "./sse";
 import { setStoredTokens } from "./tokenStore";
 
 describe("SseParser", () => {
@@ -50,8 +50,11 @@ describe("SseParser", () => {
     expect(parser.finish()).toEqual([{ event: "heartbeat", data: "{}" }]);
   });
 
-  it("rejects unknown events and malformed JSON safely", () => {
-    expect(() => parseStreamEvent({ event: "provider.raw", data: "{}" })).toThrow("Unknown stream event.");
+  it("skips unknown events with a debug line and rejects malformed JSON", () => {
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+    expect(parseStreamEvent({ event: "provider.raw", data: "{}" })).toBeNull();
+    expect(debug).toHaveBeenCalledWith('SSE: skipped unknown event "provider.raw"');
+    debug.mockRestore();
     expect(() => parseStreamEvent({ event: "message.delta", data: "not json" })).toThrow("Malformed stream event JSON.");
   });
 });
@@ -82,7 +85,7 @@ describe("streamChatMessage", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toContain("/chat/sessions/s1/messages/stream");
+    expect(url).toContain("/chat/sessions/s1/messages/stream?include_status=true");
     expect(url).not.toContain("token=");
     expect(init.method).toBe("POST");
     expect((init.headers as Record<string, string>).Accept).toBe("text/event-stream");
@@ -188,7 +191,92 @@ describe("streamChatMessage", () => {
 
     expect(events).toEqual(["message.completed"]);
   });
+
+  it("goes on past an event it does not know (a newer backend), without failing the answer", async () => {
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          streamOf([
+            ["stream.started", { request_id: "r1", session_id: "s1", strategy: "buffer_after_validation", message_id: "m1" }],
+            ["progress.stage", { stage: "retrieval" }],
+            ["status", { message_id: "m1", status: "STREAMING" }],
+            ["message.completed", { message_id: "m1", session_id: "s1", content: "Final", citations: [], grounding_status: "ANSWERED", retrieved_chunk_count: 1 }],
+          ]),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    const events: string[] = [];
+    await streamChatMessage({ sessionId: "s1", content: "Question", signal: new AbortController().signal, onEvent: (event) => events.push(event.event) });
+
+    expect(events).toEqual(["stream.started", "status", "message.completed"]);
+    expect(debug).toHaveBeenCalledTimes(1);
+    debug.mockRestore();
+  });
 });
+
+describe("resumeChatEvents", () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for the events after Last-Event-ID with a GET, the token in a header only", async () => {
+    setStoredTokens({ accessToken: tokenWithExp(4_102_444_800), refreshToken: "refresh-token" });
+    const fetchMock = vi.fn(async () =>
+      new Response(streamOf([["status", { message_id: "m1", status: "STREAMING" }], ["stream.cancelled", { code: "CHAT_GENERATION_CANCELLED", message: "Cancelled.", retryable: false }]]), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const events: string[] = [];
+    await resumeChatEvents({ messageId: "m1", lastEventId: "1795933294923-0", signal: new AbortController().signal, onEvent: (event) => events.push(event.event) });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(/\/chat\/messages\/m1\/events$/);
+    expect(init.method).toBeUndefined();
+    const headers = init.headers as Record<string, string>;
+    expect(headers["Last-Event-ID"]).toBe("1795933294923-0");
+    expect(Object.keys(headers).sort()).toEqual(["Accept", "Authorization", "Last-Event-ID"]);
+    expect(events).toEqual(["status", "stream.cancelled"]);
+  });
+
+  it("starts from the first event without an id, and stops at a snapshot", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        streamOf([
+          ["snapshot", { session_id: "s1", message: { id: "m1", role: "ASSISTANT", status: "COMPLETED", content: "Final", citations: [] } }],
+          ["heartbeat", {}],
+        ]),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const events: string[] = [];
+    await resumeChatEvents({ messageId: "m1", lastEventId: null, signal: new AbortController().signal, onEvent: (event) => events.push(event.event) });
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(Object.keys(init.headers as Record<string, string>)).not.toContain("Last-Event-ID");
+    expect(events).toEqual(["snapshot"]);
+  });
+});
+
+function streamOf(events: [string, unknown][]): ReadableStream<Uint8Array> {
+  const text = events.map(([name, data], index) => `event: ${name}
+id: 1795933294923-${index}
+data: ${JSON.stringify(data)}
+
+`).join("");
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(text));
+      controller.close();
+    },
+  });
+}
 
 
 function completedStreamBody(): ReadableStream<Uint8Array> {

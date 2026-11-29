@@ -29,6 +29,8 @@ async function authenticatedPage(page: Page, role: Role = "ADMIN") {
     }),
   );
   await page.route("**/api/v1/auth/logout", (route) => route.fulfill({ status: 204, body: "" }));
+  // BR-17: AppShell asks which answer is still running.
+  await page.route("**/api/v1/chat/active", (route) => route.fulfill({ json: { data: [], meta: null } }));
 }
 
 async function mockChat(page: Page) {
@@ -60,7 +62,7 @@ async function mockChat(page: Page) {
 
   await page.route("**/api/v1/chat/sessions?**", (route) => route.fulfill({ json: sessions }));
   await page.route("**/api/v1/chat/sessions/s1?**", (route) => route.fulfill({ json: session }));
-  await page.route("**/api/v1/chat/sessions/s1/messages/stream", (route) =>
+  await page.route("**/api/v1/chat/sessions/s1/messages/stream?**", (route) =>
     route.fulfill({
       status: 200,
       contentType: "text/event-stream; charset=utf-8",

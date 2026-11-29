@@ -20,6 +20,8 @@ export interface ToastInput {
   tone: ToastTone;
   title: string;
   message?: string;
+  /** A button under the message, e.g. one that opens the chat session an answer belongs to. */
+  action?: { label: string; onClick: () => void };
 }
 
 interface ToastItem extends ToastInput {
@@ -27,7 +29,8 @@ interface ToastItem extends ToastInput {
 }
 
 interface ToastContextValue {
-  pushToast: (toast: ToastInput) => void;
+  /** Returns the toast's id, for dismissToast. */
+  pushToast: (toast: ToastInput) => string;
   dismissToast: (id: string) => void;
   /** Drops every toast, e.g. when the signed-in user changes. */
   clearToasts: () => void;
@@ -36,6 +39,8 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 const TOAST_DURATION_MS = 5000;
+// A toast with a button stays longer, so there is time to reach it.
+const ACTION_TOAST_DURATION_MS = 10_000;
 
 type ToastAction =
   | { type: "push"; toast: ToastItem }
@@ -80,7 +85,9 @@ export function ToastProvider({
 
       window.setTimeout(() => {
         dismissToast(id);
-      }, TOAST_DURATION_MS);
+      }, toast.action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS);
+
+      return id;
     },
     [dismissToast],
   );
@@ -150,6 +157,19 @@ export function ToastProvider({
                     <p className="mt-1 leading-5 text-muted">
                       {toast.message}
                     </p>
+                  ) : null}
+
+                  {toast.action ? (
+                    <button
+                      type="button"
+                      className="mt-2 text-[13px] font-medium text-accent underline-offset-2 transition hover:text-accent-strong hover:underline"
+                      onClick={() => {
+                        toast.action?.onClick();
+                        dismissToast(toast.id);
+                      }}
+                    >
+                      {toast.action.label}
+                    </button>
                   ) : null}
                 </div>
 

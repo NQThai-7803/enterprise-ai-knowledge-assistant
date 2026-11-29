@@ -53,6 +53,82 @@ The parser handles:
 - UTF-8 text.
 - Malformed JSON rejection.
 - Terminal event stop.
+- Unknown event names: skipped with a `console.debug` line, never an error, so a backend that adds an event does not break the answer (BR-17).
+
+## Background answers (BR-17)
+
+Contract: `docs/ui/BR-17-contract.md`, `API_SPEC.md` section 8 ("BR-17 ..."). Since BR-17 the answer runs as a job on the server. The SSE connection only reads its events, so leaving the page no longer stops it.
+
+### Status flow
+
+- `POST .../messages/stream?include_status=true` stores the question and an empty answer as `PENDING` before it streams. The events are `stream.started` (with `message_id` and `user_message_id`), `status` (`PENDING`, `STREAMING`), heartbeats, then one `message.delta` with the whole validated answer, `citations.ready`, the last `status`, and one terminal event.
+- The terminal event is `message.completed`, `stream.error` or `stream.cancelled`. While the answer runs there is no partial content, so the page shows one waiting line ("Đang tìm trong tài liệu…").
+- In `GET /chat/sessions/{id}` every message has `status` and `error_code`:
+  - `PENDING`/`STREAMING`: the waiting line;
+  - `FAILED`: an error with the Vietnamese text of `error_code` (`api/errors.ts`);
+  - `CANCELLED`: "Đã dừng câu trả lời trước khi hoàn tất.";
+  - `COMPLETED`, or no `status` from an older API: the answer card.
+
+### State outside the routes
+
+- `features/chat/runningAnswers.tsx` holds a `RunningAnswersStore` in a provider next to `QueryClientProvider` (`main.tsx`). It keys each running answer by `message_id`: status, last SSE id, session id and start time.
+- The store also holds the open SSE readers' `AbortController`s and the session on screen.
+- It is plain data read when needed. The badge and the toasts come from `GET /chat/active`, not from the store.
+- A reload starts with an empty store and rebuilds everything from the API: `/chat/active`, then the session history.
+- The chosen session is in the URL (`/chat?session=<id>`), so a reload and a toast's button open it. Login still lands on `/chat`, which selects the newest session.
+
+### Leaving and coming back
+
+- **Leaving** the chat page, or opening another session, aborts the fetch: only the reading stops, and the job goes on. The store keeps the last event id.
+- **Dừng** is the only way to cancel: `POST /chat/messages/{id}/cancel`. It is enabled once `stream.started` has given the id. The open stream then ends with `status CANCELLED` and `stream.cancelled`.
+- **Coming back**, after a reload or on a session change, `ChatPage` takes the running answer of the session on screen from `GET /chat/active`. It resumes with `GET /chat/messages/{id}/events`, sending `Last-Event-ID` from the store; after a reload there is none, so the events start over.
+- **Snapshot.** When the events have expired, the resume gets one `snapshot`, which is mapped like a terminal event (`streamState.ts`).
+- **An answer that completed while the user was away** is read from `GET /chat/sessions/{id}`.
+- **One rendering per answer.** The stream's state takes the place of the history's empty `PENDING`/`STREAMING` entry with the same id. Once the history holds that answer finished, it is drawn from the history only, so a refetch during the resume never shows it twice.
+- **Highlights.** Citations come unchanged from `message.completed`, the `snapshot` or the history, so `evidence_spans` keep their code-point offsets (BR-15).
+
+### Composer
+
+- While an answer runs, in this session or another, the composer still takes text but Gửi is locked, with a short line under it. When the answer is in another session, that line has a button that opens it.
+- A `409 CHAT_GENERATION_IN_PROGRESS` (from another tab, say) puts the question back in the composer and shows "Chưa gửi được câu hỏi" with the code's text, not a generic error.
+- The session list shows "Đang trả lời…" on the session whose answer runs, and its delete button stays disabled until the answer ends.
+
+### Signals off the chat page: polling, not a background SSE
+
+`useAnswerNotifications` (in `AppShell`, on every signed-in page) polls `GET /chat/active` every 4 s, and only while the list is not empty. It also looks again on each page change, which picks up a question sent just before the user left.
+
+When an answer leaves the list:
+
+- the chat caches are refreshed;
+- if its session is not on screen, the hook reads how the answer ended from `GET /chat/messages/{id}/events`: the terminal event, or the `snapshot` once the events expired. It does not look the answer up in the session's history, whose first page (100 messages) may not hold it. Then it shows a toast:
+  - "Đã có câu trả lời", or for `FAILED` "Không nhận được câu trả lời" with the code's text;
+  - the toast has a "Mở cuộc trò chuyện" button that opens `/chat?session=<id>`;
+- a cancelled answer gets no toast (the user stopped it).
+
+Polling was chosen over a background SSE connection:
+
+- One small JSON request every 4 s, only while an answer runs, is cheap. It needs no reader that outlives the page or has to be resumed after a drop.
+- `/chat/active` is already the source of the badge and of the one-answer-per-user rule.
+- A toast at most 4 s late is fine for an answer that takes 15-20 s.
+
+### Logout or another user
+
+`useSessionDataReset` clears the store together with `queryClient.clear()`:
+
+- every SSE reader is aborted and the running answers are forgotten;
+- the store's generation changes, so a status lookup that began for the previous user shows no toast;
+- AppShell dismisses the answer toasts when it unmounts.
+
+The next user sees no badge, toast or content of the previous one. The jobs go on server-side, so when the owner signs in again the answers are in their sessions.
+
+### Known limits
+
+- **Network drop.** If the network drops while an answer is being read, the reader ends with an error ("Không nhận được câu trả lời") and does not resume on its own. The answer still runs on the server. Opening another page and coming back, or reloading, resumes it or shows how it ended. The backend session tracks this in `TASKS.md`.
+- **First page only.** The chat page reads the first 100 messages of a session (`message_page_size: 100`), as before BR-17. The toasts do not depend on it.
+
+### Demo script
+
+No step of `DEMO.md` ("Kịch bản 5-7 phút") breaks. Step 2, Q084 (15-19 s), can show BR-17: open Tài liệu while it runs, then wait for the toast "Đã có câu trả lời" and use its button. `DEMO.md` belongs to the backend session, so this is only a suggestion here.
 
 ## Auth and RBAC
 

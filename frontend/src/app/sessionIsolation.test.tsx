@@ -7,6 +7,7 @@ import { refreshAccessToken } from "../api/client";
 import type { AuthenticatedUser } from "../api/types";
 import { ToastProvider } from "../components/feedback/ToastProvider";
 import { AuthProvider } from "../features/auth/AuthProvider";
+import { RunningAnswersProvider } from "../features/chat/runningAnswers";
 import { contractDocument } from "../test/fixtures/contract";
 import { App } from "./App";
 
@@ -123,10 +124,12 @@ function setup({ path: initialPath = "/login", seed }: { path?: string; seed?: (
         }
         await staffGate;
         if (path === "/api/v1/chat/sessions") return json(list([]));
+        if (path === "/api/v1/chat/active") return json({ data: [], meta: null });
         if (path === "/api/v1/documents") return json(list([{ ...contractDocument, id: "doc-staff", title: "Sổ tay nhân viên" }]));
       }
       if (token === "Bearer admin-access") {
         if (path === "/api/v1/chat/sessions") return json(list([adminSession]));
+        if (path === "/api/v1/chat/active") return json({ data: [], meta: null });
         if (path === "/api/v1/users" || path === "/api/v1/departments") return json(list([]));
         if (path === "/api/v1/messages/m2/feedback") {
           return json({ data: { id: "f1", message_id: "m2", rating: "HELPFUL", reason: null, created_at: CREATED, updated_at: CREATED }, meta: null });
@@ -149,13 +152,15 @@ function setup({ path: initialPath = "/login", seed }: { path?: string; seed?: (
   const renderApp = (path: string, client: QueryClient) =>
     render(
       <QueryClientProvider client={client}>
-        <ToastProvider>
-          <AuthProvider>
-            <MemoryRouter initialEntries={[path]}>
-              <App />
-            </MemoryRouter>
-          </AuthProvider>
-        </ToastProvider>
+        <RunningAnswersProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <MemoryRouter initialEntries={[path]}>
+                <App />
+              </MemoryRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </RunningAnswersProvider>
       </QueryClientProvider>,
     );
   let view = renderApp(initialPath, queryClient);

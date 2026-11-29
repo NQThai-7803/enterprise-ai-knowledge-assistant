@@ -1,33 +1,52 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { ArrowRight, Plus, Square, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { apiClient } from "../../api/client";
 import { ApiError, errorText, safeErrorMessage } from "../../api/errors";
-import { streamChatMessage } from "../../api/sse";
-import type { ChatSessionSummary, FeedbackRating, ListResponse } from "../../api/types";
+import { resumeChatEvents, streamChatMessage } from "../../api/sse";
+import type {
+  ChatMessage,
+  ChatMessageStatus,
+  ChatSessionSummary,
+  FeedbackRating,
+  ListResponse,
+  StreamEvent,
+} from "../../api/types";
 import { useToast } from "../../components/feedback/ToastProvider";
+import { Badge } from "../../components/ui/Badge";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/State";
 import { AnswerCard } from "./AnswerCard";
+import { activeAnswersQuery, chatSessionQuery } from "./backgroundAnswers";
 import { CitationPanel, type ConversationCitation } from "./CitationPanel";
-import {
-  applyChatStreamEvent,
-  cancelChatStreamState,
-  connectingChatStreamState,
-  initialChatStreamState,
-} from "./streamState";
+import { useRunningAnswers } from "./runningAnswers";
+import { applyChatStreamEvent, connectingChatStreamState, initialChatStreamState } from "./streamState";
 
 const UNTITLED_SESSION = "Cuộc trò chuyện chưa đặt tên";
+const CANCELLED_NOTE = "Đã dừng câu trả lời trước khi hoàn tất.";
+
+const isRunning = (status: ChatMessageStatus | undefined) => status === "PENDING" || status === "STREAMING";
+
+type OpenStream = (signal: AbortSignal, onEvent: (event: StreamEvent) => void) => Promise<void>;
 
 export function ChatPage() {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const runningAnswers = useRunningAnswers();
+  // The chosen session is in the URL (?session=), so a reload or a toast's button opens it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeSessionId = searchParams.get("session");
+  const setActiveSessionId = useCallback(
+    (sessionId: string | null) => setSearchParams(sessionId ? { session: sessionId } : {}, { replace: true }),
+    [setSearchParams],
+  );
   const [draft, setDraft] = useState("");
   const [pendingUserMessage, setPendingUserMessage] = useState<string | null>(null);
   const [streamState, setStreamState] = useState(initialChatStreamState);
-  const abortRef = useRef<AbortController | null>(null);
+  // The SSE reader open on this page. Aborting it only stops reading: the answer runs on (BR-17).
+  const readerRef = useRef<{ controller: AbortController; sessionId: string } | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const [autoFollowConversation, setAutoFollowConversation] = useState(true);
   const [selectedCitation, setSelectedCitation] = useState<{ sessionId: string | null; order: number } | null>(
@@ -35,11 +54,15 @@ export function ChatPage() {
   );
   const [sessionToDelete, setSessionToDelete] = useState<ChatSessionSummary | null>(null);
 
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-    };
+  const stopReading = useCallback(() => {
+    readerRef.current?.controller.abort();
+    readerRef.current = null;
   }, []);
+
+  // Leaving the page closes the reader only; a return resumes from /chat/active.
+  useEffect(() => stopReading, [stopReading]);
+
+  const activeAnswer = useQuery(activeAnswersQuery).data?.data[0] ?? null;
 
   const sessionsQuery = useQuery({
     queryKey: ["chat", "sessions"],
@@ -50,12 +73,7 @@ export function ChatPage() {
   const selectedSessionId = activeSessionId ?? sessions[0]?.id ?? null;
 
   const sessionQuery = useQuery({
-    queryKey: ["chat", "session", selectedSessionId],
-    queryFn: () =>
-      apiClient.chat.session(selectedSessionId as string, {
-        message_page: 1,
-        message_page_size: 100,
-      }),
+    ...chatSessionQuery(selectedSessionId as string),
     enabled: Boolean(selectedSessionId),
     retry: (failureCount, error) => {
       if (error instanceof ApiError && error.code === "CHAT_SESSION_NOT_FOUND") {
@@ -79,6 +97,17 @@ export function ChatPage() {
       apiClient.feedback.upsert(messageId, { rating }),
     onSuccess: () => pushToast({ tone: "success", title: "Đã lưu đánh giá" }),
     onError: (error) => pushToast({ tone: "error", title: "Lưu đánh giá thất bại", message: safeErrorMessage(error) }),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: (messageId: string) => apiClient.chat.cancel(messageId),
+    onSuccess: (response) => {
+      if (response.data.status === "CANCELLED") {
+        pushToast({ tone: "info", title: "Đã dừng câu trả lời" });
+      }
+      void queryClient.invalidateQueries({ queryKey: ["chat"] });
+    },
+    onError: (error) => pushToast({ tone: "error", title: "Chưa dừng được câu trả lời", message: safeErrorMessage(error) }),
   });
 
   const deleteSessionMutation = useMutation({
@@ -190,6 +219,11 @@ export function ChatPage() {
   });
 
   const messages = useMemo(() => sessionQuery.data?.data.messages ?? [], [sessionQuery.data]);
+  // One rendering per answer: the stream's state stands in for the history's empty PENDING/STREAMING
+  // entry of the same id, and once the history holds that answer finished it shows from there only.
+  const streamMessageId = streamState.messageId;
+  const streamInHistory =
+    streamMessageId !== null && messages.some((message) => message.id === streamMessageId && !isRunning(message.status));
   // Global citation numbers restart per conversation, so a selection only counts for its own session.
   const selectedOrder = selectedCitation?.sessionId === selectedSessionId ? selectedCitation.order : null;
 
@@ -239,10 +273,7 @@ export function ChatPage() {
 
     const completedMessageId = streamState.completed?.message_id ?? null;
 
-    const streamAlreadyInHistory =
-      completedMessageId !== null && messages.some((message) => message.id === completedMessageId);
-
-    if (!streamAlreadyInHistory && streamState.citations.length > 0) {
+    if (!streamInHistory && streamState.citations.length > 0) {
       const orderedStreamCitations = [...streamState.citations].sort(
         (left, right) => left.citation_order - right.citation_order,
       );
@@ -265,24 +296,76 @@ export function ChatPage() {
       byMessage,
       streamMap,
     };
-  }, [messages, streamState.citations, streamState.completed?.message_id]);
+  }, [messages, streamInHistory, streamState.citations, streamState.completed?.message_id]);
 
   const startNewSession = async () => {
     const response = await createSessionMutation.mutateAsync("Cuộc trò chuyện mới");
     setActiveSessionId(response.data.id);
-    setStreamState(initialChatStreamState);
-    setPendingUserMessage(null);
-    setAutoFollowConversation(true);
   };
+
+  // Reads one answer's events into the page (a question's POST, or a resume) and keeps the store in step.
+  const readAnswer = useCallback(
+    async (sessionId: string, knownMessageId: string | null, open: OpenStream): Promise<unknown> => {
+      readerRef.current?.controller.abort();
+      const { controller, release } = runningAnswers.openReader();
+      readerRef.current = { controller, sessionId };
+      let messageId = knownMessageId;
+      try {
+        await open(controller.signal, (event) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          if (event.event === "stream.started" && event.data.message_id && !messageId) {
+            messageId = event.data.message_id;
+            // The pair is stored now: the list, the history and /chat/active (badge, poll) show it.
+            void queryClient.invalidateQueries({ queryKey: ["chat"] });
+          }
+          if (messageId) {
+            runningAnswers.record(sessionId, messageId, event);
+          }
+          setStreamState((current) => applyChatStreamEvent(current, event));
+        });
+        if (!controller.signal.aborted) {
+          await queryClient.invalidateQueries({ queryKey: ["chat"] });
+        }
+        return null;
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return null; // only the reading stopped: the page was left, another session opened, or a logout
+        }
+        setStreamState((current) => ({
+          ...current,
+          status: "error",
+          error:
+            error instanceof ApiError
+              ? { code: error.code, message: error.message, retryable: error.retryable }
+              : { code: "STREAM_INTERNAL_ERROR", message: safeErrorMessage(error), retryable: false },
+          terminal: true,
+        }));
+        return error;
+      } finally {
+        release();
+        if (readerRef.current?.controller === controller) {
+          readerRef.current = null;
+        }
+      }
+    },
+    [queryClient, runningAnswers],
+  );
+
+  const streamingActive = !streamInHistory && ["connecting", "started", "receiving"].includes(streamState.status);
+  // One answer at a time per user (BR-17), in this session or another one.
+  const answerRunning = streamingActive || activeAnswer !== null;
+  const runningElsewhere = activeAnswer !== null && activeAnswer.session_id !== selectedSessionId;
+  const stopTarget = streamingActive
+    ? streamState.messageId
+    : activeAnswer?.session_id === selectedSessionId
+      ? activeAnswer.message_id
+      : null;
 
   const sendMessage = async () => {
     const content = draft.trim();
-    if (
-      !content ||
-      streamState.status === "connecting" ||
-      streamState.status === "started" ||
-      streamState.status === "receiving"
-    ) {
+    if (!content || answerRunning) {
       return;
     }
 
@@ -291,54 +374,79 @@ export function ChatPage() {
     setPendingUserMessage(content);
     setStreamState(connectingChatStreamState());
 
-    try {
-      let sessionId = selectedSessionId;
-      if (!sessionId) {
+    let sessionId = selectedSessionId;
+    if (!sessionId) {
+      try {
         const created = await createSessionMutation.mutateAsync(content.slice(0, 80));
         sessionId = created.data.id;
         setActiveSessionId(sessionId);
+      } catch (error) {
+        setStreamState((current) => ({
+          ...current,
+          status: "error",
+          error: {
+            code: error instanceof ApiError ? error.code : "STREAM_INTERNAL_ERROR",
+            message: safeErrorMessage(error),
+            retryable: false,
+          },
+          terminal: true,
+        }));
+        return;
       }
+    }
 
-      const controller = new AbortController();
-      abortRef.current = controller;
-      await streamChatMessage({
-        sessionId,
-        content,
-        signal: controller.signal,
-        onEvent: (event) => setStreamState((current) => applyChatStreamEvent(current, event)),
-      });
-      await queryClient.invalidateQueries({ queryKey: ["chat"] });
+    const target = sessionId;
+    const failure = await readAnswer(target, null, (signal, onEvent) =>
+      streamChatMessage({ sessionId: target, content, signal, onEvent }),
+    );
+    if (failure instanceof ApiError && failure.code === "CHAT_GENERATION_IN_PROGRESS") {
+      // Nothing was stored: the question goes back to the composer, and the running answer shows up.
+      setDraft(content);
       setPendingUserMessage(null);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        setStreamState((current) => cancelChatStreamState(current));
-        pushToast({ tone: "info", title: "Đã dừng câu trả lời" });
-      } else if (error instanceof ApiError) {
-        setStreamState((current) => ({
-          ...current,
-          status: "error",
-          error: { code: error.code, message: error.message, retryable: error.retryable },
-          terminal: true,
-        }));
-      } else {
-        setStreamState((current) => ({
-          ...current,
-          status: "error",
-          error: { code: "STREAM_INTERNAL_ERROR", message: safeErrorMessage(error), retryable: false },
-          terminal: true,
-        }));
-      }
-    } finally {
-      abortRef.current = null;
+      void queryClient.invalidateQueries({ queryKey: ["chat", "active"] });
+      return;
+    }
+    if (!failure) {
+      setPendingUserMessage(null);
     }
   };
 
-  const abortStream = () => {
-    abortRef.current?.abort();
-    setStreamState((current) => cancelChatStreamState(current));
-  };
+  // BR-17: a return, a reload or a session change finds the answer still running and reads on from
+  // the last event this tab got (none after a reload: the events start over, or a snapshot comes).
+  const resumeTarget = activeAnswer?.session_id === selectedSessionId ? activeAnswer.message_id : null;
+  useEffect(() => {
+    if (
+      !resumeTarget ||
+      !selectedSessionId ||
+      readerRef.current ||
+      (streamState.messageId === resumeTarget && streamState.terminal)
+    ) {
+      return;
+    }
+    setStreamState(connectingChatStreamState(resumeTarget));
+    const lastEventId = runningAnswers.get(resumeTarget)?.lastEventId ?? null;
+    void readAnswer(selectedSessionId, resumeTarget, (signal, onEvent) =>
+      resumeChatEvents({ messageId: resumeTarget, lastEventId, signal, onEvent }),
+    );
+  }, [readAnswer, resumeTarget, runningAnswers, selectedSessionId, streamState.messageId, streamState.terminal]);
 
-  const streamingActive = ["connecting", "started", "receiving"].includes(streamState.status);
+  // Another session on screen (a click, the URL, a toast's button): stop reading the previous one.
+  const shownSessionRef = useRef(selectedSessionId);
+  useEffect(() => {
+    runningAnswers.setViewingSession(selectedSessionId);
+    const previous = shownSessionRef.current;
+    shownSessionRef.current = selectedSessionId;
+    // From no session to one (the list loading, or the first question creating it) there is nothing
+    // to reset; nor when this session's answer is already being read (a resume in the same render).
+    if (previous === selectedSessionId || previous === null || readerRef.current?.sessionId === selectedSessionId) {
+      return;
+    }
+    stopReading();
+    setStreamState(initialChatStreamState);
+    setPendingUserMessage(null);
+    setAutoFollowConversation(true);
+  }, [runningAnswers, selectedSessionId, stopReading]);
+  useEffect(() => () => runningAnswers.setViewingSession(null), [runningAnswers]);
   const sessionNotFound =
     (sessionQuery.error instanceof ApiError && sessionQuery.error.code === "CHAT_SESSION_NOT_FOUND") ||
     streamState.error?.code === "CHAT_SESSION_NOT_FOUND";
@@ -379,7 +487,9 @@ export function ChatPage() {
       exact: true,
     });
 
-    setActiveSessionId((current) => (current === staleSessionId ? null : current));
+    if (activeSessionId === staleSessionId) {
+      setActiveSessionId(null);
+    }
 
     setPendingUserMessage(null);
     setStreamState(initialChatStreamState);
@@ -388,7 +498,7 @@ export function ChatPage() {
     void queryClient.invalidateQueries({
       queryKey: ["chat", "sessions"],
     });
-  }, [queryClient, selectedSessionId, sessionNotFound]);
+  }, [activeSessionId, queryClient, selectedSessionId, sessionNotFound, setActiveSessionId]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -418,10 +528,37 @@ export function ChatPage() {
 
   const completed = streamState.completed;
   // buffer_after_validation: the answer only appears once message.completed arrives, in one piece.
-  const showStreamAnswer =
-    streamState.status === "completed" &&
-    completed !== null &&
-    !messages.some((message) => message.id === completed.message_id);
+  const streamBlock = (
+    <>
+      {streamingActive ? <WaitingLine model={streamState.model} /> : null}
+      {streamState.status === "completed" && completed !== null ? (
+        <AnswerCard
+          animate
+          content={streamState.content}
+          citations={streamState.citations}
+          citationMap={citationView.streamMap}
+          groundingStatus={completed.grounding_status}
+          segments={completed.segments ?? null}
+          onCitationClick={focusCitation}
+          onFeedback={(rating) => feedbackMutation.mutate({ messageId: completed.message_id, rating })}
+        />
+      ) : null}
+      {streamState.status === "error" && streamState.error && selectedSessionId && !sessionNotFound ? (
+        <ErrorState
+          title={
+            streamState.error.code === "CHAT_GENERATION_IN_PROGRESS"
+              ? "Chưa gửi được câu hỏi"
+              : "Không nhận được câu trả lời"
+          }
+          message={errorText(streamState.error.code, streamState.error.message)}
+        />
+      ) : null}
+      {streamState.status === "cancelled" ? <p className="text-center text-xs text-muted">{CANCELLED_NOTE}</p> : null}
+    </>
+  );
+  const streamInPlace = streamMessageId !== null && messages.some((message) => message.id === streamMessageId);
+  const showPendingQuestion =
+    pendingUserMessage !== null && !messages.some((message) => message.id === streamState.userMessageId);
   const sessionTitle = selectedSessionId
     ? (sessions.find((session) => session.id === selectedSessionId)?.title ?? UNTITLED_SESSION)
     : "Cuộc trò chuyện mới";
@@ -462,7 +599,8 @@ export function ChatPage() {
           {sessions.map((session) => {
             const isSelected = selectedSessionId === session.id;
             const title = session.title ?? UNTITLED_SESSION;
-            const deleteDisabled = deleteSessionMutation.isPending || (streamingActive && isSelected);
+            const answering = activeAnswer?.session_id === session.id || (streamingActive && isSelected);
+            const deleteDisabled = deleteSessionMutation.isPending || answering;
 
             return (
               <div
@@ -476,12 +614,7 @@ export function ChatPage() {
                   type="button"
                   className="min-w-0 flex-1 px-2.5 py-2 text-left"
                   aria-current={isSelected ? "true" : undefined}
-                  onClick={() => {
-                    setActiveSessionId(session.id);
-                    setStreamState(initialChatStreamState);
-                    setPendingUserMessage(null);
-                    setAutoFollowConversation(true);
-                  }}
+                  onClick={() => setActiveSessionId(session.id)}
                 >
                   <span
                     className={clsx(
@@ -491,7 +624,10 @@ export function ChatPage() {
                   >
                     {title}
                   </span>
-                  <span className="mt-0.5 block text-xs text-muted">{session.message_count} tin nhắn</span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                    {session.message_count} tin nhắn
+                    {answering ? <Badge tone="accent">Đang trả lời…</Badge> : null}
+                  </span>
                 </button>
 
                 <button
@@ -499,7 +635,7 @@ export function ChatPage() {
                   className="flex w-9 shrink-0 items-center justify-center rounded-token text-muted transition hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
                   disabled={deleteDisabled}
                   title={
-                    streamingActive && isSelected
+                    answering
                       ? "Dừng câu trả lời đang chạy trước khi xóa cuộc trò chuyện này"
                       : "Xóa cuộc trò chuyện"
                   }
@@ -561,40 +697,22 @@ export function ChatPage() {
             {messages.map((message) =>
               message.role === "USER" ? (
                 <UserBubble key={message.id} content={message.content} />
+              ) : message.id === streamMessageId && isRunning(message.status) ? (
+                <div key={message.id} className="contents">
+                  {streamBlock}
+                </div>
               ) : (
-                <AnswerCard
+                <HistoryAnswer
                   key={message.id}
-                  content={message.content}
-                  citations={message.citations}
+                  message={message}
                   citationMap={citationView.byMessage.get(message.id)}
-                  groundingStatus={message.grounding_status ?? null}
-                  segments={message.segments ?? null}
-                  createdAt={message.created_at}
                   onCitationClick={focusCitation}
                   onFeedback={(rating) => feedbackMutation.mutate({ messageId: message.id, rating })}
                 />
               ),
             )}
-            {pendingUserMessage ? <UserBubble content={pendingUserMessage} /> : null}
-            {streamingActive ? <WaitingLine model={streamState.model} /> : null}
-            {showStreamAnswer ? (
-              <AnswerCard
-                animate
-                content={streamState.content}
-                citations={streamState.citations}
-                citationMap={citationView.streamMap}
-                groundingStatus={completed.grounding_status}
-                segments={completed.segments ?? null}
-                onCitationClick={focusCitation}
-                onFeedback={(rating) => feedbackMutation.mutate({ messageId: completed.message_id, rating })}
-              />
-            ) : null}
-            {streamState.status === "error" && streamState.error && selectedSessionId && !sessionNotFound ? (
-              <ErrorState title="Không nhận được câu trả lời" message={errorText(streamState.error.code, streamState.error.message)} />
-            ) : null}
-            {streamState.status === "cancelled" ? (
-              <p className="text-center text-xs text-muted">Đã dừng câu trả lời trước khi hoàn tất.</p>
-            ) : null}
+            {showPendingQuestion ? <UserBubble content={pendingUserMessage} /> : null}
+            {streamInPlace ? null : streamBlock}
           </div>
         </div>
 
@@ -615,7 +733,6 @@ export function ChatPage() {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder="Hỏi về chính sách, quy trình nội bộ…"
-              disabled={streamingActive}
               onKeyDown={(event) => {
                 if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                   event.preventDefault();
@@ -624,11 +741,13 @@ export function ChatPage() {
               }}
               className="max-h-40 min-h-10 flex-1 resize-none self-center bg-transparent py-2 text-sm text-ink outline-none [field-sizing:content] placeholder:text-muted focus-visible:outline-none disabled:opacity-60"
             />
-            {streamingActive ? (
+            {streamingActive || stopTarget ? (
               <button
                 type="button"
-                className="flex h-10 shrink-0 items-center gap-2 rounded-token border border-border px-3 text-sm text-ink transition hover:bg-canvas"
-                onClick={abortStream}
+                className="flex h-10 shrink-0 items-center gap-2 rounded-token border border-border px-3 text-sm text-ink transition hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
+                // BR-17: the only way to stop an answer, possible once the server has given its id.
+                disabled={!stopTarget || cancelMutation.isPending}
+                onClick={() => stopTarget && cancelMutation.mutate(stopTarget)}
               >
                 <Square className="h-4 w-4" aria-hidden="true" />
                 Dừng
@@ -637,15 +756,31 @@ export function ChatPage() {
             <button
               type="submit"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-token bg-accent text-accent-contrast transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={!draft.trim() || streamingActive}
+              disabled={!draft.trim() || answerRunning}
               aria-label="Gửi câu hỏi"
+              aria-describedby="chat-composer-hint"
               title="Gửi câu hỏi"
             >
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-          <p className="mx-auto mt-2 w-full max-w-[760px] text-xs text-muted">
-            Ctrl + Enter để gửi. Câu trả lời chỉ hiện sau khi đã kiểm tra nguồn.
+          <p id="chat-composer-hint" className="mx-auto mt-2 w-full max-w-[760px] text-xs text-muted">
+            {runningElsewhere ? (
+              <>
+                Một câu ở cuộc trò chuyện khác đang được trả lời. Gửi được khi câu đó xong.{" "}
+                <button
+                  type="button"
+                  className="font-medium text-accent underline-offset-2 hover:underline"
+                  onClick={() => setActiveSessionId(activeAnswer.session_id)}
+                >
+                  Mở cuộc trò chuyện đó
+                </button>
+              </>
+            ) : answerRunning ? (
+              "Đang trả lời câu trước. Gửi được khi câu đó xong hoặc sau khi bấm Dừng."
+            ) : (
+              "Ctrl + Enter để gửi. Câu trả lời chỉ hiện sau khi đã kiểm tra nguồn."
+            )}
           </p>
         </form>
       </section>
@@ -673,8 +808,44 @@ function UserBubble({ content }: { content: string }) {
   );
 }
 
+/** An answer from the session's history, by its BR-17 status. */
+function HistoryAnswer({
+  message,
+  citationMap,
+  onCitationClick,
+  onFeedback,
+}: {
+  message: ChatMessage;
+  citationMap: Map<number, number> | undefined;
+  onCitationClick: (globalOrder: number) => void;
+  onFeedback: (rating: FeedbackRating) => void;
+}) {
+  if (isRunning(message.status)) {
+    return <WaitingLine model={null} />;
+  }
+  if (message.status === "FAILED") {
+    const reason = errorText(message.error_code ?? "CHAT_GENERATION_FAILED", "Không hoàn tất được câu trả lời.");
+    return <ErrorState title="Không nhận được câu trả lời" message={reason} />;
+  }
+  if (message.status === "CANCELLED") {
+    return <p className="text-center text-xs text-muted">{CANCELLED_NOTE}</p>;
+  }
+  return (
+    <AnswerCard
+      content={message.content}
+      citations={message.citations}
+      citationMap={citationMap}
+      groundingStatus={message.grounding_status ?? null}
+      segments={message.segments ?? null}
+      createdAt={message.created_at}
+      onCitationClick={onCitationClick}
+      onFeedback={onFeedback}
+    />
+  );
+}
+
 function WaitingLine({ model }: { model: string | null }) {
-  // No staged progress: the SSE stream has no stage events yet (TODO(BR-6)), so one honest status line.
+  // BR-17: while it works the server sends only status events, no partial content: one status line.
   return (
     <div
       role="status"
@@ -685,7 +856,7 @@ function WaitingLine({ model }: { model: string | null }) {
         aria-hidden="true"
       />
       <div className="flex min-w-0 flex-col">
-        <span className="text-sm font-medium">Đang tìm và kiểm tra nguồn…</span>
+        <span className="text-sm font-medium">Đang tìm trong tài liệu…</span>
         {model ? <span className="truncate font-mono text-xs text-muted">Mô hình: {model}</span> : null}
       </div>
     </div>
