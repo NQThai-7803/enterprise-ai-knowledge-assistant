@@ -91,11 +91,14 @@ python deploy\demo\check_demo.py --matrix
 
   | Container | Giới hạn | Đã dùng |
   |---|---|---|
-  | api | 1536m (1,5 GiB) | đỉnh 1200 MiB, chạm giới hạn cũ 1200m trong lượt test 2026-11-27, nên đã nâng |
-  | worker | 1600m | 1,2 GiB sau khi nạp tài liệu |
-  | postgres | 384m | |
+  | api | 1536m (1,5 GiB) | đỉnh 1200 MiB, chạm giới hạn cũ 1200m trong lượt test 2026-11-27, nên đã nâng; 2026-11-29: đỉnh 1011 MiB |
+  | chat-worker | 1536m | BR-17, trả lời luồng chat; tự nạp riêng model e5-small ở câu đầu tiên. 2026-11-29: 182 MiB khi chưa trả lời, đỉnh 1108 MiB |
+  | worker | 1600m | 1,2-1,36 GiB sau khi nạp tài liệu |
+  | postgres | 384m | đỉnh 96 MiB |
   | redis | 64m | |
   | frontend | 64m | |
+
+  Tổng đã dùng (`docker stats`, `check_demo.py --matrix`, main `b961085`, 2026-11-29): đỉnh 2783 MiB, trong VM 4 GB. Reranker là `heuristic`, không nạp model.
 
 - **Không container nào tự khởi động lại** (`restart: "no"`). Container nào dừng (ví dụ api bị giết vì hết bộ nhớ) thì chạy lại `.\deploy\demo\demo.ps1 up`.
 
@@ -124,9 +127,9 @@ python deploy\demo\check_demo.py --matrix
   - `eaka-demo_*` (hoặc `<EAKA_DEMO_PROJECT>_*`); `demo.ps1 down` giữ nguyên volume;
   - **Không bao giờ chạy `docker compose down -v`.**
   - Model e5 được tải về volume `*_model_cache` ở lần `seed` đầu; volume này được giữ qua `reset`.
-- **Máy owner:** demo chạy từ `C:\dev\eaka-demo\repo`, bản clone từ GitHub (từ 2026-11-28, commit `9429f97`).
+- **Máy owner:** demo chạy từ `C:\dev\eaka-demo\repo`, bản clone từ GitHub (tạo 2026-11-28; ngày 2026-11-29 đã ở `b961085`, `check_demo.py --matrix` 59/59).
   - `.env` của nó là bản chép của `.env` demo cũ, có thêm dòng `EAKA_PROFILE=demo`, và cặp với volume `eaka-demo_*`.
-  - Bản cũ đã đổi tên, chưa xoá, không dùng nữa: `C:\dev\eaka-demo\demo.ps1.old` (image `demo-5197874`, không có kiểm `.env`) và `C:\dev\eaka-demo\src_old_2026-11-28` (bản export, không phải checkout git).
+  - Bản cũ đã đổi tên, chưa xoá, không dùng nữa: `C:\dev\eaka-demo\demo.ps1.old` (dùng image `demo-5197874`, đã xóa ngày 2026-11-29; không có kiểm `.env`) và `C:\dev\eaka-demo\src_old_2026-11-28` (bản export, không phải checkout git).
 
 ## Lệnh
 
@@ -180,8 +183,13 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 
 1. **(1 phút) staff:** đăng nhập, hỏi Q016, rồi mở trích dẫn để xem trang PDF.
    - Q016 đã chạy trong `warmup`, nên trả lời trong 1-2 s nhờ cache.
-2. **(1,5 phút) staff:** hỏi Q084, một câu **mới** chưa có trong `warmup`.
+2. **(2 phút) staff:** hỏi Q084, một câu **mới** chưa có trong `warmup`.
    - Mất 15-19 s: đây là thời gian thật, gồm tìm tài liệu, gọi LLM và kiểm câu trả lời.
+   - **Điểm mới, nên cho xem (BR-17):** trong lúc chờ câu trả lời, bấm **Tài liệu** ở thanh bên để rời trang chat.
+     - Câu trả lời vẫn chạy trên máy chủ, ở worker `chat`.
+     - Khi xong, góc màn hình hiện thông báo **"Đã có câu trả lời"**. Trang kiểm 4 giây một lần, nên thông báo có thể trễ vài giây.
+     - Bấm **Mở cuộc trò chuyện** trên thông báo để quay lại đúng session đó: câu trả lời đã nằm sẵn, kèm trích dẫn.
+     - Nói rõ: rời trang không làm mất câu trả lời; chỉ nút **Dừng** mới hủy nó.
    - Nói rõ: câu đã hỏi trước đó thì trả nhanh vì có cache trả lời.
    - Nếu còn thời gian, hỏi thêm Q043.
 3. **(1,5 phút) staff rồi manager:**
