@@ -6,7 +6,7 @@
 - **Fix:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED`, off by default.
   - Corpus v3 with the flag: controls 7/7 with the right values, the 13 negatives still NO_ANSWER, and the 10-account matrix unchanged.
   - Dev sets, 2 rounds: leaks 0, no set up in false answers + wrong values, ND-018 fixed in both rounds.
-- **Owner:** whether the flag becomes the default.
+- **Owner (2026-11-29):** the flag stays off. The decision waits for the corpus v3 dev set, whose "table of numbers" group measures the risk of a value from a neighbouring cell.
 
 ## Corpus v3: grants by name, 10 accounts, EVAL_AS_OF_DATE -- 2026-11-28
 
