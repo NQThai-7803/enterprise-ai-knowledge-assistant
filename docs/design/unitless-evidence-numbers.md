@@ -76,7 +76,7 @@ Correct / false refusal / false answer + wrong value. Each round's `base` is in 
   - No other item moved in any set.
 - **The rule:** (1) leaks 0 on every set in both rounds: met. (2) No set increases false answer +
   wrong value in either round: met. (3) Fewer false refusals: `natural_dev_v1` -1 in both rounds.
-  So the flag may become the default; the owner decides (a separate commit).
+  The rule is met, but the owner keeps the flag off: see the next section.
 - **Corpus v3** (stack `eaka-corpusv3`, branch code, flag on): the 10-account matrix still matches
   the manifest and section 7; the 7 controls are ANSWERED with the right values and cite only their
   document; the 13 negatives stay NO_ANSWER with no citation and no 5-gram of the forbidden text.
@@ -84,3 +84,20 @@ Correct / false refusal / false answer + wrong value. Each round's `base` is in 
   gives a value without its unit (a table with the unit in its header) and to any claim word after a
   number. The 7 controls served the diagnosis; the owner's group D of the corpus v3 dev set
   confirms it.
+
+## Điều kiện bật mặc định (conditions for the default)
+
+**Owner, 2026-11-29: the flag stays off, and no DEC entry is written yet.**
+
+- **Why:** the sets measured above hold almost no table of numbers, and the change loosens the
+  check exactly there.
+- **The risk not yet measured:** a value taken from the wrong cell next to the right one passes,
+  because that number is in the source. Examples:
+  - the ceiling instead of the median of the same grade;
+  - the next grade's row;
+  - another year's column.
+- **When to decide:** after a measurement on the corpus v3 dev set, which has a group of "table of
+  numbers" questions for this risk.
+  - The rule is written before measuring, as above: leaks 0, no set up in false answers + wrong
+    values (a wrong cell counts as a wrong value), then fewer false refusals.
+  - Only then a separate commit turns it on, with its DEC entry.
