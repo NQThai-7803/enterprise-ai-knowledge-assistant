@@ -1216,7 +1216,14 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 
 ## DEC-043 — BR-17: answers of the streaming chat run as a background job (2026-11-29)
 
-**Status: proposed in PR, waiting for the owner's review of the content.** Design: ADR 0006.
+**Status: accepted (owner, 2026-11-29); merged in PR #78 (`2c4f5d4`).** Design: ADR 0006.
+
+- **Acceptance basis:**
+  - UAT, the branch against main, 2 rounds of 2 jobs each. False answers + wrong values: 9 against 11 in round 1, 8 against 9 in round 2. No item moved the same way in both rounds.
+  - The parity test `tests/api/test_chat_path_parity.py`: the eval measures the synchronous path, and this test shows the job path gives the same answer.
+- **Owner, 2026-11-29, for every UAT regression from now on:** judge by the totals of each set, as DEC-042 does.
+  - An item that flips is checked against the noise list: the items that differ between the baseline's own rounds.
+  - The per-item condition set for BR-17 was stricter than that noise. Q048 flipped between main's own two rounds, so it was not counted against the branch.
 
 - **Problem:** `POST .../messages/stream` generated the answer inside the SSE request. A client that changed page aborted it and the answer was lost.
 - **Decision:** a Celery queue `chat` with its own worker (`chat-worker`, concurrency 1 by default) runs the answer.

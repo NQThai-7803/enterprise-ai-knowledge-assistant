@@ -3,12 +3,13 @@
 
 ## BR-17: answers of the streaming chat run in the background -- 2026-11-29
 
-- **DONE (PR, waiting for the owner's review):**
+- **DONE (PR #78, merged `2c4f5d4`; DEC-043 accepted):**
   - ADR 0006 and DEC-043: Celery queue `chat` with its own `chat-worker`, events in the Redis Stream `chat:msg:{message_id}`, message status `PENDING -> STREAMING -> COMPLETED | FAILED | CANCELLED` (migration `20261129_0015`).
   - `POST .../messages/stream` stores the pair before it streams and only relays events; `GET /chat/messages/{id}/events` (resume, `snapshot`), `GET /chat/active`, `POST /chat/messages/{id}/cancel`. Owner only, 404 otherwise; one running answer per user (409).
   - The synchronous `POST .../messages` (eval) is unchanged.
   - Compose: `chat-worker` in `compose.yaml`, `compose.prod.yaml`, the UAT and corpus V2 overlays and the demo; the production nginx treats the resume endpoint as SSE.
   - UI contract: `docs/ui/BR-17-contract.md`.
+  - Parity test `tests/api/test_chat_path_parity.py`. UAT, the branch against main in 2 rounds: false answers + wrong values 9 vs 11 and 8 vs 9; no stable change.
 - **NEXT, UI session:** use `?include_status=true`, resume with `/chat/active` + `events`, cancel with the endpoint (contract sections 2 and 9).
 - **Later:**
   - A lease per worker before running more than one `chat-worker` container (the start-up sweep assumes one).
