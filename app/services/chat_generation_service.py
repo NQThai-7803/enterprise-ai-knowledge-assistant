@@ -57,7 +57,7 @@ from app.services.chat_stream_service import (
     safe_error_payload,
     selected_model,
 )
-from app.services.grounded_answer_service import GroundedAnswerService
+from app.services.grounded_answer_service import GroundedAnswerService, check_question_length
 
 logger = logging.getLogger(__name__)
 
@@ -216,6 +216,7 @@ class ChatGenerationService:
         question = normalize_message_content(
             question, max_characters=self.settings.chat_message_max_characters
         )
+        check_question_length(question, settings=self.settings)  # SEC06-F2: 422, nothing stored
         async with self.session_provider() as session:
             try:
                 # One running answer per user: decided under the user's row lock.

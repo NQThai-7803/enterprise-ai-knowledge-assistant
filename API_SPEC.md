@@ -638,6 +638,7 @@ Request:
 
 Rules:
 
+- **Length (SEC06-F2, 2026-11-29):** `content` may hold up to `CHAT_MESSAGE_MAX_CHARACTERS` (12000), but a question longer than `RETRIEVAL_MAX_QUERY_CHARACTERS` (4000), the most the document search reads, gets `422 VALIDATION_ERROR` with `details: [{"field": "content", "code": "TOO_LONG", "message": ...}]` before anything is stored. The stream endpoint answers the same way.
 - Only `content` is accepted from the client.
 - Clients cannot set role, `user_id`, body `session_id`, model, temperature, max tokens, system prompt, Document IDs, retrieval mode, citations, or sources.
 - Missing and non-owned sessions both return `404 CHAT_SESSION_NOT_FOUND`.

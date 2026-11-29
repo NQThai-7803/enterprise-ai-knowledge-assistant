@@ -49,6 +49,7 @@ from app.citations.registry import build_prompt_source_registry
 from app.core.config import Settings, get_settings
 from app.core.exceptions import (
     ApplicationError,
+    ChatQuestionTooLongError,
     ChatRetrievalFailedError,
     ChatSessionNotFoundError,
     CitationMappingFailedApplicationError,
@@ -110,7 +111,7 @@ from app.repositories import (
 )
 from app.retrieval.authority import answer_document_filter
 from app.retrieval.base import HybridRetrievalService
-from app.retrieval.errors import RetrievalError
+from app.retrieval.errors import RetrievalError, RetrievalFailureCode
 from app.retrieval.evidence_quality import (
     EvidenceContextKind,
     classify_evidence_context,
@@ -753,6 +754,7 @@ class GroundedAnswerService:
             question,
             max_characters=self.settings.chat_message_max_characters,
         )
+        check_question_length(normalized_question, settings=self.settings)
         async with self.session_provider() as session:
             chat_session = await self.session_repository.get_owned_by_id(
                 session,
@@ -835,6 +837,19 @@ class GroundedAnswerService:
             draft=draft,
         )
 
+    def _retrieval_failure(self, exc: Exception) -> ApplicationError:
+        """SEC06-F2: log what failed (no question text); a too-long query is the client's 422."""
+        code = exc.code.value if isinstance(exc, RetrievalError) else None
+        logger.warning(
+            "Chat retrieval failed.",
+            extra={"error_type": exc.__class__.__name__, "retrieval_failure_code": code},
+        )
+        if isinstance(exc, RetrievalError) and (
+            exc.code == RetrievalFailureCode.RETRIEVAL_QUERY_TOO_LONG
+        ):
+            return ChatQuestionTooLongError(self.settings.retrieval_max_query_characters)
+        return ChatRetrievalFailedError()
+
     async def _prepare_answer_draft(
         self,
         *,
@@ -876,10 +891,8 @@ class GroundedAnswerService:
                     current_user=current_user,
                     top_k=top_k,
                 )
-            except RetrievalError as exc:
-                raise ChatRetrievalFailedError() from exc
             except Exception as exc:
-                raise ChatRetrievalFailedError() from exc
+                raise self._retrieval_failure(exc) from exc
             retrieval_hit_groups.append((grounding_question, retrieval_result.hits))
             for subquery in subqueries:
                 if subquery.casefold() == grounding_question.casefold():
@@ -1481,7 +1494,7 @@ class GroundedAnswerService:
                     ),
                 )
             except Exception as exc:
-                raise ChatRetrievalFailedError() from exc
+                raise self._retrieval_failure(exc) from exc
             hits = _simple_select_hits(
                 result.hits,
                 selection=self.settings.rag_prompt_chunk_selection,
@@ -3298,6 +3311,15 @@ class GroundedAnswerService:
                 "citation_count": len(draft.citations),
             },
         )
+
+
+def check_question_length(question: str, *, settings: Settings) -> None:
+    """SEC06-F2: the document search reads at most RETRIEVAL_MAX_QUERY_CHARACTERS (4000 by
+    default) of a question, though a message may hold CHAT_MESSAGE_MAX_CHARACTERS (12000). A longer
+    question is refused with 422 before anything is stored, not cut: the part a cut would keep is
+    often not the question (a pasted text with the question at its end)."""
+    if len(question) > settings.retrieval_max_query_characters:
+        raise ChatQuestionTooLongError(settings.retrieval_max_query_characters)
 
 
 def _draft_segments(draft: _AnswerDraft, *, question: str) -> list[dict[str, object]] | None:
