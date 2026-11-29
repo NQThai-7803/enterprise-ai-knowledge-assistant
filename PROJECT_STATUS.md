@@ -6,6 +6,16 @@
 - **API:** resume `GET /chat/messages/{id}/events` (`Last-Event-ID`, `snapshot` once the events expired), `GET /chat/active`, `POST /chat/messages/{id}/cancel`; messages carry `status` and `error_code`; `409 CHAT_GENERATION_IN_PROGRESS`.
 - **Unchanged:** answers are published only after validation; the synchronous `POST .../messages` used by the eval.
 - **Tests:** `tests/api/test_chat_background_jobs.py` (disconnect, resume, snapshot, 404 for others, 409, cancel, worker death, permissions at job start); the streaming tests run through the job.
+- **After the merge (main `2c4f5d4`, 2026-11-29):**
+  - Corpus v3 stack:
+    - `eaka-corpusv3` was dumped first (`pg_dump -Fc`, outside the repo, at revision `20261120_0014`).
+    - Then it moved to the main images, volumes kept: migration `20261129_0015`, 14 documents, 166 chunks and 13 users unchanged.
+    - Matrix 14/14 READY, the 10 accounts OK.
+    - Leak probes in 3 rounds (2 synchronous, 1 through the chat worker): controls 1/7 answered, as before BR-17; negatives 13/13 NO_ANSWER, 0 forbidden citations or 5-grams.
+  - Demo:
+    - `eaka-demo` reset on the main images; `check_demo.py --matrix` 59/59.
+    - Peak real memory (`docker stats`) 2877 MiB in all: api 984, chat-worker 993, worker 1185 MiB.
+    - The chat worker loads its own `multilingual-e5-small`; the reranker is `heuristic`, with no model.
 - **Parity:** the eval measures the synchronous path. `tests/api/test_chat_path_parity.py` asks the same question as the same user both ways (real retrieval and validators, a fake LLM) and compares prompt, status, segments, citations and evidence spans (ADR 0006).
 
 ## Numbers in bare table cells: corpus v3 controls -- 2026-11-29
