@@ -32,12 +32,22 @@ services:
     ports: !reset []
     environment:
       RAG_DIAGNOSTICS_ENABLED: "false"  # the app default; the UAT overlay turns it on
+      # FN-F1: the limits of the .env (code defaults: 5 logins / 60 s, 20 questions / 60 s,
+      # 10 uploads / 300 s), not the 1000 of compose.uat-corpus-v2.yaml.
+      RATE_LIMIT_LOGIN_REQUESTS: ${RATE_LIMIT_LOGIN_REQUESTS:-5}
+      RATE_LIMIT_CHAT_REQUESTS: ${RATE_LIMIT_CHAT_REQUESTS:-20}
+      RATE_LIMIT_UPLOAD_REQUESTS: ${RATE_LIMIT_UPLOAD_REQUESTS:-10}
   chat-worker:
     <<: *demo_backend
     restart: "no"
     mem_limit: 1536m  # BR-17: answers the stream like the api answers the synchronous route
     environment:
       RAG_DIAGNOSTICS_ENABLED: "false"  # as the api
+      # FN-F1: the limits of the .env (code defaults: 5 logins / 60 s, 20 questions / 60 s,
+      # 10 uploads / 300 s), not the 1000 of compose.uat-corpus-v2.yaml.
+      RATE_LIMIT_LOGIN_REQUESTS: ${RATE_LIMIT_LOGIN_REQUESTS:-5}
+      RATE_LIMIT_CHAT_REQUESTS: ${RATE_LIMIT_CHAT_REQUESTS:-20}
+      RATE_LIMIT_UPLOAD_REQUESTS: ${RATE_LIMIT_UPLOAD_REQUESTS:-10}
   frontend:
     image: ${DEMO_FRONTEND_IMAGE:?}
     pull_policy: never
