@@ -7,8 +7,11 @@
   - Diagnosed the 6 corpus v3 controls that got NO_ANSWER: the simple mode number check took any word after a number for its unit, so a table cell under a unit header contradicted the right value. Hypotheses (a)-(e) ruled out (`docs/design/unitless-evidence-numbers.md`); the as-of date plays no part.
   - `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` (off by default) and 7 unit tests with made-up text.
   - Measured on the 7 dev sets in 2 rounds (16 jobs): leaks 0, no set up in false answers + wrong values, `natural_dev_v1` one false refusal fewer in both rounds. Corpus v3 controls 7/7 with the flag.
-- **NEXT, owner:** decide whether the flag becomes the default (a separate commit and a DEC entry; DEC-043 is BR-17's).
-- **Later:** group D of the corpus v3 dev set confirms the change.
+- **Owner, 2026-11-29: the flag stays off; no DEC entry yet.**
+  - The measured sets hold almost no table of numbers, where the change loosens the check.
+  - The risk not yet measured: a value from the wrong cell next to the right one (the ceiling instead of the median of the same grade, the next grade, another year's column) passes, because that number is in the source.
+- **NEXT:** decide the default after measuring on the corpus v3 dev set, whose "table of numbers" group covers that risk (rule in `docs/design/unitless-evidence-numbers.md`, "Điều kiện bật mặc định"). Group D confirms the change too.
+- **[Low]** Find why the offline pre-check (the DEC-042 `base` traces) predicted that only UAT sentences change, while in the measurement ND-018 changed and UAT did not.
 
 ## Corpus v3 -- 2026-11-28
 
