@@ -414,6 +414,10 @@ class Settings(BaseSettings):
     celery_result_backend_file: str = Field(default="", repr=False)
     celery_task_default_queue: str = Field(default="default", min_length=1)
     celery_document_queue: str = Field(default="documents", min_length=1)
+    # BR-17: answers of the streaming endpoint run on their own queue and worker (ADR 0006).
+    celery_chat_queue: str = Field(default="chat", min_length=1)
+    chat_generation_timeout_seconds: float = Field(default=300.0, gt=0.0, le=3600.0)
+    chat_event_stream_ttl_seconds: int = Field(default=3600, gt=0, le=86400)
     celery_task_track_started: bool = True
     celery_task_acks_late: bool = True
     celery_task_reject_on_worker_lost: bool = True

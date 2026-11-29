@@ -160,6 +160,45 @@ services:
       - backend
     logging: *default_logging
 
+  # BR-17 (ADR 0006): answers of the streaming endpoint; one container, concurrency 1 (a 4 GB GPU).
+  chat-worker:
+    image: *app_image
+    build: *app_build
+    restart: unless-stopped
+    env_file: *app_env_file
+    environment: *app_environment
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - --queues=chat
+      - --concurrency=${CHAT_WORKER_CONCURRENCY:-1}
+      - --hostname=chat@%h
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - model_cache:/app/data/models
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "celery -A app.workers.celery_app:celery_app inspect ping -d chat@$$(hostname) --timeout=10 | grep -q pong"
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+    networks:
+      - backend
+    logging: *default_logging
+
   frontend:
     profiles: ["frontend"]
     image: enterprise-ai-knowledge-assistant-frontend:latest

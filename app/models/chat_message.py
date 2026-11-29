@@ -15,12 +15,13 @@ from sqlalchemy import (
     Text,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.models.enums import ChatMessageRole
+from app.models.enums import ChatMessageRole, ChatMessageStatus
 
 if TYPE_CHECKING:
     from app.models.chat_session import ChatSession
@@ -31,8 +32,14 @@ if TYPE_CHECKING:
 class ChatMessage(Base):
     __tablename__ = "chat_messages"
     __table_args__ = (
+        # BR-17: an answer still running, failed or cancelled has no content yet.
         CheckConstraint(
-            "char_length(btrim(content)) > 0", name="ck_chat_messages_content_not_blank"
+            "status <> 'COMPLETED' OR char_length(btrim(content)) > 0",
+            name="ck_chat_messages_content_not_blank",
+        ),
+        CheckConstraint(
+            "status IN ('PENDING', 'STREAMING', 'COMPLETED', 'FAILED', 'CANCELLED')",
+            name="ck_chat_messages_status_known",
         ),
         CheckConstraint(
             "response_time_ms IS NULL OR response_time_ms >= 0",
@@ -51,6 +58,11 @@ class ChatMessage(Base):
             name="ck_chat_messages_grounding_status_known",
         ),
         Index("ix_chat_messages_session_created", "session_id", "created_at", "id"),
+        Index(
+            "ix_chat_messages_running",
+            "session_id",
+            postgresql_where=text("status IN ('PENDING', 'STREAMING')"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -82,6 +94,21 @@ class ChatMessage(Base):
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
+    )
+    # BR-17 (revision 20261129_0015): the generation status, shared by a question and its answer.
+    status: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default=ChatMessageStatus.COMPLETED.value,
+        server_default=ChatMessageStatus.COMPLETED.value,
+    )
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # BR-17: an answer's question; NULL on questions and on rows stored by the synchronous path.
+    reply_to_message_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("chat_messages.id", ondelete="CASCADE"),
+        nullable=True,
     )
 
     session: Mapped[ChatSession] = relationship("ChatSession", back_populates="messages")

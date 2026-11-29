@@ -49,6 +49,10 @@ CELERY_BROKER_URL=redis://localhost:6379/1
 CELERY_RESULT_BACKEND=redis://localhost:6379/2
 CELERY_TASK_DEFAULT_QUEUE=default
 CELERY_DOCUMENT_QUEUE=documents
+CELERY_CHAT_QUEUE=chat
+CHAT_WORKER_CONCURRENCY=1
+CHAT_GENERATION_TIMEOUT_SECONDS=300
+CHAT_EVENT_STREAM_TTL_SECONDS=3600
 CELERY_TASK_TRACK_STARTED=true
 CELERY_TASK_ACKS_LATE=true
 CELERY_TASK_REJECT_ON_WORKER_LOST=true
@@ -63,6 +67,12 @@ Celery rules:
 - Broker and result backend must be Redis URLs and should use different Redis databases.
 - Production deployments must not use `localhost` Redis URLs.
 - `CELERY_DOCUMENT_QUEUE` routes `documents.process_document` work.
+- BR-17 (2026-11-29, ADR 0006): answers of the streaming endpoint run on their own queue and worker.
+  - `CELERY_CHAT_QUEUE` (string, default `chat`) routes `chat.generate_answer`; the `chat-worker` compose service consumes only this queue.
+  - `CHAT_WORKER_CONCURRENCY` (compose only, default `1`): answers the chat worker runs at once. `1` suits a 4 GB GPU.
+  - `CHAT_GENERATION_TIMEOUT_SECONDS` (float, default `300`, at most 3600): how long one answer may run, from `STREAMING`; also how long it may wait in the queue. Past it the answer is `FAILED` (`CHAT_GENERATION_TIMEOUT` / `CHAT_GENERATION_EXPIRED`).
+  - `CHAT_EVENT_STREAM_TTL_SECONDS` (int, default `3600`): how long an answer's events stay in Redis after its end, for clients to resume; later they get a `snapshot`.
+  - `LLM_STREAM_HEARTBEAT_SECONDS` still sets the heartbeat interval. `LLM_STREAM_MAX_DURATION_SECONDS` no longer bounds the stream (the job's timeout does); it is only reported by the admin monitoring.
 - Task serialization is JSON only; pickle is not accepted.
 - Retry count is bounded by `CELERY_TASK_MAX_RETRIES`.
 - Redis result backend stores temporary task execution metadata, not business source of truth.

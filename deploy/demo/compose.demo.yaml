@@ -32,6 +32,12 @@ services:
     ports: !reset []
     environment:
       RAG_DIAGNOSTICS_ENABLED: "false"  # the app default; the UAT overlay turns it on
+  chat-worker:
+    <<: *demo_backend
+    restart: "no"
+    mem_limit: 1536m  # BR-17: answers the stream like the api answers the synchronous route
+    environment:
+      RAG_DIAGNOSTICS_ENABLED: "false"  # as the api
   frontend:
     image: ${DEMO_FRONTEND_IMAGE:?}
     pull_policy: never

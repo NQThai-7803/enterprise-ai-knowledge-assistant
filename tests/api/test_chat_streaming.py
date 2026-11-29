@@ -29,8 +29,8 @@ from app.models import (
     UserRole,
 )
 from app.retrieval.models import HybridRetrievalHit, HybridRetrievalResult
-from app.services.chat_stream_service import ChatStreamService
 from app.services.grounded_answer_service import GroundedAnswerService
+from tests.api.chat_jobs import install_inline_chat_jobs
 
 pytestmark = [pytest.mark.integration, pytest.mark.streaming_chat_integration]
 
@@ -104,29 +104,21 @@ class FakeCitationRepository:
         return tuple(citations)
 
 
-class ConnectedRequest:
-    async def is_disconnected(self) -> bool:
-        await asyncio.sleep(0)
-        return False
+class SlowLLMProvider(FakeLLMProvider):
+    """Never answers in time; records that the job cancelled it."""
 
-
-class DisconnectingRequest:
-    async def is_disconnected(self) -> bool:
-        await asyncio.sleep(0)
-        return True
-
-
-class SlowAnswerService:
     def __init__(self) -> None:
+        super().__init__(llm_answer())
         self.cancelled = False
-        self.settings = make_settings(llm_stream_heartbeat_seconds=0.01)
 
-    async def answer_question(self, **kwargs: object):
+    async def generate(self, *, messages, temperature: float, max_output_tokens: int):  # noqa: ANN001
+        self.calls += 1
         try:
             await asyncio.sleep(60)
         except asyncio.CancelledError:
             self.cancelled = True
             raise
+        return self.result
 
 
 def run_async(coro: Coroutine[Any, Any, Any]) -> Any:
@@ -320,7 +312,21 @@ def install_service(
         ),
     )
     api_client.app.dependency_overrides[get_grounded_answer_service] = lambda: service
+    install_inline_chat_jobs(api_client, session_factory, service)  # BR-17: the stream's job
     return resolved_retrieval, resolved_llm
+
+
+async def stored_messages(
+    session_factory: async_sessionmaker[AsyncSession], *, chat_session: ChatSession
+) -> list[ChatMessage]:
+    async with session_factory() as session:
+        return list(
+            await session.scalars(
+                select(ChatMessage)
+                .where(ChatMessage.session_id == chat_session.id)
+                .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
+            )
+        )
 
 
 def post_stream(
@@ -495,16 +501,15 @@ def test_stream_endpoint_checks_session_ownership(
 
     response = post_stream(api_client, make_auth_headers, other, chat)
 
-    assert response.status_code == 200
-    events = parse_sse(response.text)
-    assert [event for event, _ in events] == ["stream.started", "stream.error"]
-    assert events[-1][1]["code"] == "CHAT_SESSION_NOT_FOUND"
+    # BR-17: the question is stored before streaming, so a foreign session fails first, as 404.
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "CHAT_SESSION_NOT_FOUND"
     assert retrieval.calls == 0
     assert llm.calls == 0
     assert run_async(count_messages(async_session_factory_for_tests, chat_session=chat)) == 0
 
 
-def test_provider_failure_emits_safe_error_and_persists_no_assistant_message(
+def test_provider_failure_emits_safe_error_and_stores_no_answer_content(
     api_client: TestClient,
     async_session_factory_for_tests: async_sessionmaker[AsyncSession],
     make_user: Callable[..., User],
@@ -525,7 +530,14 @@ def test_provider_failure_emits_safe_error_and_persists_no_assistant_message(
     assert [event for event, _ in events] == ["stream.started", "stream.error"]
     assert events[-1][1]["code"] == "LLM_PROVIDER_BAD_RESPONSE"
     assert secret not in response.text
-    assert run_async(count_messages(async_session_factory_for_tests, chat_session=chat)) == 0
+    # BR-17: the pair stays, FAILED, and the answer has no content.
+    messages = run_async(stored_messages(async_session_factory_for_tests, chat_session=chat))
+    assert [(m.role, m.status) for m in messages] == [
+        (ChatMessageRole.USER, "FAILED"),
+        (ChatMessageRole.ASSISTANT, "FAILED"),
+    ]
+    assert messages[1].content == ""
+    assert messages[1].error_code == "LLM_PROVIDER_BAD_RESPONSE"
 
 
 def test_invalid_citation_stream_fails_safe_to_fixed_no_answer(
@@ -627,69 +639,37 @@ def test_stream_endpoint_rate_limited_before_headers(
     assert not response.headers.get("content-type", "").startswith("text/event-stream")
 
 
-def test_stream_timeout_emits_heartbeat_error_once_and_cancels_task() -> None:
-    async def collect() -> tuple[list[tuple[str, dict[str, object]]], bool]:
-        service = ChatStreamService(
-            settings=make_settings(
-                llm_stream_heartbeat_seconds=0.01,
-                llm_stream_max_duration_seconds=0.035,
-            )
-        )
-        answer_service = SlowAnswerService()
-        frames: list[bytes] = []
-        async for frame in service.stream_answer(
-            request=ConnectedRequest(),  # type: ignore[arg-type]
-            current_user=SimpleNamespace(id=uuid.uuid4()),  # type: ignore[arg-type]
-            session_id=uuid.uuid4(),
-            question="Q",
-            answer_service=answer_service,  # type: ignore[arg-type]
-            audit_context=None,
-        ):
-            frames.append(frame)
-        return parse_sse(b"".join(frames).decode("utf-8")), answer_service.cancelled
+def test_stream_timeout_fails_the_answer_and_cancels_the_pipeline(
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    owner = make_user(role=UserRole.STAFF)
+    chat = create_session(async_session_factory_for_tests, owner=owner)
+    llm = SlowLLMProvider()
+    install_service(
+        api_client,
+        async_session_factory_for_tests,
+        llm=llm,
+        settings=make_settings(
+            chat_generation_timeout_seconds=0.3, llm_stream_heartbeat_seconds=0.05
+        ),
+    )
 
-    events, cancelled = run_async(collect())
-    event_names = [event for event, _ in events]
+    response = post_stream(api_client, make_auth_headers, owner, chat)
 
-    assert event_names[0] == "stream.started"
-    assert "heartbeat" in event_names
-    assert "message.delta" not in event_names
-    assert "message.completed" not in event_names
-    assert event_names[-1] == "stream.error"
-    assert sum(1 for event in event_names if event in {"stream.error", "message.completed"}) == 1
-    assert events[-1][1]["code"] == "STREAM_TIMEOUT"
-    assert cancelled is True
-
-
-def test_client_disconnect_cancels_provider_work() -> None:
-
-    async def collect() -> tuple[list[bytes], bool]:
-
-        service = ChatStreamService(settings=make_settings(llm_stream_heartbeat_seconds=0.01))
-
-        answer_service = SlowAnswerService()
-
-        events: list[bytes] = []
-
-        async for frame in service.stream_answer(
-            request=DisconnectingRequest(),  # type: ignore[arg-type]
-            current_user=SimpleNamespace(id=uuid.uuid4()),  # type: ignore[arg-type]
-            session_id=uuid.uuid4(),
-            question="Q",
-            answer_service=answer_service,  # type: ignore[arg-type]
-            audit_context=None,
-        ):
-            events.append(frame)
-
-        return events, answer_service.cancelled
-
-    frames, cancelled = run_async(collect())
-
-    assert len(frames) == 1
-
-    assert "event: stream.started" in frames[0].decode("utf-8")
-
-    assert cancelled is True
+    events = parse_sse(response.text)
+    names = [event for event, _ in events]
+    assert names[0] == "stream.started"
+    assert "heartbeat" in names
+    assert names[-1] == "stream.error"
+    assert sum(1 for name in names if name in {"stream.error", "message.completed"}) == 1
+    assert events[-1][1]["code"] == "CHAT_GENERATION_TIMEOUT"
+    assert events[-1][1]["retryable"] is True
+    assert llm.cancelled is True
+    messages = run_async(stored_messages(async_session_factory_for_tests, chat_session=chat))
+    assert [m.status for m in messages] == ["FAILED", "FAILED"]
 
 
 def test_existing_non_streaming_chat_endpoint_unchanged(

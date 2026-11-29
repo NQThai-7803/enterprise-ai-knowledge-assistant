@@ -212,6 +212,24 @@ class ChatSessionNotFoundError(ApplicationError):
         )
 
 
+class ChatMessageNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="CHAT_MESSAGE_NOT_FOUND",
+            message="Chat message does not exist or should not be revealed.",
+        )
+
+
+class ChatGenerationInProgressError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="CHAT_GENERATION_IN_PROGRESS",
+            message="Another answer is still being generated; wait for it or cancel it.",
+        )
+
+
 class ChatSessionTitleTooLongError(ApplicationError):
     def __init__(self) -> None:
         super().__init__(
