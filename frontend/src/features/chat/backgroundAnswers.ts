@@ -3,8 +3,10 @@ import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { apiClient } from "../../api/client";
 import { errorText } from "../../api/errors";
+import { resumeChatEvents } from "../../api/sse";
 import { useToast } from "../../components/feedback/ToastProvider";
 import { useRunningAnswers } from "./runningAnswers";
+import { applyChatStreamEvent, connectingChatStreamState } from "./streamState";
 
 /**
  * GET /chat/active is polled this often while an answer runs, and not at all otherwise
@@ -27,8 +29,8 @@ export function chatSessionQuery(sessionId: string) {
 /**
  * BR-17, in AppShell (every signed-in page): polls GET /chat/active while it lists an answer. When an
  * answer leaves the list, the chat caches are refreshed, and unless its session is on screen a toast
- * says how it ended, with a button that opens that session. The toasts go when AppShell unmounts
- * (logout), and one whose lookup outlives the user is never shown.
+ * says how it ended, read from the answer's events, with a button that opens that session. The
+ * toasts go when AppShell unmounts (logout), and one whose lookup outlives the user is never shown.
  */
 export function useAnswerNotifications(): void {
   const runningAnswers = useRunningAnswers();
@@ -61,27 +63,41 @@ export function useAnswerNotifications(): void {
     listed.current = new Map(data.data.map((item) => [item.message_id, item.session_id]));
 
     const announce = async (messageId: string, sessionId: string) => {
+      const lastEventId = runningAnswers.get(messageId)?.lastEventId ?? null;
       runningAnswers.remove(messageId);
       void queryClient.invalidateQueries({ queryKey: ["chat", "sessions"] });
+      void queryClient.invalidateQueries({ queryKey: ["chat", "session", sessionId] });
       if (runningAnswers.viewingSession() === sessionId) {
-        void queryClient.invalidateQueries({ queryKey: ["chat", "session", sessionId] });
         return; // the chat page shows how it ended
       }
       const generation = runningAnswers.generation();
-      const detail = await queryClient.fetchQuery({ ...chatSessionQuery(sessionId), staleTime: 0 }).catch(() => null);
-      if (!detail || generation !== runningAnswers.generation() || runningAnswers.viewingSession() === sessionId) {
+      // How it ended, from GET /chat/messages/{id}/events: its terminal event, or the snapshot once the
+      // events expired. Not from the session's history, whose first page may not hold the answer.
+      const { controller, release } = runningAnswers.openReader();
+      let outcome = connectingChatStreamState(messageId);
+      try {
+        await resumeChatEvents({
+          messageId,
+          lastEventId,
+          signal: controller.signal,
+          onEvent: (event) => (outcome = applyChatStreamEvent(outcome, event)),
+        });
+      } catch {
+        return; // a logout aborted it, or the answer is gone (404)
+      } finally {
+        release();
+      }
+      if (generation !== runningAnswers.generation() || runningAnswers.viewingSession() === sessionId) {
         return;
       }
-      const message = detail.data.messages.find((item) => item.id === messageId);
       const action = {
         label: "Mở cuộc trò chuyện",
         onClick: () => navigate(`/chat?session=${encodeURIComponent(sessionId)}`),
       };
-      if (message?.status === "FAILED") {
-        const reason = errorText(message.error_code ?? "CHAT_GENERATION_FAILED", "Không hoàn tất được câu trả lời.");
+      if (outcome.status === "error") {
+        const reason = errorText(outcome.error?.code ?? "CHAT_GENERATION_FAILED", "Không hoàn tất được câu trả lời.");
         toastIds.current.push(pushToast({ tone: "error", title: "Không nhận được câu trả lời", message: reason, action }));
-      } else if ((message?.status ?? "COMPLETED") === "COMPLETED") {
-        // shortcut: only the first 100 messages are read, so an answer past them counts as done; read its page when sessions get that long.
+      } else if (outcome.status === "completed") {
         toastIds.current.push(pushToast({ tone: "success", title: "Đã có câu trả lời", action }));
       }
     };

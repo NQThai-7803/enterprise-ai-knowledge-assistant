@@ -1,0 +1,8 @@
+{
+  // The live Playwright specs (tests/e2e-live): Node, plus the DOM for the code they run in the page.
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["tests/e2e-live/**/*.ts"]
+}

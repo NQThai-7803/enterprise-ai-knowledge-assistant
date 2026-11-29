@@ -23,7 +23,7 @@ Unit and component tests cover:
 - BR-17 on the page (`features/chat/backgroundAnswers.test.tsx`, fake `fetch`, run through `App`):
   - **Reload.** A reload resumes the running answer and shows it exactly once while the history refetch is held back, and the citation keeps its highlight.
   - **Leaving the page.** Leaving aborts the read but calls no cancel. Coming back resumes after the stored `Last-Event-ID`.
-  - **Toasts.** An answer that ends off its session gives a toast (COMPLETED, or FAILED with the code's text) whose button opens that session. There is no toast while that session is on screen.
+  - **Toasts.** An answer that ends off its session gives a toast whose button opens that session: COMPLETED, or FAILED with the code's text. The outcome is read from the answer's events (terminal event or `snapshot`), including in a session past 100 messages whose first page does not hold the answer. There is no toast while that session is on screen.
   - **Logout.** Logout aborts the readers and empties the store, and the next user sees no badge, toast or content.
   - **409.** `409 CHAT_GENERATION_IN_PROGRESS` gives the question back with the code's text and keeps Gửi locked.
   - **Dừng.** Dừng calls the cancel endpoint without aborting.
@@ -36,6 +36,8 @@ Playwright smoke tests cover:
 
 - Unauthenticated protected-route redirect to login.
 - Login form client validation before network submission.
+
+`npm run typecheck` (run by Frontend CI) also type-checks the live specs under `tests/e2e-live` (`tsconfig.e2e-live.json`: Node plus the DOM, for the code they run in the page).
 
 ## Backend-Safe Testing
 

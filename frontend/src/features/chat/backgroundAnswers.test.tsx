@@ -274,20 +274,62 @@ describe("BR-17 resume", () => {
 });
 
 describe("BR-17 signals off the chat page", () => {
+  // A session past 100 messages: the first page of its history does not hold the answer.
+  const olderMessages = Array.from({ length: 100 }, (_, index) => ({
+    id: `old-${index}`,
+    role: "USER",
+    content: `Tin cũ ${index}`,
+    response_time_ms: null,
+    citations: [],
+    created_at: CREATED,
+    grounding_status: null,
+    status: "COMPLETED",
+    error_code: null,
+  }));
+  const snapshotFrame = (status: ChatMessageStatus, code: string | null) =>
+    frame("snapshot", { session_id: "s1", message: pair(status, code)[1] }, "1-9");
+
   it.each([
-    ["COMPLETED", null, "Đã có câu trả lời", null],
-    ["FAILED", "CHAT_GENERATION_INTERRUPTED", "Không nhận được câu trả lời", "Câu trả lời bị gián đoạn trên máy chủ. Hãy hỏi lại."],
-  ] as const)("an answer ending %s away from its session gives a toast whose button opens that session", async (status, code, title, message) => {
+    {
+      how: "COMPLETED (its events end with message.completed)",
+      history: pair("COMPLETED"),
+      events: [startedFrame, ...answerFrames],
+      title: "Đã có câu trả lời",
+      reason: null,
+    },
+    {
+      how: "COMPLETED in a session past 100 messages (snapshot)",
+      history: olderMessages,
+      events: [snapshotFrame("COMPLETED", null)],
+      title: "Đã có câu trả lời",
+      reason: null,
+    },
+    {
+      how: "FAILED in a session past 100 messages (snapshot), not reported as done",
+      history: olderMessages,
+      events: [snapshotFrame("FAILED", "CHAT_GENERATION_TIMEOUT")],
+      title: "Không nhận được câu trả lời",
+      reason: "Câu trả lời mất quá nhiều thời gian nên đã dừng. Hãy hỏi lại.",
+    },
+    {
+      how: "FAILED (its events end with stream.error)",
+      history: pair("FAILED", "CHAT_GENERATION_INTERRUPTED"),
+      events: [startedFrame, frame("status", { message_id: "a1", status: "FAILED", error_code: "CHAT_GENERATION_INTERRUPTED" }, "1-1"), frame("stream.error", { code: "CHAT_GENERATION_INTERRUPTED", message: "Interrupted.", retryable: true }, "1-2")],
+      title: "Không nhận được câu trả lời",
+      reason: "Câu trả lời bị gián đoạn trên máy chủ. Hãy hỏi lại.",
+    },
+  ])("an answer ending $how away from its session gives a toast whose button opens that session", async ({ history, events, title, reason }) => {
     let activeCalls = 0;
-    const { user } = setup({
+    const { user, calls } = setup({
       path: "/documents",
       as: "staff",
       route: (path) => {
         // The newest session is another one, so the button has to pick s1.
         if (path === "/api/v1/chat/sessions") return json(list([session("s0", "Khác"), session("s1", "Phép năm")]));
         if (path === "/api/v1/chat/active") return json(activeCalls++ === 0 ? running() : noneRunning);
-        if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", pair(status, code)));
+        if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", history));
         if (path === "/api/v1/chat/sessions/s0") return json(detail("s0", []));
+        if (path === "/api/v1/chat/messages/a1/events") return sse(events);
         return undefined;
       },
     });
@@ -297,12 +339,13 @@ describe("BR-17 signals off the chat page", () => {
     await user.click(screen.getByRole("link", { name: "Hồ sơ" })); // a page change looks at /chat/active again
 
     expect(await screen.findByText(title)).toBeInTheDocument();
-    if (message) {
-      expect(screen.getByText(message)).toBeInTheDocument();
+    if (reason) {
+      expect(screen.getByText(reason)).toBeInTheDocument();
     }
+    expect(screen.queryAllByText(/^(Đã có câu trả lời|Không nhận được câu trả lời)$/)).toHaveLength(1);
+    expect(calls.some((call) => call.path === "/api/v1/chat/messages/a1/events")).toBe(true);
     await user.click(screen.getByRole("button", { name: "Mở cuộc trò chuyện" }));
     expect(await screen.findByRole("button", { name: /Phép năm/, current: true })).toBeInTheDocument();
-    expect(await screen.findByText(QUESTION)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mở cuộc trò chuyện" })).not.toBeInTheDocument();
   });
 

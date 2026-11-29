@@ -100,7 +100,7 @@ Contract: `docs/ui/BR-17-contract.md`, `API_SPEC.md` section 8 ("BR-17 ..."). Si
 When an answer leaves the list:
 
 - the chat caches are refreshed;
-- if its session is not on screen, the hook reads the session and shows a toast:
+- if its session is not on screen, the hook reads how the answer ended from `GET /chat/messages/{id}/events`: the terminal event, or the `snapshot` once the events expired. It does not look the answer up in the session's history, whose first page (100 messages) may not hold it. Then it shows a toast:
   - "Đã có câu trả lời", or for `FAILED` "Không nhận được câu trả lời" with the code's text;
   - the toast has a "Mở cuộc trò chuyện" button that opens `/chat?session=<id>`;
 - a cancelled answer gets no toast (the user stopped it).
@@ -120,6 +120,11 @@ Polling was chosen over a background SSE connection:
 - AppShell dismisses the answer toasts when it unmounts.
 
 The next user sees no badge, toast or content of the previous one. The jobs go on server-side, so when the owner signs in again the answers are in their sessions.
+
+### Known limits
+
+- **Network drop.** If the network drops while an answer is being read, the reader ends with an error ("Không nhận được câu trả lời") and does not resume on its own. The answer still runs on the server. Opening another page and coming back, or reloading, resumes it or shows how it ended. The backend session tracks this in `TASKS.md`.
+- **First page only.** The chat page reads the first 100 messages of a session (`message_page_size: 100`), as before BR-17. The toasts do not depend on it.
 
 ### Demo script
 
