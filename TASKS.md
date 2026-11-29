@@ -14,6 +14,7 @@
   - Corpus v3 smoke on `eaka-corpusv3`: dumped first, then main images, volumes kept; same results as before BR-17, through either path.
   - Demo reset on main `2c4f5d4`: 59/59, peak 2877 MiB.
   - The demo stays up for the UI session's Playwright run.
+  - After PR #80 (UI, `b961085`): demo rebuilt and reset on main (the live Playwright run had left 5 test documents), `check_demo.py --matrix` 59/59, peak 2783 MiB. `DEMO.md` step 2 shows the background answer: leave for Tài liệu, the toast "Đã có câu trả lời", back to the session.
 - **NEXT, UI session:** use `?include_status=true`, resume with `/chat/active` + `events`, cancel with the endpoint (contract sections 2 and 9).
 - **Later (owner: not now):**
   - A lease per worker before running more than one `chat-worker` container (the start-up sweep assumes one).
@@ -69,7 +70,7 @@
     Diagnosed and fixed behind `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` (top section).
 - **Owner:** copy `eval-data/corpus-v3/manifest.json` from the repo to the corpus folder.
 - **Left on the machine:**
-  - The stack `eaka-corpusv3`, down, with its 4 volumes; since 2026-11-29 on the main images `demo-2c4f5d4` at revision `20261129_0015`.
+  - The stack `eaka-corpusv3`, down, with its 4 volumes, at revision `20261129_0015` since 2026-11-29. Its next `up` uses the current main images (`demo-b961085`); `demo-2c4f5d4` is deleted.
     - A dump from before that is in `Claude outputs\corpus-v3-2026-11-28\db\` (outside the repo).
   - The worktree `C:\dev\eaka-v3stack`, detached at `2c4f5d4`, whose `.env` belongs to those volumes.
   - User environment variables `EAKA_V3_{HR,MANAGER,STAFF,OTHER,LEGAL,CEO,PAYROLL,HIRING,INVESTIGATOR,CHRO}_PASSWORD`.

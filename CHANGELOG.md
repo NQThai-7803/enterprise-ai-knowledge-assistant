@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Demo on main b961085 -- 2026-11-29
+
+- **Docs:** `DEMO.md` step 2 (Q084) shows that an answer keeps running off the chat page (toast "Đã có câu trả lời", "Mở cuộc trò chuyện"); the memory table has the chat worker and the measured peaks.
+
 ### BR-17: background answers for the streaming chat -- 2026-11-29
 
 - **Added:** `chat-worker` (Celery queue `chat`), `app/workers/chat_tasks.py`, `app/services/chat_generation_service.py`, `app/chat/event_stream.py` (Redis Stream `chat:msg:{message_id}`).
