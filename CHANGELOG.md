@@ -19,6 +19,7 @@ Format follows a simplified Keep a Changelog style.
   - `status` events only with `?include_status=true`.
   - A disconnect no longer cancels the answer.
 - **Changed:** conversation memory reads finished (`COMPLETED`) pairs only.
+- **Tests:** `tests/api/test_chat_background_jobs.py`, `tests/api/test_chat_path_parity.py` (the job and the synchronous path give the same answer), `tests/unit/test_chat_tasks.py`.
 - **Docs:** ADR 0006, DEC-043, API_SPEC, API_ERROR_CODES, ARCHITECTURE, DEPLOYMENT, ENVIRONMENT_VARIABLES, `docs/ui/BR-17-contract.md`.
 
 ### Numbers in bare table cells -- 2026-11-29

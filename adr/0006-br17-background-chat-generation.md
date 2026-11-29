@@ -76,5 +76,13 @@ Chọn **A**, theo đề xuất của owner: tách việc sinh câu trả lời 
 - Đường stream cần worker `chat` chạy: `compose.yaml`, `compose.prod.yaml` và compose demo đều thêm `chat-worker`. Không có worker thì tin nằm `PENDING` rồi thành `FAILED` với `CHAT_GENERATION_EXPIRED`.
 - Phép quét khi khởi động giả định chỉ có **một** container worker `chat`, với số process tùy ý. Muốn nhiều container thì cần thêm lease theo từng worker; việc này chưa làm.
 - Một job mất trong broker (worker chết khi đã nhận mà chưa chạy) nằm `PENDING` cho tới khi hết hạn.
-- Đường eval (`POST .../messages`) không đi qua job, nên kết quả eval không đổi theo thiết kế. UAT và smoke corpus v3 vẫn được đo lại để xác nhận.
+- **Eval đo đường đồng bộ** (`POST .../messages`), không qua job; người dùng đi qua job. Hai đường chạy cùng một pipeline trong `GroundedAnswerService`:
+  - `answer_question` (đồng bộ) và `answer_pending_message` (job) cùng gọi `conversation_context_builder.build`, rồi `_prepare_answer_draft` (truy hồi, prompt, LLM, kiểm chứng);
+  - phần lưu (`_persist_message_pair` / `_complete_pending_pair`) dựng segments bằng cùng `_draft_segments` và lưu citation bằng cùng `citation_repository.create_many`;
+  - chỉ khác chỗ ghi: một bên tạo cặp tin, một bên ghi lên dòng `STREAMING` đã có. Bộ nhớ hội thoại của cả hai chỉ đọc cặp `COMPLETED`.
+- **Thứ bảo đảm hai đường trả cùng kết quả là test parity** `tests/api/test_chat_path_parity.py`, không phải eval.
+  - Cùng câu hỏi, cùng user, cùng phạm vi quyền, retrieval lọc quyền thật, validator thật và LLM giả chỉ phụ thuộc prompt.
+  - Test so prompt, `grounding_status`, nội dung, segments, citations và `evidence_spans`, cả ở phản hồi lẫn bản đã lưu, với một user có quyền và một user không có.
+  - Một thay đổi làm hai đường lệch nhau phải làm test này fail; đã thử bằng cách bỏ segments ở đường job.
+- UAT (nhánh so với main, 2 vòng) xác nhận đường đồng bộ không đổi.
 - Frontend hiện tại vẫn chạy trên luồng POST như cũ. Contract cho phiên UI: `docs/ui/BR-17-contract.md`.

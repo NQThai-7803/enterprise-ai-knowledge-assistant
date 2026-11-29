@@ -6,6 +6,7 @@
 - **API:** resume `GET /chat/messages/{id}/events` (`Last-Event-ID`, `snapshot` once the events expired), `GET /chat/active`, `POST /chat/messages/{id}/cancel`; messages carry `status` and `error_code`; `409 CHAT_GENERATION_IN_PROGRESS`.
 - **Unchanged:** answers are published only after validation; the synchronous `POST .../messages` used by the eval.
 - **Tests:** `tests/api/test_chat_background_jobs.py` (disconnect, resume, snapshot, 404 for others, 409, cancel, worker death, permissions at job start); the streaming tests run through the job.
+- **Parity:** the eval measures the synchronous path. `tests/api/test_chat_path_parity.py` asks the same question as the same user both ways (real retrieval and validators, a fake LLM) and compares prompt, status, segments, citations and evidence spans (ADR 0006).
 
 ## Numbers in bare table cells: corpus v3 controls -- 2026-11-29
 
