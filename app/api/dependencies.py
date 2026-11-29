@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -22,15 +23,15 @@ from app.core.rate_limit import (
 )
 from app.core.security import decode_access_token
 from app.db.session import async_session_factory, get_db_session
-from app.document_processing.tokenization import TiktokenTokenCounter
 from app.models import User, UserRole
 from app.retrieval.factory import create_hybrid_retrieval_service
-from app.retrieval.reranker_factory import create_retrieval_reranker
+from app.services.answer_service_factory import create_grounded_answer_service
 from app.services.audit_service import MAX_USER_AGENT_LENGTH, AuditContext
 from app.services.auth_service import AuthService
+from app.services.chat_generation_service import ChatGenerationService
 from app.services.document_service import DocumentUploadLimits, EnqueueDocumentProcessing
 from app.services.grounded_answer_service import GroundedAnswerService
-from app.web_search.service import WebSearchService
+from app.workers.chat_tasks import try_enqueue_chat_generation
 from app.workers.document_tasks import try_enqueue_document_processing
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -138,20 +139,22 @@ def get_grounded_answer_service(request: Request) -> GroundedAnswerService:
     if hybrid_retrieval_service is None:
         hybrid_retrieval_service = create_hybrid_retrieval_service(settings)
         request.app.state.hybrid_retrieval_service = hybrid_retrieval_service
-    return GroundedAnswerService(
+    return create_grounded_answer_service(
+        settings=settings,
+        llm_provider_manager=llm_provider_manager,
+        web_search_provider_manager=web_search_provider_manager,
+        hybrid_retrieval_service=hybrid_retrieval_service,
+    )
+
+
+def get_chat_generation_service() -> ChatGenerationService:
+    """BR-17: answers of the streaming endpoint run on the chat worker (ADR 0006)."""
+    settings = get_settings()
+    return ChatGenerationService(
         settings=settings,
         session_provider=async_session_factory,
-        hybrid_retrieval_service=hybrid_retrieval_service,
-        retrieval_reranker=(
-            create_retrieval_reranker(settings) if settings.reranker_enabled else None
-        ),
-        llm_provider_factory=llm_provider_manager.get_provider,
-        close_llm_provider_after_generate=False,
-        token_counter=TiktokenTokenCounter(settings.tokenizer_encoding_name),
-        web_search_service=WebSearchService(
-            settings=settings,
-            provider_factory=web_search_provider_manager.get_provider,
-        ),
+        redis_factory=lambda: Redis.from_url(settings.redis_url, decode_responses=True),
+        enqueue=try_enqueue_chat_generation,
     )
 
 

@@ -235,6 +235,47 @@ services:
       - no-new-privileges:true
     logging: *default_logging
 
+  # BR-17 (ADR 0006): answers of the streaming endpoint. Keep ONE container: its start-up sweep
+  # fails the answers left STREAMING.
+  chat-worker:
+    image: *app_image
+    build: *app_build
+    restart: unless-stopped
+    environment: *app_environment
+    command:
+      - sh
+      - -c
+      - >-
+        python -m app.scripts.runtime_validation --print-ok &&
+        exec celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
+        --queues=chat --concurrency="$${CHAT_WORKER_CONCURRENCY:-1}"
+        --hostname=chat@%h
+    volumes:
+      - model_cache:/app/data/models
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "celery -A app.workers.celery_app:celery_app inspect ping -d chat@$$(hostname) --timeout=10 | grep -q pong"
+      interval: 30s
+      timeout: 15s
+      retries: 8
+      start_period: 45s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+    networks:
+      - backend
+    cpus: "2.0"
+    mem_limit: 3g
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    logging: *default_logging
+
   reverse-proxy:
     image: nginx:1.27-alpine
     restart: unless-stopped

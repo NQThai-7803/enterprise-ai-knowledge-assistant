@@ -78,6 +78,7 @@ from app.llm.models import LLMGenerationResult, LLMMessage
 from app.models import (
     ChatMessage,
     ChatMessageRole,
+    ChatMessageStatus,
     Document,
     DocumentChunk,
     DocumentChunkKind,
@@ -142,7 +143,11 @@ from app.retrieval.structured import (
 )
 from app.retrieval.subclaims import information_need_queries
 from app.services.audit_service import AuditContext, AuditService
-from app.services.chat_message_service import ChatMessageService, normalize_message_content
+from app.services.chat_message_service import (
+    ChatMessageService,
+    normalize_message_content,
+    validate_non_negative_metric,
+)
 from app.services.citation_validation_service import CitationValidationService
 from app.services.claim_evidence_validation_service import (
     REFUSAL_PHRASES,
@@ -779,6 +784,55 @@ class GroundedAnswerService:
             question=normalized_question,
             draft=draft,
             audit_context=audit_context,
+        )
+
+    async def answer_pending_message(
+        self,
+        *,
+        current_user: User,
+        session_id: UUID,
+        user_message_id: UUID,
+        assistant_message_id: UUID,
+        question: str,
+    ) -> ChatAnswerResult | None:
+        """BR-17: answer a question stored with its answer row by the chat job.
+
+        The same pipeline as answer_question; the conversation memory holds finished pairs only,
+        so not this one. The result is written onto the answer row, and only while it is still
+        STREAMING: None when it was cancelled or failed meanwhile.
+        """
+        async with self.session_provider() as session:
+            chat_session = await self.session_repository.get_owned_by_id(
+                session,
+                session_id=session_id,
+                owner_user_id=current_user.id,
+            )
+            if chat_session is None:
+                raise ChatSessionNotFoundError()
+            conversation_context = await self.conversation_context_builder.build(
+                session,
+                session_id=session_id,
+                owner_user_id=current_user.id,
+                current_question=question,
+            )
+
+        draft = await self._prepare_answer_draft(
+            current_user=current_user,
+            question=question,
+            conversation_context=conversation_context,
+        )
+        if draft.citation_failure is not None:
+            _log_citation_validation_fallback(
+                conversation_id=session_id,
+                failure=draft.citation_failure,
+            )
+        return await self._complete_pending_pair(
+            current_user=current_user,
+            session_id=session_id,
+            user_message_id=user_message_id,
+            assistant_message_id=assistant_message_id,
+            question=question,
+            draft=draft,
         )
 
     async def _prepare_answer_draft(
@@ -3063,17 +3117,7 @@ class GroundedAnswerService:
                     completion_tokens=draft.completion_tokens,
                     created_at=assistant_created_at,
                     grounding_status=draft.grounding_status.value,
-                    segments=(
-                        answer_segments(
-                            draft.content,
-                            question=question,
-                            citation_ids=(
-                                getattr(c, "citation_order", None) for c in draft.citations
-                            ),
-                        )
-                        if draft.grounding_status == GroundingStatus.ANSWERED
-                        else None
-                    ),
+                    segments=_draft_segments(draft, question=question),
                 )
                 flush = getattr(session, "flush", None)
                 if flush is not None:
@@ -3122,6 +3166,100 @@ class GroundedAnswerService:
             assistant_citations=draft.citations,
         )
 
+    async def _complete_pending_pair(
+        self,
+        *,
+        current_user: User,
+        session_id: UUID,
+        user_message_id: UUID,
+        assistant_message_id: UUID,
+        question: str,
+        draft: _AnswerDraft,
+    ) -> ChatAnswerResult | None:
+        finished_at = datetime.now(UTC)
+        async with self.session_provider() as session:
+            try:
+                chat_session = await self.session_repository.get_owned_by_id_for_update(
+                    session,
+                    session_id=session_id,
+                    owner_user_id=current_user.id,
+                )
+                if chat_session is None:
+                    raise ChatSessionNotFoundError()
+                assistant_message = await session.get(
+                    ChatMessage, assistant_message_id, with_for_update=True
+                )
+                user_message = await session.get(ChatMessage, user_message_id)
+                if (
+                    assistant_message is None
+                    or user_message is None
+                    or assistant_message.status != ChatMessageStatus.STREAMING.value
+                ):
+                    await session.rollback()
+                    return None
+                assistant_message.content = normalize_message_content(
+                    draft.content,
+                    max_characters=self.settings.chat_message_max_characters,
+                )
+                assistant_message.retrieval_query = question
+                assistant_message.response_time_ms = validate_non_negative_metric(
+                    draft.response_time_ms
+                )
+                assistant_message.prompt_tokens = validate_non_negative_metric(draft.prompt_tokens)
+                assistant_message.completion_tokens = validate_non_negative_metric(
+                    draft.completion_tokens
+                )
+                assistant_message.grounding_status = draft.grounding_status.value
+                assistant_message.segments = _draft_segments(draft, question=question)
+                assistant_message.status = ChatMessageStatus.COMPLETED.value
+                user_message.status = ChatMessageStatus.COMPLETED.value
+                await session.flush()
+                if draft.citations:
+                    try:
+                        await self.citation_repository.create_many(
+                            session,
+                            assistant_message=assistant_message,
+                            citations=draft.citations,
+                        )
+                    except ValueError as exc:
+                        raise CitationPersistenceFailedApplicationError() from exc
+                await self.session_repository.touch_updated_at(
+                    chat_session,
+                    updated_at=finished_at,
+                )
+                # The question was recorded when it was submitted, with its request context.
+                await self._record_chat_audit_events(
+                    session,
+                    current_user=current_user,
+                    user_message=user_message,
+                    assistant_message=assistant_message,
+                    draft=draft,
+                    audit_context=None,
+                    include_question=False,
+                )
+                await session.commit()
+            except ApplicationError:
+                await session.rollback()
+                raise
+            except SQLAlchemyError as exc:
+                await session.rollback()
+                raise InternalServerError() from exc
+            except Exception as exc:
+                await session.rollback()
+                raise InternalServerError() from exc
+        GLOBAL_METRICS.record_answer_branch(
+            BRANCH_ROUTE_DETERMINISTIC if draft.deterministic else BRANCH_ROUTE_LLM
+        )
+        GLOBAL_METRICS.record_answer_branch(f"answer_route_{draft.route or 'unknown'}")
+        return ChatAnswerResult(
+            session_id=session_id,
+            user_message=_detach_message(user_message),
+            assistant_message=_detach_message(assistant_message),
+            grounding_status=draft.grounding_status,
+            retrieved_chunk_count=draft.retrieved_chunk_count,
+            assistant_citations=draft.citations,
+        )
+
     async def _record_chat_audit_events(
         self,
         session: AsyncSession,
@@ -3131,17 +3269,19 @@ class GroundedAnswerService:
         assistant_message: ChatMessage,
         draft: _AnswerDraft,
         audit_context: AuditContext | None,
+        include_question: bool = True,
     ) -> None:
         audit_service = AuditService(session, settings=self.settings)
         grounding_status = draft.grounding_status.value
-        await audit_service.record_success(
-            actor_user_id=current_user.id,
-            event_type=AuditEventType.CHAT_QUESTION_SUBMITTED,
-            target_type=AuditTargetType.CHAT_MESSAGE,
-            target_id=user_message.id,
-            context=audit_context,
-            metadata={"grounding_status": grounding_status},
-        )
+        if include_question:
+            await audit_service.record_success(
+                actor_user_id=current_user.id,
+                event_type=AuditEventType.CHAT_QUESTION_SUBMITTED,
+                target_type=AuditTargetType.CHAT_MESSAGE,
+                target_id=user_message.id,
+                context=audit_context,
+                metadata={"grounding_status": grounding_status},
+            )
         answer_event_type = (
             AuditEventType.CHAT_ANSWER_GENERATED
             if draft.grounding_status == GroundingStatus.ANSWERED
@@ -3158,6 +3298,16 @@ class GroundedAnswerService:
                 "citation_count": len(draft.citations),
             },
         )
+
+
+def _draft_segments(draft: _AnswerDraft, *, question: str) -> list[dict[str, object]] | None:
+    if draft.grounding_status != GroundingStatus.ANSWERED:
+        return None
+    return answer_segments(
+        draft.content,
+        question=question,
+        citation_ids=(getattr(c, "citation_order", None) for c in draft.citations),
+    )
 
 
 def _salary_band_role_query_terms(terms: tuple[str, ...]) -> tuple[str, ...]:

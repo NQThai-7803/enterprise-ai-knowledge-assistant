@@ -3,29 +3,32 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
     enforce_chat_rate_limit,
     get_audit_context,
+    get_chat_generation_service,
     get_current_user,
     get_grounded_answer_service,
 )
 from app.db.session import get_db_session
 from app.models import User
 from app.schemas.chat import (
+    ActiveChatMessage,
     ChatAnswerResponse,
     ChatMessageCreate,
+    ChatMessageStatusRead,
     ChatSessionCreate,
     ChatSessionDetail,
     ChatSessionSummary,
 )
 from app.schemas.common import DEFAULT_PAGE, DataResponse, ListResponse
 from app.services.audit_service import AuditContext
+from app.services.chat_generation_service import ChatGenerationService
 from app.services.chat_session_service import ChatSessionService
-from app.services.chat_stream_service import ChatStreamService
 from app.services.grounded_answer_service import GroundedAnswerService
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
@@ -160,6 +163,15 @@ async def delete_chat_session(
     )
 
 
+_SSE_HEADERS = {
+    "Cache-Control": "no-cache",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no",
+}
+# A Redis Stream entry id, as the events carry it in their SSE ``id``.
+_EVENT_ID_PATTERN = r"^[0-9]{1,20}-[0-9]{1,20}$"
+
+
 @router.post(
     "/sessions/{session_id}/messages/stream",
     status_code=status.HTTP_200_OK,
@@ -170,27 +182,82 @@ async def stream_chat_message(
     session_id: UUID,
     payload: ChatMessageCreate,
     current_user: Annotated[User, Depends(get_current_user)],
-    answer_service: Annotated[GroundedAnswerService, Depends(get_grounded_answer_service)],
+    generation: Annotated[ChatGenerationService, Depends(get_chat_generation_service)],
     audit_context: Annotated[AuditContext, Depends(get_audit_context)],
+    include_status: bool = False,
 ) -> StreamingResponse:
+    """BR-17: the answer runs as a job; this stream only reads its events."""
     await enforce_chat_rate_limit(request, current_user)
-    stream_service = ChatStreamService(settings=answer_service.settings)
+    submitted = await generation.submit(
+        current_user=current_user,
+        session_id=session_id,
+        question=payload.content,
+        audit_context=audit_context,
+    )
     return StreamingResponse(
-        stream_service.stream_answer(
+        generation.relay(
             request=request,
             current_user=current_user,
-            session_id=session_id,
-            question=payload.content,
-            answer_service=answer_service,
-            audit_context=audit_context,
+            message_id=submitted.assistant_message_id,
+            after=None,
+            include_status=include_status,
         ),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        headers=_SSE_HEADERS,
     )
+
+
+@router.get(
+    "/messages/{message_id}/events",
+    status_code=status.HTTP_200_OK,
+    response_class=StreamingResponse,
+)
+async def read_chat_message_events(
+    request: Request,
+    message_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    generation: Annotated[ChatGenerationService, Depends(get_chat_generation_service)],
+    after: Annotated[str | None, Query(pattern=_EVENT_ID_PATTERN)] = None,
+    last_event_id: Annotated[
+        str | None, Header(alias="Last-Event-ID", pattern=_EVENT_ID_PATTERN)
+    ] = None,
+) -> StreamingResponse:
+    """BR-17: resume an answer's events after an id, or its snapshot once they expired."""
+    await generation.ensure_owned(current_user=current_user, message_id=message_id)
+    return StreamingResponse(
+        generation.relay(
+            request=request,
+            current_user=current_user,
+            message_id=message_id,
+            after=last_event_id or after,
+            include_status=True,
+        ),
+        media_type="text/event-stream",
+        headers=_SSE_HEADERS,
+    )
+
+
+@router.get("/active", response_model=DataResponse[list[ActiveChatMessage]])
+async def list_active_chat_messages(
+    current_user: Annotated[User, Depends(get_current_user)],
+    generation: Annotated[ChatGenerationService, Depends(get_chat_generation_service)],
+) -> DataResponse[list[ActiveChatMessage]]:
+    """BR-17: the current user's answers still PENDING or STREAMING (at most one)."""
+    active = await generation.list_active(current_user=current_user)
+    return DataResponse[list[ActiveChatMessage]](data=active, meta=None)
+
+
+@router.post("/messages/{message_id}/cancel", response_model=DataResponse[ChatMessageStatusRead])
+async def cancel_chat_message(
+    message_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    generation: Annotated[ChatGenerationService, Depends(get_chat_generation_service)],
+    audit_context: Annotated[AuditContext, Depends(get_audit_context)],
+) -> DataResponse[ChatMessageStatusRead]:
+    result = await generation.cancel(
+        current_user=current_user, message_id=message_id, audit_context=audit_context
+    )
+    return DataResponse[ChatMessageStatusRead](data=result, meta=None)
 
 
 @router.post(

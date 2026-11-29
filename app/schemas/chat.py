@@ -15,6 +15,7 @@ from app.schemas.common import PaginationMeta
 
 CHAT_SESSION_TITLE_SCHEMA_MAX_CHARACTERS = 200
 CHAT_MESSAGE_SCHEMA_MAX_CHARACTERS = 12000
+ChatMessageStatusName = Literal["PENDING", "STREAMING", "COMPLETED", "FAILED", "CANCELLED"]
 
 
 class ChatSessionCreate(BaseModel):
@@ -163,6 +164,10 @@ class ChatMessageRead(BaseModel):
     grounding_status: GroundingStatus | None = None
     # BR-3: null on user messages, NO_ANSWER messages and older answers; content is unchanged.
     segments: list[AnswerSegment] | None = None
+    # BR-17: a question shares its answer's status. Content stays empty until the answer is
+    # validated (COMPLETED); FAILED carries error_code.
+    status: ChatMessageStatusName = "COMPLETED"
+    error_code: str | None = None
 
     @classmethod
     def from_visible_row(
@@ -182,6 +187,8 @@ class ChatMessageRead(BaseModel):
             created_at=row.created_at,
             grounding_status=row.grounding_status if row.role.value == "ASSISTANT" else None,
             segments=row.segments if row.role.value == "ASSISTANT" else None,
+            status=row.status,
+            error_code=row.error_code,
         )
 
     @classmethod
@@ -204,6 +211,9 @@ class ChatMessageRead(BaseModel):
             if message.role.value == "ASSISTANT"
             else None,
             segments=message.segments if message.role.value == "ASSISTANT" else None,
+            # Before its first flush an ORM message has no status yet: it is a finished one.
+            status=getattr(message, "status", None) or "COMPLETED",
+            error_code=getattr(message, "error_code", None),
         )
 
 
@@ -261,3 +271,21 @@ class ChatAnswerResponse(BaseModel):
             grounding_status=result.grounding_status,
             retrieved_chunk_count=result.retrieved_chunk_count,
         )
+
+
+class ActiveChatMessage(BaseModel):
+    """BR-17: an answer still PENDING or STREAMING, for the UI's badge and to resume it."""
+
+    message_id: UUID
+    session_id: UUID
+    status: Literal["PENDING", "STREAMING"]
+    created_at: datetime
+
+
+class ChatMessageStatusRead(BaseModel):
+    """BR-17: what POST /chat/messages/{id}/cancel returns."""
+
+    message_id: UUID
+    session_id: UUID
+    status: ChatMessageStatusName
+    error_code: str | None = None
