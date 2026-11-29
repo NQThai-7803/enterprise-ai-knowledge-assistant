@@ -49,6 +49,8 @@ def file_of(tc: ET.Element) -> str:
 def collect(paths) -> dict[str, dict[str, int]]:
     table: dict[str, dict[str, int]] = defaultdict(lambda: dict.fromkeys(COLS, 0))
     for path in paths:
+        # JUnit XML that our own pytest run wrote, not untrusted input.
+        # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse
         for tc in ET.parse(path).getroot().iter("testcase"):
             table[file_of(tc)][status_of(tc)] += 1
     return table
