@@ -9,13 +9,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "deploy/demo/check_profile.py"
+# The test image leaves deploy/ out; CI runs these from the checkout.
+pytestmark = pytest.mark.skipif(not SCRIPT.is_file(), reason="deploy/ is not in this image")
 
 
 def profile(tmp_path: Path, **env: str) -> dict:
     clean = {k: v for k, v in os.environ.items() if not k.startswith("RATE_LIMIT_")}
     run = subprocess.run(
-        [sys.executable, str(ROOT / "deploy/demo/check_profile.py")],
+        [sys.executable, str(SCRIPT)],
         env={**clean, "PYTHONPATH": str(ROOT), **env},
         cwd=tmp_path,  # no .env of a developer's checkout
         capture_output=True,
