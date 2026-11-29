@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-29; DEC-043). Chờ owner duyệt.
+Accepted (owner, 2026-11-29; DEC-043). Merged in PR #78 (`2c4f5d4`).
 
 ## Context
 

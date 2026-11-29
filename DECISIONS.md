@@ -1216,7 +1216,14 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 
 ## DEC-043 — BR-17: answers of the streaming chat run as a background job (2026-11-29)
 
-**Status: proposed in PR, waiting for the owner's review of the content.** Design: ADR 0006.
+**Status: accepted (owner, 2026-11-29); merged in PR #78 (`2c4f5d4`).** Design: ADR 0006.
+
+- **Acceptance basis:**
+  - UAT, the branch against main, 2 rounds of 2 jobs each. False answers + wrong values: 9 against 11 in round 1, 8 against 9 in round 2. No item moved the same way in both rounds.
+  - The parity test `tests/api/test_chat_path_parity.py`: the eval measures the synchronous path, and this test shows the job path gives the same answer.
+- **Owner, 2026-11-29, for every UAT regression from now on:** judge by the totals of each set, as DEC-042 does.
+  - An item that flips is checked against the noise list: the items that differ between the baseline's own rounds.
+  - The per-item condition set for BR-17 was stricter than that noise. Q048 flipped between main's own two rounds, so it was not counted against the branch.
 
 - **Problem:** `POST .../messages/stream` generated the answer inside the SSE request. A client that changed page aborted it and the answer was lost.
 - **Decision:** a Celery queue `chat` with its own worker (`chat-worker`, concurrency 1 by default) runs the answer.
@@ -1230,4 +1237,17 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 - **Kept:** answers are only published after validation (buffer after validation), so there is no partial content. The synchronous `POST .../messages`, which the eval uses, does not go through the job.
 - **Rejected:** a task inside the API process (ADR 0006, Options). It needs no extra memory, but loses running answers on every API restart, and the GPU limit would be per API process.
 - **Limits:** one `chat-worker` container (the sweep assumes it). A job lost in the broker stays `PENDING` until it expires. The current frontend gets no `status` events unless it asks for them (`?include_status=true`). The UI contract is `docs/ui/BR-17-contract.md`.
+
+## DEC-044 — Documents not yet in effect: answer with a note, or by the version in force (2026-11-29)
+
+**Owner decision, 2026-11-29. Recorded only: the implementation comes after BR-17, with the version-aware answers item in `TASKS.md`, measured on the corpus v3 dev set the owner is writing.**
+
+- **An ACTIVE document whose `effective_from` is after the as-of date, and that replaces no version in force** (example: ND-EXEC-001, in effect from 2027-01-01):
+  - while the as-of date is before `effective_from`, it is still retrieved and answered from;
+  - the answer carries the note "chưa hiệu lực, áp dụng từ <ngày>";
+  - from `effective_from` on, the note goes.
+- **A document that replaces a version in force** (example: ND-HR-003 2.1 replacing 2.0):
+  - before its `effective_from` the answer follows the old version;
+  - mentioning the coming change is optional.
+- **Today:** no filter on the as-of date drops such a document. The corpus v3 diagnosis (`docs/design/unitless-evidence-numbers.md`, hypothesis (d)) found no part of the ND-EXEC-001 control failures due to it. Nothing is changed for DEC-044 yet.
 

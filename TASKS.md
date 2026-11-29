@@ -3,16 +3,22 @@
 
 ## BR-17: answers of the streaming chat run in the background -- 2026-11-29
 
-- **DONE (PR, waiting for the owner's review):**
+- **DONE (PR #78, merged `2c4f5d4`; DEC-043 accepted):**
   - ADR 0006 and DEC-043: Celery queue `chat` with its own `chat-worker`, events in the Redis Stream `chat:msg:{message_id}`, message status `PENDING -> STREAMING -> COMPLETED | FAILED | CANCELLED` (migration `20261129_0015`).
   - `POST .../messages/stream` stores the pair before it streams and only relays events; `GET /chat/messages/{id}/events` (resume, `snapshot`), `GET /chat/active`, `POST /chat/messages/{id}/cancel`. Owner only, 404 otherwise; one running answer per user (409).
   - The synchronous `POST .../messages` (eval) is unchanged.
   - Compose: `chat-worker` in `compose.yaml`, `compose.prod.yaml`, the UAT and corpus V2 overlays and the demo; the production nginx treats the resume endpoint as SSE.
   - UI contract: `docs/ui/BR-17-contract.md`.
+  - Parity test `tests/api/test_chat_path_parity.py`. UAT, the branch against main in 2 rounds: false answers + wrong values 9 vs 11 and 8 vs 9; no stable change.
+- **After the merge, done (2026-11-29):**
+  - Corpus v3 smoke on `eaka-corpusv3`: dumped first, then main images, volumes kept; same results as before BR-17, through either path.
+  - Demo reset on main `2c4f5d4`: 59/59, peak 2877 MiB.
+  - The demo stays up for the UI session's Playwright run.
 - **NEXT, UI session:** use `?include_status=true`, resume with `/chat/active` + `events`, cancel with the endpoint (contract sections 2 and 9).
-- **Later:**
+- **Later (owner: not now):**
   - A lease per worker before running more than one `chat-worker` container (the start-up sweep assumes one).
   - The admin monitoring still reports `LLM_STREAM_MAX_DURATION_SECONDS`, which no longer bounds the stream.
+  - Memory: the chat worker holds its own e5-small (about 0.85 GiB once it has answered), next to the api's copy.
 
 ## Numbers in bare table cells (corpus v3 controls) -- 2026-11-29
 
@@ -46,7 +52,9 @@
     - version ranking uses it instead of the system date;
     - `GET /health/ready` reports it, and every eval run records it (`reranker_check.py`);
     - `scripts/eval/compose.corpus-v3-eval.yaml` defaults it to 2026-12-15.
-- **NEXT, [Cao] version-aware answers** (not done; behind a flag, measured on the corpus v3 dev set):
+- **NEXT, [Cao] version-aware answers** (not done; behind a flag, measured on the corpus v3 dev set; after BR-17). The rules are DEC-044 (owner, 2026-11-29):
+  - A not-yet-effective ACTIVE document that replaces nothing in force (ND-EXEC-001) is answered from before its `effective_from`, with the note "chưa hiệu lực, áp dụng từ <ngày>"; no note from that date on.
+  - A document that replaces a version in force (ND-HR-003 2.1) does not answer before its `effective_from`: the old version does; mentioning the coming change is optional.
   - Put `document_version`, `effective_from` and `effective_to` into the prompt context of each source.
   - Prefer the version in effect on the question's date (the as-of date on eval).
   - When a replacing version takes effect later, also state the change and its date.
@@ -60,8 +68,9 @@
     Diagnosed and fixed behind `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` (top section).
 - **Owner:** copy `eval-data/corpus-v3/manifest.json` from the repo to the corpus folder.
 - **Left on the machine:**
-  - The stack `eaka-corpusv3`, down, with its 4 volumes.
-  - The worktree `C:\dev\eaka-v3stack`, whose `.env` belongs to those volumes.
+  - The stack `eaka-corpusv3`, down, with its 4 volumes; since 2026-11-29 on the main images `demo-2c4f5d4` at revision `20261129_0015`.
+    - A dump from before that is in `Claude outputs\corpus-v3-2026-11-28\db\` (outside the repo).
+  - The worktree `C:\dev\eaka-v3stack`, detached at `2c4f5d4`, whose `.env` belongs to those volumes.
   - User environment variables `EAKA_V3_{HR,MANAGER,STAFF,OTHER,LEGAL,CEO,PAYROLL,HIRING,INVESTIGATOR,CHRO}_PASSWORD`.
 
 ## Tester findings of 2026-11-27 -- 2026-11-28
