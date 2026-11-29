@@ -1,5 +1,22 @@
 # Project Status
 
+## Tester findings 28c (update 2) fixed -- 2026-11-29
+
+- **FN-F1:**
+  - The demo had 1000 logins / 60 s from the corpus V2 overlay; `compose.demo.yaml` now takes the `.env` values (code defaults).
+  - On the demo stack (branch images): wrong logins 1-5 get 401, the 6th and 7th 429 with `Retry-After`.
+  - `check_demo.py --matrix`: 60/60, with the new `RATE_LIMIT_*` profile check; the 6th login waited out its 429.
+- **Login timing** (50 wrong-password logins each, interleaved, through nginx):
+  - before: an existing email 116 ms median, an unknown one 14 ms;
+  - after (an unknown email verifies against a dummy hash made like stored ones): 146 vs 142 ms, 48 of 50 overlapping.
+- **SEC06-F2:**
+  - Cause: the retrieval limit of 4000 characters (`RETRIEVAL_MAX_QUERY_CHARACTERS`) against a message limit of 12000, and every retrieval error became an unlogged 503.
+  - Now a 4120-character question gets 422 `TOO_LONG` on both endpoints with nothing stored; 3964 characters is answered (201).
+- **Semgrep 1.186.0** (`p/owasp-top-ten`, `p/secrets`):
+  - 9 findings, all verified false positives, now marked `nosemgrep` with reasons.
+  - The default 5 s timeout left 3 files not fully scanned; `scripts/test/semgrep.sh` uses `--timeout 60`.
+  - The edited and slow files rescanned: 0 findings, no timeout.
+
 ## BR-17: background answers for the streaming chat -- 2026-11-29
 
 - **Design:** ADR 0006, DEC-043 (accepted 2026-11-29, PR #78). A `chat-worker` (queue `chat`, concurrency 1) runs the answer of `POST .../messages/stream`. The API commits the question and an empty answer as `PENDING`, then relays the answer's events from Redis. A client that leaves no longer loses the answer.

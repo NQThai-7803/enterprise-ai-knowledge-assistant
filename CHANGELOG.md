@@ -6,6 +6,15 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Tester findings 28c (update 2) -- 2026-11-29
+
+- **Fixed (FN-F1):** the demo keeps the `.env` rate limits.
+  - `check_profile.py` reports `RATE_LIMIT_*` that differ from the code defaults.
+  - `check_demo.py` and the seed scripts wait out a 429.
+- **Fixed:** a login with an unknown email takes as long as a wrong password (a dummy hash is verified).
+- **Fixed (SEC06-F2):** a question over 4000 characters gets 422 `VALIDATION_ERROR` (`content`, `TOO_LONG`), not 503 `CHAT_RETRIEVAL_FAILED`; retrieval failures are logged at WARNING.
+- **Security:** `nosemgrep` with reasons on the 9 verified Semgrep false positives; `scripts/test/semgrep.sh` (`--timeout 60`).
+
 ### Demo on main b961085 -- 2026-11-29
 
 - **Docs:** `DEMO.md` step 2 (Q084) shows that an answer keeps running off the chat page (toast "Đã có câu trả lời", "Mở cuộc trò chuyện"); the memory table has the chat worker and the measured peaks.
