@@ -116,6 +116,12 @@ def check_profile():
         not differs,
         f"{profile['rag_flags']} flags" + (f", differ: {sorted(differs)}" if differs else ""),
     )
+    limits = profile.get("rate_limit_differs")
+    check(
+        "profile: every RATE_LIMIT_* at the code default (FN-F1)",
+        limits == {},
+        "missing (old image)" if limits is None else (f"differ: {limits}" if limits else ""),
+    )
     model = expected_model()
     check(
         "profile: simple mode on the default model",
@@ -176,6 +182,22 @@ def call(
         return response.status, response.headers, response.read()
 
 
+def login(email, role, base=None, origin=None):
+    """POST /auth/login; a 429 (5 logins per 60 s from one address, FN-F1) waits it out once."""
+    payload = {"email": email, "password": password(role)}
+    status, headers, body = call(
+        "POST", "/api/v1/auth/login", base=base, origin=origin, payload=payload
+    )
+    if status == 429:
+        wait = int(headers.get("Retry-After") or 60) + 1
+        print(f"      login rate limit: waiting {wait} s", flush=True)
+        time.sleep(wait)
+        status, headers, body = call(
+            "POST", "/api/v1/auth/login", base=base, origin=origin, payload=payload
+        )
+    return status, headers, body
+
+
 def check(name, ok, detail=""):
     RESULTS.append(ok)
     print(f"{'PASS' if ok else 'FAIL'}  {name}  {detail}".rstrip(), flush=True)
@@ -228,9 +250,7 @@ def main():
 
     tokens = {}
     for role, email in ACCOUNTS.items():
-        status, _, body = call(
-            "POST", "/api/v1/auth/login", payload={"email": email, "password": password(role)}
-        )
+        status, _, body = login(email, role)
         ok = status == 200
         if ok:
             data = json.loads(body)["data"]
@@ -251,13 +271,7 @@ def main():
         script,
     )
     for host in ("http://localhost:18480", "http://127.0.0.1:18480"):
-        status, headers, body = call(
-            "POST",
-            "/api/v1/auth/login",
-            base=host,
-            origin=host,
-            payload={"email": ACCOUNTS["staff"], "password": password("staff")},
-        )
+        status, headers, body = login(ACCOUNTS["staff"], "staff", base=host, origin=host)
         check(f"same-origin login at {host}", status == 200, str(status))
 
     status, _, body = call("GET", "/api/v1/documents?page_size=100", tokens["admin"])

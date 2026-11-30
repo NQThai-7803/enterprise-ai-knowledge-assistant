@@ -264,6 +264,8 @@ def test_none_algorithm_rejected(
     user = create_test_user(async_session_factory_for_tests, email="api-none-alg@example.com")
     settings = get_settings()
     now = utc_now()
+    # The test sends an alg=none token on purpose, to check that the API refuses it.
+    # nosemgrep: python.jwt.security.jwt-none-alg.jwt-python-none-alg
     token = jwt.encode(
         {
             "sub": str(user.id),

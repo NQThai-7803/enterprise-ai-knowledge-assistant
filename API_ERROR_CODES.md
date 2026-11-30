@@ -104,6 +104,7 @@ No new HTTP endpoint is added for pipeline error inspection in TASK-015.
 - `CHAT_SESSION_TITLE_TOO_LONG` (`422`): title exceeds the configured service limit.
 - `CHAT_MESSAGE_CONTENT_INVALID` (`422`): message content is blank or invalid.
 - `CHAT_MESSAGE_CONTENT_TOO_LONG` (`422`): message content exceeds `CHAT_MESSAGE_MAX_CHARACTERS`.
+- `VALIDATION_ERROR` (`422`) with `details: [{"field": "content", "code": "TOO_LONG", ...}]` (SEC06-F2, 2026-11-29): a question longer than `RETRIEVAL_MAX_QUERY_CHARACTERS` (4000), the most the document search reads. Both `POST .../messages` and `POST .../messages/stream` answer it before anything is stored; before this it was `503 CHAT_RETRIEVAL_FAILED`.
 - `CHAT_MESSAGE_METRICS_INVALID` (`422`): internal timing or token metrics are invalid.
 - `CHAT_RETRIEVAL_FAILED` (`503`): permission-aware retrieval failed before answer generation.
 - `LLM_NOT_CONFIGURED` (`503`): LLM is disabled or the selected provider is missing required configuration.

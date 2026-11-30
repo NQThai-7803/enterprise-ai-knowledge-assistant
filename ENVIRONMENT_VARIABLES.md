@@ -287,6 +287,7 @@ Retrieval variable rules:
 - `MIN_RELEVANCE_SCORE` is a finite number in `[0.0, 1.0]`.
 - `MIN_RELEVANCE_SCORE` uses cosine similarity derived as `1 - cosine_distance`.
 - `RETRIEVAL_MAX_QUERY_CHARACTERS` is an integer greater than `0` and is reused by semantic, keyword, and hybrid retrieval.
+  - It is also the longest chat question (SEC06-F2): a longer one gets `422 VALIDATION_ERROR` (`content`, `TOO_LONG`), not a cut search. `CHAT_MESSAGE_MAX_CHARACTERS` (12000) still bounds stored messages.
 - `KEYWORD_RETRIEVAL_TOP_K` is an integer greater than `0`.
 - `KEYWORD_RETRIEVAL_MAX_TOP_K` is an integer greater than `0`.
 - `KEYWORD_RETRIEVAL_TOP_K` must be less than or equal to `KEYWORD_RETRIEVAL_MAX_TOP_K`.

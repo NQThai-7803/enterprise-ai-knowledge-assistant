@@ -104,7 +104,7 @@ jobs:
           done
 
       - name: Write the app environment file
-        run: |
+        run: |  # nosemgrep: yaml.github-actions.security.run-shell-injection.run-shell-injection -- the only expression is inputs.llm_timeout, a type: choice input
           cat > .env <<EOF
           APP_ENV=development
           APP_DEBUG=false
@@ -156,7 +156,7 @@ jobs:
       - name: Install Ollama and pull the model
         env:
           CONFIGS: ${{ inputs.configs }}
-        run: |
+        run: |  # nosemgrep: yaml.github-actions.security.run-shell-injection.run-shell-injection -- the only expression is inputs.ollama_cache_ram, a type: choice input
           set -euo pipefail
           if ! { curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors \
                    -o "$RUNNER_TEMP/ollama-install.sh" https://ollama.com/install.sh \

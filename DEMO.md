@@ -100,6 +100,10 @@ python deploy\demo\check_demo.py --matrix
 
   Tổng đã dùng (`docker stats`, `check_demo.py --matrix`, main `b961085`, 2026-11-29): đỉnh 2783 MiB, trong VM 4 GB. Reranker là `heuristic`, không nạp model.
 
+- **Giới hạn tần suất** (FN-F1, 2026-11-29): demo dùng giới hạn của `.env`, tức mặc định của code, như production.
+  - Cụ thể: 5 lần đăng nhập mỗi 60 s, 20 câu hỏi mỗi 60 s cho mỗi người, 10 lần tải lên mỗi 300 s.
+  - Đăng nhập đi qua nginx của frontend nên mọi tài khoản dùng chung một địa chỉ: đổi qua lại nhiều tài khoản trong vòng một phút có thể nhận 429. Chờ hết thời gian báo trong `Retry-After`.
+  - `check_demo.py` tự chờ như vậy; `seed` cũng chờ khi tải tới tài liệu thứ 11.
 - **Không container nào tự khởi động lại** (`restart: "no"`). Container nào dừng (ví dụ api bị giết vì hết bộ nhớ) thì chạy lại `.\deploy\demo\demo.ps1 up`.
 
 ## Bố cục (trong repo, `deploy/demo/`)
@@ -127,7 +131,7 @@ python deploy\demo\check_demo.py --matrix
   - `eaka-demo_*` (hoặc `<EAKA_DEMO_PROJECT>_*`); `demo.ps1 down` giữ nguyên volume;
   - **Không bao giờ chạy `docker compose down -v`.**
   - Model e5 được tải về volume `*_model_cache` ở lần `seed` đầu; volume này được giữ qua `reset`.
-- **Máy owner:** demo chạy từ `C:\dev\eaka-demo\repo`, bản clone từ GitHub (tạo 2026-11-28; ngày 2026-11-29 đã ở `b961085`, `check_demo.py --matrix` 59/59).
+- **Máy owner:** demo chạy từ `C:\dev\eaka-demo\repo`, bản clone từ GitHub (tạo 2026-11-28; ngày 2026-11-29 đã ở `b961085`, `check_demo.py --matrix` 59/59; từ FN-F1 có thêm kiểm `RATE_LIMIT_*`, nên là 60/60).
   - `.env` của nó là bản chép của `.env` demo cũ, có thêm dòng `EAKA_PROFILE=demo`, và cặp với volume `eaka-demo_*`.
   - Bản cũ đã đổi tên, chưa xoá, không dùng nữa: `C:\dev\eaka-demo\demo.ps1.old` (dùng image `demo-5197874`, đã xóa ngày 2026-11-29; không có kiểm `.env`) và `C:\dev\eaka-demo\src_old_2026-11-28` (bản export, không phải checkout git).
 

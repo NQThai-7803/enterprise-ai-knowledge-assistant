@@ -1,6 +1,18 @@
 
 # Implementation Tasks
 
+## Tester findings 28c (update 2) -- 2026-11-29
+
+- **DONE (PR):**
+  - **FN-F1:** the demo keeps the `.env` rate limits (5 logins / 60 s), and `check_profile.py` reports `RATE_LIMIT_*` too.
+    - On the demo: the 6th wrong login in 60 s gets 429.
+    - `check_demo.py` and the seed wait out a 429 instead of raising the limit: matrix 60/60.
+  - **Login timing:** a login with an unknown email now verifies a password against a dummy hash. Wrong-password median, 50 logins each, existing vs unknown email: 116 vs 14 ms before, 146 vs 142 ms after.
+  - **SEC06-F2:** a question over `RETRIEVAL_MAX_QUERY_CHARACTERS` (4000) gets 422 `VALIDATION_ERROR` (`content`, `TOO_LONG`) on both chat endpoints, not 503. Retrieval failures are logged at WARNING.
+  - **Semgrep:** `nosemgrep` with reasons for the 9 verified false positives; `scripts/test/semgrep.sh` runs with `--timeout 60`.
+- **Seen, not changed:** section 2 of `TESTING_STRATEGY.md` has mis-encoded Vietnamese (25 characters, from before this work).
+- **Later:** the login limit counts per address, and behind the frontend nginx every user shares the nginx address. A deployment with many users at once needs the client address from `X-Forwarded-For` of a trusted proxy.
+
 ## BR-17: answers of the streaming chat run in the background -- 2026-11-29
 
 - **DONE (PR #78, merged `2c4f5d4`; DEC-043 accepted):**

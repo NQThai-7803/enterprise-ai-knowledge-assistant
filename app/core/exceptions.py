@@ -119,6 +119,18 @@ class BusinessValidationError(ApplicationError):
         )
 
 
+class ChatQuestionTooLongError(BusinessValidationError):
+    """SEC06-F2: a question longer than the document search reads (RETRIEVAL_MAX_QUERY_*)."""
+
+    def __init__(self, max_characters: int) -> None:
+        super().__init__(
+            f"The question is longer than {max_characters} characters, the most the document "
+            "search reads. Shorten it.",
+            field="content",
+            code="TOO_LONG",
+        )
+
+
 class InvalidFileTypeError(ApplicationError):
     def __init__(self) -> None:
         super().__init__(

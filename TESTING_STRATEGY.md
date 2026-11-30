@@ -44,6 +44,10 @@
 6. User khÃ´ng xem chat session cá»§a ngÆ°á»i khÃ¡c.
 7. Deleted hoáº·c archived document khÃ´ng Ä‘Æ°á»£c retrieve.
 
+SAST (TC-SEC-11): `sh scripts/test/semgrep.sh` runs Semgrep with `p/owasp-top-ten` and `p/secrets`, `.semgrepignore`, and `--timeout 60`.
+- With the default 5 s timeout a full scan skips `app/services/grounded_answer_service.py`, `tests/unit/test_rag_accuracy_components.py` and `.github/workflows/eval.yml`.
+- Each known false positive carries a `nosemgrep: <rule> -- <reason>` comment (2026-11-29: 0 findings, no timeout).
+
 ## 3. Fixtures
 
 Táº¡o fixtures:

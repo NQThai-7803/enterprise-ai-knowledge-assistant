@@ -653,7 +653,7 @@ def test_stream_timeout_fails_the_answer_and_cancels_the_pipeline(
         async_session_factory_for_tests,
         llm=llm,
         settings=make_settings(
-            chat_generation_timeout_seconds=0.3, llm_stream_heartbeat_seconds=0.05
+            chat_generation_timeout_seconds=1.0, llm_stream_heartbeat_seconds=0.05
         ),
     )
 

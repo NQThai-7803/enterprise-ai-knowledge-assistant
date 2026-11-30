@@ -200,6 +200,11 @@ class _Admin:
         if response.status_code == 401:
             self._login()
             response = self.http.request(method, path, **kwargs)
+        if response.status_code == 429:  # e.g. the demo's 10 uploads per 300 s: wait it out once
+            time.sleep(min(int(response.headers.get("Retry-After") or 60), 330) + 1)
+            for value in kwargs.get("files", {}).values():
+                value[1].seek(0)
+            response = self.http.request(method, path, **kwargs)
         response.raise_for_status()
         return response
 
