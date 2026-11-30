@@ -1,0 +1,50 @@
+name: Semgrep
+
+# TC-SEC-11: the SAST scan the testers run (scripts/test/semgrep.sh: p/owasp-top-ten + p/secrets,
+# .semgrepignore, --timeout 60), on demand. On a pull request it runs only when the scan itself
+# changes, so it costs nothing on other pull requests.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/semgrep.yml
+      - scripts/test/semgrep.sh
+      - .semgrepignore
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semgrep-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan the repository
+        run: sh scripts/test/semgrep.sh --json > semgrep.json
+      - name: Summary
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          d = json.load(open("semgrep.json", encoding="utf-8"))
+          errors = d.get("errors", [])
+          timeouts = [e for e in errors if "imeout" in str(e.get("type"))]
+          print(f"Semgrep {d.get('version')}: {len(d['results'])} findings, "
+                f"{len(d['paths']['scanned'])} files scanned, {len(timeouts)} timeouts, "
+                f"{len(errors)} errors")
+          for r in d["results"]:
+              print(f"- {r['check_id']} {r['path']}:{r['start']['line']}")
+          for e in timeouts:
+              print(f"- timeout: {e.get('path')}")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep
+          path: semgrep.json
+          retention-days: 14
