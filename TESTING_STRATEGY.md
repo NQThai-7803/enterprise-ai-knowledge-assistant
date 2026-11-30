@@ -13,18 +13,18 @@
 
 ### Integration tests
 
-- Repository vá»›i PostgreSQL test database.
-- Login vÃ  refresh flow.
+- Repository với PostgreSQL test database.
+- Login và refresh flow.
 - Document CRUD.
-- Permission-aware list vÃ  retrieval.
-- Celery task á»Ÿ eager/test mode náº¿u phÃ¹ há»£p.
+- Permission-aware list và retrieval.
+- Celery task ở eager/test mode nếu phù hợp.
 
 ### API tests
 
 - Status code.
 - Response schema.
 - Role restrictions.
-- Pagination vÃ  validation.
+- Pagination và validation.
 
 ### RAG evaluation tests
 
@@ -36,13 +36,13 @@
 
 ## 2. Critical security tests
 
-1. Staff khÃ´ng gá»i Ä‘Æ°á»£c user management.
-2. Staff phÃ²ng A khÃ´ng xem document phÃ²ng B.
-3. Search khÃ´ng tráº£ title cá»§a tÃ i liá»‡u trÃ¡i quyá»n.
-4. Retrieval khÃ´ng tráº£ chunk trÃ¡i quyá»n.
-5. Citation khÃ´ng expose document trÃ¡i quyá»n.
-6. User khÃ´ng xem chat session cá»§a ngÆ°á»i khÃ¡c.
-7. Deleted hoáº·c archived document khÃ´ng Ä‘Æ°á»£c retrieve.
+1. Staff không gọi được user management.
+2. Staff phòng A không xem document phòng B.
+3. Search không trả title của tài liệu trái quyền.
+4. Retrieval không trả chunk trái quyền.
+5. Citation không expose document trái quyền.
+6. User không xem chat session của người khác.
+7. Deleted hoặc archived document không được retrieve.
 
 SAST (TC-SEC-11): `sh scripts/test/semgrep.sh` runs Semgrep with `p/owasp-top-ten` and `p/secrets`, `.semgrepignore`, and `--timeout 60`.
 - With the default 5 s timeout a full scan skips `app/services/grounded_answer_service.py`, `tests/unit/test_rag_accuracy_components.py` and `.github/workflows/eval.yml`.
@@ -50,7 +50,7 @@ SAST (TC-SEC-11): `sh scripts/test/semgrep.sh` runs Semgrep with `p/owasp-top-te
 
 ## 3. Fixtures
 
-Táº¡o fixtures:
+Tạo fixtures:
 
 - admin_user
 - manager_department_a
@@ -77,11 +77,11 @@ Mock external provider:
 - LLM API.
 - Object storage.
 
-KhÃ´ng mock permission query trong integration test quan trá»ng.
+Không mock permission query trong integration test quan trọng.
 
 ## 6. Coverage priority
 
-Æ¯u tiÃªn coverage cao cho:
+Ưu tiên coverage cao cho:
 
 - auth
 - RBAC
@@ -89,11 +89,11 @@ KhÃ´ng mock permission query trong integration test quan trá»ng.
 - retrieval
 - citation validation
 
-Coverage tá»•ng chá»‰ lÃ  chá»‰ bÃ¡o; khÃ´ng thay tháº¿ test case nghiá»‡p vá»¥.
+Coverage tổng chỉ là chỉ báo; không thay thế test case nghiệp vụ.
 
 ## 7. Manual acceptance test
 
-Má»—i task pháº£i ghi cÃ¡ch test báº±ng Swagger hoáº·c command line náº¿u chÆ°a cÃ³ frontend.
+Mỗi task phải ghi cách test bằng Swagger hoặc command line nếu chưa có frontend.
 
 
 ## 8. TASK-023 Docker stack verification

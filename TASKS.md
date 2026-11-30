@@ -11,7 +11,11 @@
   - **SEC06-F2:** a question over `RETRIEVAL_MAX_QUERY_CHARACTERS` (4000) gets 422 `VALIDATION_ERROR` (`content`, `TOO_LONG`) on both chat endpoints, not 503. Retrieval failures are logged at WARNING.
   - **Semgrep:** `nosemgrep` with reasons for the 9 verified false positives; `scripts/test/semgrep.sh` runs with `--timeout 60`.
 - **Seen, not changed:** section 2 of `TESTING_STRATEGY.md` has mis-encoded Vietnamese (25 characters, from before this work).
-- **Later:** the login limit counts per address, and behind the frontend nginx every user shares the nginx address. A deployment with many users at once needs the client address from `X-Forwarded-For` of a trusted proxy.
+- **NEXT, [Cao] login rate limit per client, not per proxy** (owner, 2026-11-30; not done yet):
+  - Today `anonymous_identity` counts by `request.client.host`. Behind the frontend nginx (and the production reverse proxy) that is the proxy's address, shared by every user.
+  - **Risk (DoS on production):** one person who types a wrong password 5 times locks every user out of login for 60 s. Anyone can do it on purpose, without an account.
+  - **Fix:** take the client address from `X-Forwarded-For` only when the request comes from a trusted proxy (a configured list), and count by client address + email. A wrong password for one account then leaves the others alone.
+  - Test: 5 wrong logins for one email from one client do not block another email or another client, and an `X-Forwarded-For` from an untrusted peer is ignored.
 
 ## BR-17: answers of the streaming chat run in the background -- 2026-11-29
 
