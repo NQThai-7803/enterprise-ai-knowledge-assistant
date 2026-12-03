@@ -6,6 +6,9 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Verified label and attribution design -- 2026-12-03
+
+- **Docs:** `docs/design/verified-label-and-attribution.md` (design only, no code).
 ### Việc 5 -- 2026-12-03
 
 - **Changed:**

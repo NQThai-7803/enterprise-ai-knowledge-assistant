@@ -1,5 +1,16 @@
 # Project Status
 
+## Verified label and attribution design -- 2026-12-03
+
+- **Not implemented:** design only, awaiting the owner.
+- **What the 38 corpus v3 dev failures are:**
+  - 13 are two questions in one;
+  - 8 are partial answers;
+  - 5 are versions.
+- **Found in the code:**
+  - The simple path retrieves once and checks every claim against all cited sources together.
+  - Every sentence without a "chưa xác minh" phrase is labelled verified, cited or not (SEC06-F1).
+  - In ND-IT-001, tables are extracted one cell per line (HV4-F3).
 ## Việc 5 -- 2026-12-03
 
 - **DEC-045:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` is on by default.
