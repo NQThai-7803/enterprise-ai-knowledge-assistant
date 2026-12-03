@@ -1,5 +1,10 @@
 # Project Status
 
+## Pilot operations report -- 2026-12-03
+
+- **Added:** `scripts/ops/pilot_report.py`, run with `docker compose run --rm --no-deps -v ./scripts:/app/scripts:ro api python scripts/ops/pilot_report.py --from 2026-12-17 --to 2026-12-23`.
+- **Output:** JSON of counts and rates only.
+- **403/404:** come from the API access log piped in with `--access-log -`.
 ## Verified label and attribution design -- 2026-12-03
 
 - **Not implemented:** design only, awaiting the owner.

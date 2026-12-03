@@ -1,6 +1,18 @@
 
 # Implementation Tasks
 
+## Pilot operations report -- 2026-12-03
+
+- **DONE (PR):** `scripts/ops/pilot_report.py` gives counts, rates and latency for a date range, read from the database.
+  - **Questions and answers:** questions, answers by outcome (ANSWERED / PARTIAL / NO_ANSWER), FAILED and CANCELLED by error code, latency p50/p95.
+  - **Feedback:** ratings by type.
+  - **403/404:** counted from the API access log, because the database does not record them.
+  - **Never output:** a question, an answer, a feedback reason, a user or an address.
+  - Intended for the 2026-12-17 to 23 pilot.
+- **Later:**
+  - `LOG_FORMAT` is declared in settings but nothing reads it.
+  - If 403/404 should come from the database, record them there (a table and a migration).
+  - A synchronous chat request that fails stores no message, so the report cannot count it.
 ## Verified label and attribution: design -- 2026-12-03
 
 - **DONE (PR, design only, no code):** `docs/design/verified-label-and-attribution.md`.

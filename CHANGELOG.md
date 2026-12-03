@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot operations report -- 2026-12-03
+
+- **Added:** `scripts/ops/pilot_report.py`, an operations report for a date range: questions, answer outcomes (incl. PARTIAL), failures by error code, latency p50/p95, feedback, and 403/404 per route from the access log. It outputs no content.
+- **Tests:** `tests/unit/test_pilot_report.py`, `tests/integration/test_pilot_report_queries.py`.
 ### Verified label and attribution design -- 2026-12-03
 
 - **Docs:** `docs/design/verified-label-and-attribution.md` (design only, no code).
