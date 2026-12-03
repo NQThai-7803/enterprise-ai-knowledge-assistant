@@ -1270,7 +1270,7 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 
   - **4 more correct:** DEV3-024, DEV3-042, DEV3-043, DEV3-047.
   - **1 new wrong:** DEV3-017, offset by DEV3-024 leaving wrong. DEV3-017 answers with the flexible start time and leaves out the core hours it was asked for. That is an incomplete answer to a two-part question, not a number the check let through.
-  - **Wrong table cells:** none. In the 21 table-number items no answer gives a neighbouring cell, in either configuration; the wrong table answers lack a value.
+  - **Wrong table cells:** no answer gives a confusable cell that the gold note lists. One answer takes a value from the wrong column of the right row: DEV3-040 gives the update interval as the first-response time. Its answer is the same in all 4 runs, base and unitless alike, so it does not bear on the flag (correction of 2026-12-03, found while reading the answers for Việc 4). The other wrong table answers lack a value.
   - **Leaks:** 0.
 - **The rule of `docs/design/unitless-evidence-numbers.md`** (written 2026-11-29, before this measurement) is met:
   - leaks 0;
