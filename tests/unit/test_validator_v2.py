@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import pytest
 
+from app.core.config import Settings
+from app.services import claim_evidence_validation_service as validation
 from app.services.claim_evidence_validation_service import (
     ClaimEvidenceStatus,
     _validate_answer_against_evidence,
@@ -85,8 +87,11 @@ def test_v2_passes_the_right_claim_and_rejects_the_wrong_one(
 
 @pytest.mark.parametrize(("rule", "question", "evidence", "right", "wrong"), CASES)
 def test_without_the_flag_the_old_rule_still_decides(
-    rule: str, question: str, evidence: str, right: str, wrong: str
+    rule: str, question: str, evidence: str, right: str, wrong: str, monkeypatch
 ) -> None:
+    # The old rule alone: unitless numbers (on by default, DEC-045) fix the function-word case too.
+    settings = Settings(_env_file=None, rag_unitless_evidence_numbers_enabled=False)
+    monkeypatch.setattr(validation, "get_settings", lambda: settings)
     # the misfire the flag corrects
     assert status(question, right, evidence, v2=False) != SUPPORTED, rule
 

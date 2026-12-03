@@ -5,6 +5,14 @@
 - **Added:** `scripts/ops/pilot_report.py`, run with `docker compose run --rm --no-deps -v ./scripts:/app/scripts:ro api python scripts/ops/pilot_report.py --from 2026-12-17 --to 2026-12-23`.
 - **Output:** JSON of counts and rates only.
 - **403/404:** come from the API access log piped in with `--access-log -`.
+## Việc 5 -- 2026-12-03
+
+- **DEC-045:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` is on by default.
+  - The DEV3-047 gold was corrected after the results: the grade label is no longer required.
+  - On the corpus v3 dev set, unitless now has 42 correct, 20 false refusals, 18 false answers + wrong and 0 leaks; base has 38 / 24 / 18 / 0.
+  - No table answer takes a wrong cell.
+- **Login rate limit:** counts per client address + account.
+  - The edge nginx overwrites `X-Forwarded-For`. With `FORWARDED_ALLOW_IPS=*`, uvicorn took the left-most, client-written entry, so a forged header opened a new bucket per attempt.
 
 ## Corpus v3 dev baseline -- 2026-12-03
 

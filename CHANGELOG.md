@@ -10,6 +10,14 @@ Format follows a simplified Keep a Changelog style.
 
 - **Added:** `scripts/ops/pilot_report.py`, an operations report for a date range: questions, answer outcomes (incl. PARTIAL), failures by error code, latency p50/p95, feedback, and 403/404 per route from the access log. It outputs no content.
 - **Tests:** `tests/unit/test_pilot_report.py`, `tests/integration/test_pilot_report_queries.py`.
+### Việc 5 -- 2026-12-03
+
+- **Changed:**
+  - `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` defaults to `true` (DEC-045); eval `EVAL_UNITLESS_NUMBERS` defaults to `true`.
+  - DEV3-047's corpus v3 dev gold was corrected, outside the repo.
+- **Security:** the login rate limit counts per client address + hashed email.
+  - Before, one person's 5 wrong passwords behind a proxy locked every user out for 60 s.
+  - The production and frontend nginx overwrite `X-Forwarded-For` with `$remote_addr`. With `FORWARDED_ALLOW_IPS=*`, uvicorn took the left-most entry, which the client wrote.
 
 ### Corpus v3 dev set -- 2026-12-03
 

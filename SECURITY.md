@@ -124,7 +124,7 @@ Future RAG implementation must treat document content as data, not system instru
 - An Admin cannot deactivate themselves or change their own role through the User administration API.
 - User and Department list sorting uses explicit allowlists; client sort strings are not passed to SQL text.
 - Audit log insertion uses the same transaction as the User or Department mutation.
-- Client IP is taken from the direct request client only when it is a valid IP address. `X-Forwarded-For` and other proxy headers are not trusted in TASK-007.
+- Client IP is taken from the request client only when it is a valid IP address. The app reads no proxy header itself: uvicorn replaces the client with the `X-Forwarded-For` address only for peers in `FORWARDED_ALLOW_IPS` (default `127.0.0.1`; `*` in production compose, where only the reverse proxy reaches the API). Since 2026-12-03 the edge nginx (production and the frontend container) overwrites `X-Forwarded-For` with `$remote_addr` instead of appending to it, because uvicorn with `*` takes the left-most entry, which the client wrote: a forged header no longer chooses the rate-limit identity.
 
 ## 11. Known limitations after TASK-007
 
@@ -519,7 +519,7 @@ Implemented controls:
 - Global body-size middleware rejects oversized `Content-Length` and streamed bodies with `413 REQUEST_TOO_LARGE` without logging the body.
 - Upload error codes now distinguish file size, empty file, file type, PDF signature, and filename validation failures.
 - Rate limiting covers `POST /auth/login`, `POST /auth/refresh`, `POST /documents/upload`, `POST /chat/sessions/{id}/messages`, and `PUT /messages/{id}/feedback`.
-- Rate-limit identity uses direct client IP for anonymous auth and current User ID for authenticated actions; Manager/Admin do not bypass limits.
+- Rate-limit identity: login per client address and account (the email, hashed), refresh per client address, authenticated actions per User ID; Manager/Admin do not bypass limits. Before 2026-12-03 login counted per address only, so behind one proxy one person's 5 wrong passwords locked every user out for 60 s.
 - Redis rate-limit outages fail open in development/test. In production, login, refresh, upload, and chat fail closed; feedback remains fail-open as non-critical.
 - Database pool, database connect timeout, Redis connect/socket timeout, Redis health interval, and Celery task time limits are bounded by configuration.
 - Unhandled production errors return a generic `500 INTERNAL_SERVER_ERROR` envelope without stack traces or raw provider/database/Redis details.

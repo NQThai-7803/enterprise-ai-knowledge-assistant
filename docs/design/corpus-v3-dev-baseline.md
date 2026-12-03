@@ -69,7 +69,9 @@ By group and attribute (correct / false refusal / false answer + wrong / leak):
     - DEV3-017: false refusal → wrong. It answers about another time window than the one asked.
     - DEV3-047: false refusal → wrong. The value is right but the grade label the gold asks for is missing.
 - **Table numbers (21):**
-  - No answer, in either configuration, states a confusable neighbouring cell. The wrong table answers lack a required value instead:
+  - No answer, in either configuration, states a confusable cell that the gold note lists.
+    - **Correction (2026-12-03):** DEV3-040 gives the right row's update interval as its first-response time, a wrong column the note did not list. The answer is the same in all 4 runs.
+  - Otherwise the wrong table answers lack a required value:
     - base: DEV3-004, DEV3-008, DEV3-040;
     - unitless: the same three, plus DEV3-047 (the missing label).
   - unitless refuses 5 table items (DEV3-027, DEV3-034, DEV3-039, DEV3-045, DEV3-051); base refuses those and also DEV3-042, DEV3-043, DEV3-047.
@@ -87,5 +89,21 @@ By group and attribute (correct / false refusal / false answer + wrong / leak):
   - DEV3-024 (base): a relative date ("the 10th of the next month") instead of the date;
   - DEV3-028: a no that is implied, not said;
   - DEV3-047 (unitless): the value without its label.
+  - DEV3-019: a grading artefact. The answer is right, but it repeats the time the question gives, which the grader counts as a conflicting value (same in every run).
 
 No default is changed by this measurement.
+
+## After the DEV3-047 gold correction (DEC-045, 2026-12-03)
+
+- **The correction:** the owner removed the grade label from the required values of DEV3-047, after these results, because the question does not ask for it.
+  - The same 8 runs were graded again; nothing was asked again.
+  - The set's YAML and lock record the change.
+- **Totals now:**
+  - base: 38 correct / 24 false refusals / 18 false answers + wrong / 0 leaks (unchanged).
+  - unitless: 42 / 20 / 18 / 0. Both rounds are still identical per item.
+- **Effect of the correction:**
+  - DEV3-047 under unitless is correct;
+  - group D under unitless is 7 / 1 / 2 / 0;
+  - table numbers under unitless are 13 / 5 / 3 / 0.
+  - The rest of the tables above is unchanged.
+- **Decision:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` is on by default from DEC-045.
