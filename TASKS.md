@@ -17,6 +17,26 @@
 - **Later:**
   - A shared login ceiling per IP against password guessing over many accounts. It sits on top of the per-address + account limit, and has to allow for an office behind one NAT address.
   - After the pilot: items 4, 5, 6 and 7 of the design, and its attribution check.
+## Pilot operations report -- 2026-12-03
+
+- **DONE (PR):** `scripts/ops/pilot_report.py` gives counts, rates and latency for a date range, read from the database.
+  - **Questions and answers:** questions, answers by outcome (ANSWERED / PARTIAL / NO_ANSWER), FAILED and CANCELLED by error code, latency p50/p95.
+  - **Feedback:** ratings by type.
+  - **403/404:** counted from the API access log, because the database does not record them.
+  - **Never output:** a question, an answer, a feedback reason, a user or an address.
+  - Intended for the 2026-12-17 to 23 pilot.
+- **Later:**
+  - `LOG_FORMAT` is declared in settings but nothing reads it.
+  - If 403/404 should come from the database, record them there (a table and a migration).
+  - A synchronous chat request that fails stores no message, so the report cannot count it.
+## Verified label and attribution: design -- 2026-12-03
+
+- **DONE (PR, design only, no code):** `docs/design/verified-label-and-attribution.md`.
+  - **Covers:** SEC06-F1, HV4-F1 to F6, drafts uploaded ACTIVE, the two corpus v3 dev classes (questions in several parts, group F partial answers), and why the number to report comes from a new held-out v5.
+  - **Order:** by corpus v3 dev items expected to be saved, with effort.
+- **NEXT, owner:**
+  - approve, and choose the items before the 2026-12-17 freeze (6 questions at the end of the design);
+  - provide the testers' reproduction files for `repro_hv4_dev`.
 
 ## Corpus v3 dev set and baseline -- 2026-12-03
 
