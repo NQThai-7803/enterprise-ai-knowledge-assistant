@@ -204,6 +204,11 @@ class Settings(BaseSettings):
     # s4: a value in a claim must sit in a cited sentence or table row that names the subject
     # the question asks about, when another sentence or row with a value of that kind does.
     rag_simple_subject_binding_enabled: bool = False
+    # DEC-047 item 1 (docs/design/verified-label-and-attribution.md), simple path: a claim
+    # sentence without a marker takes the next one of its paragraph or is dropped; a claim its
+    # own sources contradict is dropped from an answer that passed; a draft of absences that
+    # says what the sources do state is retried once; an uncited sentence is "unverified".
+    rag_partial_answers_enabled: bool = False
     # DEC-042 direction 2, the simple path's prompt chunks (5, in hybrid order): rrf = at most 2
     # per document; per_document_3 = at most 3; lexical = at most 2, a document's chunks ordered
     # by word overlap with the question. Chosen among permission- and DRAFT-filtered hits only.

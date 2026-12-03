@@ -99,8 +99,12 @@ from app.observability.metrics import (
     BRANCH_ROUTE_DETERMINISTIC,
     BRANCH_ROUTE_LLM,
     BRANCH_SIMPLE_CLAIM_IRRELEVANT,
+    BRANCH_SIMPLE_CLAIM_MARKER_BORROWED,
+    BRANCH_SIMPLE_CLAIM_OWN_SOURCES,
     BRANCH_SIMPLE_CLAIM_UNBOUND,
+    BRANCH_SIMPLE_CLAIM_UNCITED,
     BRANCH_SIMPLE_RETRY,
+    BRANCH_SIMPLE_STATED_PART_RETRY,
     BRANCH_TERMINAL_BLOCK,
     GLOBAL_METRICS,
 )
@@ -634,6 +638,12 @@ SIMPLE_RETRY_INSTRUCTIONS = {
         "the cited sources do not support it as written. State only what the cited "
         "sources say, with the marker of the source that says it; name what could not "
         "be verified."
+    ),
+    # DEC-047 item 1: the draft only names absences, but says what the sources do state.
+    "stated_part": (
+        "it gives no answer, yet it says what the sources do state. Write what they state "
+        "in its own sentence, ending with the marker of the source that states it; then "
+        "name only the missing part in one sentence without a marker."
     ),
 }
 
@@ -1598,10 +1608,20 @@ class GroundedAnswerService:
             claims = tuple(s for s in _SIMPLE_SENTENCE_BREAK.split(text) if _simple_claim_text(s))
             plain = _simple_claim_text(text)
         markers = parse_citation_markers(text).ordered_unique_markers
+        partial = settings.rag_partial_answers_enabled
         if not plain:
+            if partial and _simple_states_a_part(text):
+                GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_STATED_PART_RETRY)
+                return "refusal_text", SIMPLE_RETRY_INSTRUCTIONS["stated_part"]
             return "refusal_text", None
         if not markers:
             return "citation_missing", SIMPLE_RETRY_INSTRUCTIONS["citation_missing"]
+        if partial:
+            text, claims = _simple_cite_or_drop(text, claims)
+            plain = " ".join(filter(None, map(_simple_claim_text, claims)))
+            markers = parse_citation_markers(text).ordered_unique_markers
+            if not plain or not markers:
+                return "claim_uncited", None
         validation_flags = {
             "relaxed_rules": settings.rag_simple_relaxed_rules_enabled,
             "question_list_segments": settings.rag_simple_question_list_segments_enabled,
@@ -1667,6 +1687,40 @@ class GroundedAnswerService:
             )
         if claim.status != ClaimEvidenceStatus.SUPPORTED:
             return f"claim_{claim.status.value.lower()}", SIMPLE_RETRY_INSTRUCTIONS["claim"]
+        if partial and len(claims) > 1:
+            # The whole answer passed; a claim its own sources contradict still goes.
+            # INSUFFICIENT is kept: on one sentence of a two-part question the yes/no and
+            # person rules judge it against the whole question.
+            keep = []
+            for sentence in claims:
+                own = _simple_claim_text(sentence)
+                if not own:
+                    keep.append(True)
+                    continue
+                with simple_validation(**validation_flags):
+                    alone = await self.claim_validation_service.validate(
+                        question=question,
+                        answer=own,
+                        source_registry=source_registry,
+                        cited_source_labels=_simple_claim_labels(sentence),
+                    )
+                keep.append(alone.status != ClaimEvidenceStatus.CONTRADICTED)
+            if not all(keep):
+                text, claims = _simple_drop_claims(
+                    text, claims, keep, BRANCH_SIMPLE_CLAIM_OWN_SOURCES
+                )
+                if not any(map(_simple_claim_text, claims)):
+                    return "claim_contradicted", SIMPLE_RETRY_INSTRUCTIONS["claim"]
+                try:
+                    validated = await self.citation_validation_service.validate_and_map(
+                        answer=text, source_registry=source_registry, current_user=current_user
+                    )
+                except CitationPermissionRevalidationError:
+                    return "permission", None
+                except CitationValidationError:
+                    return "citation_invalid", SIMPLE_RETRY_INSTRUCTIONS["citation_invalid"]
+                except CitationMappingError as exc:
+                    raise CitationMappingFailedApplicationError() from exc
         return _AnswerDraft(
             content=_strip_internal_evidence_labels(validated.answer),
             grounding_status=GroundingStatus.ANSWERED,
@@ -3130,7 +3184,11 @@ class GroundedAnswerService:
                     completion_tokens=draft.completion_tokens,
                     created_at=assistant_created_at,
                     grounding_status=draft.grounding_status.value,
-                    segments=_draft_segments(draft, question=question),
+                    segments=_draft_segments(
+                        draft,
+                        question=question,
+                        cited_only=self.settings.rag_partial_answers_enabled,
+                    ),
                 )
                 flush = getattr(session, "flush", None)
                 if flush is not None:
@@ -3223,7 +3281,11 @@ class GroundedAnswerService:
                     draft.completion_tokens
                 )
                 assistant_message.grounding_status = draft.grounding_status.value
-                assistant_message.segments = _draft_segments(draft, question=question)
+                assistant_message.segments = _draft_segments(
+                    draft,
+                    question=question,
+                    cited_only=self.settings.rag_partial_answers_enabled,
+                )
                 assistant_message.status = ChatMessageStatus.COMPLETED.value
                 user_message.status = ChatMessageStatus.COMPLETED.value
                 await session.flush()
@@ -3322,13 +3384,16 @@ def check_question_length(question: str, *, settings: Settings) -> None:
         raise ChatQuestionTooLongError(settings.retrieval_max_query_characters)
 
 
-def _draft_segments(draft: _AnswerDraft, *, question: str) -> list[dict[str, object]] | None:
+def _draft_segments(
+    draft: _AnswerDraft, *, question: str, cited_only: bool = False
+) -> list[dict[str, object]] | None:
     if draft.grounding_status != GroundingStatus.ANSWERED:
         return None
     return answer_segments(
         draft.content,
         question=question,
         citation_ids=(getattr(c, "citation_order", None) for c in draft.citations),
+        cited_only=cited_only,
     )
 
 
@@ -5812,7 +5877,7 @@ _DISPLAY_MARKERS_AFTER_STOP = re.compile(r"([.!?])((?:[ \t]*\[\d+\])+)")
 
 
 def answer_segments(
-    content: str, *, question: str, citation_ids: Iterable[int]
+    content: str, *, question: str, citation_ids: Iterable[int], cited_only: bool = False
 ) -> list[dict[str, object]]:
     """BR-3: the displayed answer cut into sentences as s1 cuts a draft. A sentence naming an
     unverified part (`_names_unverified_part`) is "unverified", any other "verified"; each keeps
@@ -5839,7 +5904,8 @@ def answer_segments(
         if segments:
             segments[-1]["break_after"] = _segment_break(gap)
         gap = ""
-        unverified = _names_unverified_part(text, question=question)
+        # DEC-047 item 1 (cited_only): only a sentence with a citation is "verified".
+        unverified = _names_unverified_part(text, question=question) or (cited_only and not ids)
         segments.append(
             {
                 "kind": "unverified" if unverified else "verified",
@@ -5896,6 +5962,49 @@ def _question_word_overlap(question: str, text: str) -> int:
 
 def _simple_claim_labels(claim: str) -> tuple[str, ...]:
     return tuple(m.strip("[]") for m in parse_citation_markers(claim).ordered_unique_markers)
+
+
+# DEC-047 item 1: an absence sentence that says what the sources do state ("chỉ nêu ...",
+# "... nhưng không ...", "only states ...") carries an answer the draft did not cite.
+_SIMPLE_STATED_PART = re.compile(
+    r"\bchi (?:neu|ghi|quy dinh|de cap)\b|\bnhung (?:khong|chua)\b"
+    r"|\bonly (?:states?|says|mentions?|gives)\b|\bbut (?:does|do) not\b"
+)
+
+
+def _simple_states_a_part(text: str) -> bool:
+    return any(
+        _SIMPLE_STATED_PART.search(fold_text(sentence))
+        for sentence in _simple_sentence_parts(text)[::2]
+    )
+
+
+def _simple_cite_or_drop(text: str, claims: tuple[str, ...]) -> tuple[str, tuple[str, ...]]:
+    """SEC06-F1: a claim sentence without a marker takes the markers of the next claim of its
+    paragraph (one marker often ends two sentences), else it is dropped. A line of markers
+    only is the next claim of the sentence before it."""
+    kept: list[str] = []
+    following: str | None = None
+    for claim in reversed(claims):
+        if _simple_claim_labels(claim):
+            kept.append(claim)
+            following = claim
+            continue
+        gap = ""
+        if following is not None:
+            start = text.find(claim) + len(claim)
+            gap = text[start : text.find(following, start)]
+        if following is not None and "\n\n" not in gap:
+            markers = " ".join(f"[{label}]" for label in _simple_claim_labels(following))
+            cited = re.sub(r"\s*([.!?]?)\s*$", rf" {markers}\1", claim, count=1)
+            text = text.replace(claim, cited, 1)
+            GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_CLAIM_MARKER_BORROWED)
+            kept.append(cited)
+            following = cited
+        else:
+            text = text.replace(claim, "", 1)
+            GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_CLAIM_UNCITED)
+    return re.sub(r"[ \t]{2,}", " ", text).strip(), tuple(reversed(kept))
 
 
 def _simple_drop_claims(

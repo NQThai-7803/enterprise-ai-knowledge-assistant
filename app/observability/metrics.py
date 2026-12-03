@@ -38,6 +38,12 @@ BRANCH_CLAIM_UNRESPONSIVE = "claim_unresponsive"
 BRANCH_SIMPLE_RETRY = "simple_retry"
 BRANCH_SIMPLE_CLAIM_IRRELEVANT = "simple_claim_irrelevant"
 BRANCH_SIMPLE_CLAIM_UNBOUND = "simple_claim_unbound"
+# DEC-047 item 1: a claim sentence without a marker that took the next one, or was dropped;
+# a claim its own sources contradict, dropped; a draft of absences retried for its stated part.
+BRANCH_SIMPLE_CLAIM_MARKER_BORROWED = "simple_claim_marker_borrowed"
+BRANCH_SIMPLE_CLAIM_UNCITED = "simple_claim_uncited"
+BRANCH_SIMPLE_CLAIM_OWN_SOURCES = "simple_claim_own_sources"
+BRANCH_SIMPLE_STATED_PART_RETRY = "simple_stated_part_retry"
 SIMPLE_NO_ANSWER_REASONS = (
     "no_sources",
     "llm_refused",
@@ -48,6 +54,7 @@ SIMPLE_NO_ANSWER_REASONS = (
     "claim_insufficient",
     "claim_irrelevant",
     "claim_unbound",
+    "claim_uncited",
     "permission",
 )
 ANSWER_BRANCHES = (
@@ -67,6 +74,10 @@ ANSWER_BRANCHES = (
     BRANCH_SIMPLE_RETRY,
     BRANCH_SIMPLE_CLAIM_IRRELEVANT,
     BRANCH_SIMPLE_CLAIM_UNBOUND,
+    BRANCH_SIMPLE_CLAIM_MARKER_BORROWED,
+    BRANCH_SIMPLE_CLAIM_UNCITED,
+    BRANCH_SIMPLE_CLAIM_OWN_SOURCES,
+    BRANCH_SIMPLE_STATED_PART_RETRY,
     *(f"simple_no_answer_{reason}" for reason in SIMPLE_NO_ANSWER_REASONS),
 )
 # DEC-041: one answer_route_<route> per persisted answer (the route names come from the code),
