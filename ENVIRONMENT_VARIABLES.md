@@ -771,7 +771,7 @@ Production deployment uses `compose.prod.yaml` and should be configured from a p
 | `TRACING_HOOKS_ENABLED` | `true` | boolean | Captures valid `traceparent` into request context without exporting spans. |
 | `REQUEST_ID_HEADER` | `X-Request-ID` | HTTP token name | Response header used for request correlation. |
 | `TRACEPARENT_HEADER` | `traceparent` | HTTP token name | Header used for trace hook capture. |
-| `FORWARDED_ALLOW_IPS` | `*` in production compose | Uvicorn proxy setting | Safe only because production compose does not publish the API container port directly. |
+| `FORWARDED_ALLOW_IPS` | `*` in production compose | Uvicorn proxy setting | Safe only because production compose does not publish the API container port directly, and because the edge nginx overwrites `X-Forwarded-For` with `$remote_addr` (2026-12-03): with `*` uvicorn takes the left-most entry. Behind another proxy (a load balancer), list the proxies here instead and let nginx pass the real address on (`real_ip_header`). The login rate limit counts per this address and the account. |
 | `PROXY_HTTP_PORT` | `8080` | host port | Local host bind for production reverse proxy verification. |
 | `PROXY_SERVER_NAMES` | empty | space-separated host names | 2026-11-28, TC-SEC-08: names the production reverse proxy answers besides `localhost` and `127.0.0.1`; any other `Host` gets no answer (444). Each name must also be in `TRUSTED_HOSTS`. |
 | `GRAFANA_ADMIN_PASSWORD` | placeholder | non-empty operator secret | Required only when starting the `observability` profile. |
