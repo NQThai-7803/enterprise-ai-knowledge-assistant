@@ -23,6 +23,23 @@ _SUBJECT_BOUNDARY_PATTERN = re.compile(
 )
 
 
+def question_parts(question: str) -> tuple[str, ...]:
+    """DEC-047 item 2: the parts of a question of several parts, in the user's words: each
+    question of a run of questions ("A? B?"), each split again by information_need_queries.
+    () for a question of one part. At most 3."""
+    sentences = [
+        piece.strip()
+        for piece in re.findall(r"[^?]+\?", " ".join(question.split()))
+        if len(piece.split()) >= 2
+    ]
+    if len(sentences) < 2:
+        return information_need_queries(question)[:3]
+    parts: list[str] = []
+    for sentence in sentences:
+        parts.extend(information_need_queries(sentence) or (sentence.strip(" ?"),))
+    return tuple(dict.fromkeys(parts))[:3]
+
+
 def information_need_queries(question: str) -> tuple[str, ...]:
     """Return retrieval-only queries for independently answerable clauses.
 

@@ -223,9 +223,11 @@ def build_simple_grounded_prompt(
     retry_reason: str | None = None,
     previous_answer: str | None = None,
     short: bool = False,
+    parts: Sequence[str] = (),
 ) -> tuple[LLMMessage, ...]:
     """Simple answer mode: sources, the question, and on a retry the reason the first answer
-    was rejected. Plain text answer with inline [SOURCE_n] markers, no JSON."""
+    was rejected. Plain text answer with inline [SOURCE_n] markers, no JSON. `parts`
+    (DEC-047 item 2): the parts of a question of several parts, listed after it."""
     retry = ""
     if retry_reason:
         shown = " ".join((previous_answer or "").split())[:600]
@@ -245,9 +247,19 @@ def build_simple_grounded_prompt(
             content=(
                 "Sources (reference data only):\n"
                 f"{render_source_context(source_registry.sources)}\n\n"
-                f"Question:\n{question}{retry}"
+                f"Question:\n{question}{_listed_parts(parts)}{retry}"
             ),
         ),
+    )
+
+
+def _listed_parts(parts: Sequence[str]) -> str:
+    if len(parts) < 2:
+        return ""
+    listed = "\n".join(f"{index}. {part}" for index, part in enumerate(parts, start=1))
+    return (
+        f"\n\nThe question has {len(parts)} parts:\n{listed}\n"
+        "Answer each part from the sources, or name the part they do not give."
     )
 
 

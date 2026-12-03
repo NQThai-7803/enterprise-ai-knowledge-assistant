@@ -209,6 +209,10 @@ class Settings(BaseSettings):
     # own sources contradict is dropped from an answer that passed; a draft of absences that
     # says what the sources do state is retried once; an uncited sentence is "unverified".
     rag_partial_answers_enabled: bool = False
+    # DEC-047 item 2, simple path: a question of several parts (question_parts) retrieves for
+    # each part too, keeps each part's best chunk in the prompt, lists the parts, and retries
+    # once when no claim answers a part and the draft names no absence.
+    rag_simple_per_part_enabled: bool = False
     # DEC-042 direction 2, the simple path's prompt chunks (5, in hybrid order): rrf = at most 2
     # per document; per_document_3 = at most 3; lexical = at most 2, a document's chunks ordered
     # by word overlap with the question. Chosen among permission- and DRAFT-filtered hits only.

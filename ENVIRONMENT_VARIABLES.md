@@ -273,6 +273,7 @@ RAG_SIMPLE_CLAIM_CROSS_ENCODER_MIN_SCORE=-4.2
 RAG_NUMBER_NORMALIZATION_ENABLED=false
 RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED=true
 RAG_PARTIAL_ANSWERS_ENABLED=false
+RAG_SIMPLE_PER_PART_ENABLED=false
 RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED=true
 RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED=false
 RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED=true
@@ -350,6 +351,14 @@ Retrieval variable rules:
   - **Segments:** a sentence without a citation is "unverified".
   - **Branch counters:** `simple_claim_marker_borrowed`, `simple_claim_uncited`, `simple_claim_own_sources`, `simple_stated_part_retry`; no-answer reason `claim_uncited`.
   - **Eval:** `EVAL_PARTIAL_ANSWERS=true` in `scripts/eval/compose.uat-eval.yaml`.
+- `RAG_SIMPLE_PER_PART_ENABLED` (boolean, default `false`; DEC-047 item 2, 2026-12-03). Simple path only, for a question of several parts (`question_parts`: each question of a run "A? B?", each split again by `information_need_queries`; at most 3):
+  - **Retrieval:** it also retrieves for each part, permission-filtered like the question, and puts each part's best chunk first in the 5 prompt slots.
+  - **Prompt:** it lists the parts after the question.
+  - **Check after validation:** each claim goes to the closest part (e5). If no claim goes to a part and the draft names no absence, it retries once naming that part.
+  - **Which answer is kept:** the retry is kept only when it answers more parts; otherwise the first answer stays, even if the retry fails.
+  - **What is not added:** no fixed "Chưa xác minh được ..." sentence for an unanswered part, because e5 cannot tell one sentence answering two parts.
+  - **Branch counter:** `simple_part_retry`.
+  - **Eval:** `EVAL_SIMPLE_PER_PART=true`.
 - FIX 4 (i), the retry forced by the completeness checks (all boolean; measured in one batch per set, `docs/eval/runs/fix4-completeness.md`):
   - `RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED` (default `true` since the c1+c3 batch of 2026-11-14: with the retry flag on, it fixes FR2-E01 and changes nothing else): in the numeric-unit check a thousands-grouped number (`2.500 kg`) is one number when the sources hold that value, not `2` and `500`.
   - `RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED` (default `false`; adds a false answer on `false_refusal_dev_v1`, FR-A10): when the first answer passed citation and claim validation and was rejected only for its form (yes/no polarity, quantity number, numeric unit), and the retry fails, refuses or is still incomplete, the first answer is returned instead of NO_ANSWER. Content reasons (mismatched rows, missing names, placeholders) are not covered.

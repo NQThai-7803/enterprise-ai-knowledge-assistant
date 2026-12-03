@@ -103,6 +103,7 @@ from app.observability.metrics import (
     BRANCH_SIMPLE_CLAIM_OWN_SOURCES,
     BRANCH_SIMPLE_CLAIM_UNBOUND,
     BRANCH_SIMPLE_CLAIM_UNCITED,
+    BRANCH_SIMPLE_PART_RETRY,
     BRANCH_SIMPLE_RETRY,
     BRANCH_SIMPLE_STATED_PART_RETRY,
     BRANCH_TERMINAL_BLOCK,
@@ -146,7 +147,7 @@ from app.retrieval.structured import (
     requested_monetary_period,
     selected_structural_line_indexes,
 )
-from app.retrieval.subclaims import information_need_queries
+from app.retrieval.subclaims import information_need_queries, question_parts
 from app.services.audit_service import AuditContext, AuditService
 from app.services.chat_message_service import (
     ChatMessageService,
@@ -613,6 +614,8 @@ class _AnswerDraft:
     # (deterministic route before any LLM), repair_<builder> (deterministic after the LLM),
     # llm_legacy, llm_simple, or refusal_gate (NO_ANSWER before any LLM call).
     route: str | None = None
+    # DEC-047 item 2 (simple path only): the parts of the question no claim answers.
+    missing_parts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -640,6 +643,12 @@ SIMPLE_RETRY_INSTRUCTIONS = {
         "be verified."
     ),
     # DEC-047 item 1: the draft only names absences, but says what the sources do state.
+    # DEC-047 item 2: a part of the question no claim answers.
+    "missing_part": (
+        "it does not answer every part of the question. Answer each part from the "
+        "sources with its marker, or name the part they do not give in one sentence "
+        "without a marker. Unanswered: "
+    ),
     "stated_part": (
         "it gives no answer, yet it says what the sources do state. Write what they state "
         "in its own sentence, ending with the marker of the source that states it; then "
@@ -1494,6 +1503,10 @@ class GroundedAnswerService:
         the reason, else NO_ANSWER. No deterministic route, no low-alignment
         filter, no completeness or responsiveness check, no repair after the LLM."""
         hits: tuple[HybridRetrievalHit, ...] = ()
+        parts = (
+            question_parts(grounding_question) if self.settings.rag_simple_per_part_enabled else ()
+        )
+        parts = parts if len(parts) >= 2 else ()
         if _should_retrieve_internal_context(self.settings):
             try:
                 result = await self.hybrid_retrieval_service.retrieve(
@@ -1505,8 +1518,13 @@ class GroundedAnswerService:
                 )
             except Exception as exc:
                 raise self._retrieval_failure(exc) from exc
+            ranked = result.hits
+            if parts:
+                ranked = await self._simple_per_part_hits(
+                    ranked, parts=parts, current_user=current_user
+                )
             hits = _simple_select_hits(
-                result.hits,
+                ranked,
                 selection=self.settings.rag_prompt_chunk_selection,
                 question=grounding_question,
             )
@@ -1531,6 +1549,7 @@ class GroundedAnswerService:
             source_registry=source_registry,
             no_answer_sentinel=sentinel,
             short=short,
+            parts=parts,
         )
         provider = None
         try:
@@ -1543,6 +1562,7 @@ class GroundedAnswerService:
                 token_estimate_ratio=self.settings.llm_token_estimate_ratio,
             )
             reason = "llm_refused"
+            fallback: _AnswerDraft | None = None  # item 2: an answer missing a part
             for attempt in (1, 2):
                 generation = await provider.generate(
                     messages=messages,
@@ -1554,10 +1574,23 @@ class GroundedAnswerService:
                     question=grounding_question,
                     source_registry=source_registry,
                     current_user=current_user,
+                    parts=parts,
                 )
                 if isinstance(outcome, _AnswerDraft):
-                    return outcome
-                reason, retry_text = outcome
+                    if fallback is not None and len(outcome.missing_parts) >= len(
+                        fallback.missing_parts
+                    ):
+                        return fallback  # the retry answers no more parts
+                    if not outcome.missing_parts or attempt == 2:
+                        return outcome
+                    fallback = outcome
+                    reason = "missing_part"
+                    retry_text = SIMPLE_RETRY_INSTRUCTIONS["missing_part"] + "; ".join(
+                        outcome.missing_parts
+                    )
+                    GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_PART_RETRY)
+                else:
+                    reason, retry_text = outcome
                 if retry_text is None or attempt == 2:
                     break
                 GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_RETRY)
@@ -1568,7 +1601,10 @@ class GroundedAnswerService:
                     retry_reason=retry_text,
                     previous_answer=generation.content,
                     short=short,
+                    parts=parts,
                 )
+            if fallback is not None:
+                return fallback
             return self._simple_no_answer(reason, selected_chunk_count=len(source_registry.sources))
         except LLMError as exc:
             logger.error(
@@ -1594,6 +1630,7 @@ class GroundedAnswerService:
         question: str,
         source_registry: PromptSourceRegistry,
         current_user: User,
+        parts: tuple[str, ...] = (),
     ) -> _AnswerDraft | tuple[str, str | None]:
         """The answer draft, or (NO_ANSWER reason, retry instruction or None when final)."""
         raw = generation.content.strip()
@@ -1609,6 +1646,10 @@ class GroundedAnswerService:
             plain = _simple_claim_text(text)
         markers = parse_citation_markers(text).ordered_unique_markers
         partial = settings.rag_partial_answers_enabled
+        # item 2: a draft that names an absence already says which part it could not give.
+        names_absence = len([s for s in _simple_sentence_parts(text)[::2] if s.strip()]) > len(
+            claims
+        )
         if not plain:
             if partial and _simple_states_a_part(text):
                 GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_STATED_PART_RETRY)
@@ -1730,7 +1771,61 @@ class GroundedAnswerService:
             completion_tokens=generation.completion_tokens,
             citations=validated.citations,
             route="llm_simple",
+            missing_parts=(
+                await self._simple_unanswered_parts(parts, claims)
+                if parts and not names_absence
+                else ()
+            ),
         )
+
+    async def _simple_per_part_hits(
+        self,
+        hits: Sequence[HybridRetrievalHit],
+        *,
+        parts: tuple[str, ...],
+        current_user: User,
+    ) -> tuple[HybridRetrievalHit, ...]:
+        """DEC-047 item 2: the best chunk of each part first, then the question's hits, then
+        the parts' other hits. Each retrieval is permission-filtered as the question's is."""
+        groups = []
+        for part in parts:
+            try:
+                result = await self.hybrid_retrieval_service.retrieve(
+                    query=part,
+                    current_user=current_user,
+                    top_k=_chat_retrieval_candidate_top_k(
+                        settings=self.settings, reranker=self.retrieval_reranker
+                    ),
+                )
+            except Exception as exc:
+                raise self._retrieval_failure(exc) from exc
+            groups.append(tuple(result.hits))
+        firsts = tuple(group[0] for group in groups if group)
+        return _merge_retrieval_hits(firsts, tuple(hits), *groups)
+
+    async def _simple_unanswered_parts(
+        self, parts: tuple[str, ...], claims: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """DEC-047 item 2: the parts no claim answers. Each claim goes to the part closest to
+        it (e5); a part none goes to is unanswered. () when it cannot be measured."""
+        provider = getattr(
+            getattr(self.hybrid_retrieval_service, "semantic_retrieval_service", None),
+            "embedding_provider",
+            None,
+        )
+        texts = [text for text in map(_simple_claim_text, claims) if text]
+        if provider is None or not texts:
+            return ()
+        passages = await anyio.to_thread.run_sync(provider.embed_passages, texts)
+        queries = [await anyio.to_thread.run_sync(provider.embed_query, p) for p in parts]
+        answered = {
+            max(
+                range(len(parts)),
+                key=lambda index, vector=vector: _cosine(queries[index].values, vector.values),
+            )
+            for vector in passages.vectors
+        }
+        return tuple(part for index, part in enumerate(parts) if index not in answered)
 
     async def _simple_claim_similarity(
         self, *, question: str, claim: str, source_registry: PromptSourceRegistry

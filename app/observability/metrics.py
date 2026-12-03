@@ -44,6 +44,8 @@ BRANCH_SIMPLE_CLAIM_MARKER_BORROWED = "simple_claim_marker_borrowed"
 BRANCH_SIMPLE_CLAIM_UNCITED = "simple_claim_uncited"
 BRANCH_SIMPLE_CLAIM_OWN_SOURCES = "simple_claim_own_sources"
 BRANCH_SIMPLE_STATED_PART_RETRY = "simple_stated_part_retry"
+# DEC-047 item 2: a retry for a part of the question no claim answers.
+BRANCH_SIMPLE_PART_RETRY = "simple_part_retry"
 SIMPLE_NO_ANSWER_REASONS = (
     "no_sources",
     "llm_refused",
@@ -78,6 +80,7 @@ ANSWER_BRANCHES = (
     BRANCH_SIMPLE_CLAIM_UNCITED,
     BRANCH_SIMPLE_CLAIM_OWN_SOURCES,
     BRANCH_SIMPLE_STATED_PART_RETRY,
+    BRANCH_SIMPLE_PART_RETRY,
     *(f"simple_no_answer_{reason}" for reason in SIMPLE_NO_ANSWER_REASONS),
 )
 # DEC-041: one answer_route_<route> per persisted answer (the route names come from the code),
