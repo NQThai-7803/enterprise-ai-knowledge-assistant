@@ -16,6 +16,7 @@ from app.core.rate_limit import (
     chat_rule,
     enforce_rate_limit,
     feedback_rule,
+    login_identity,
     login_rule,
     refresh_rule,
     upload_rule,
@@ -66,11 +67,11 @@ def require_roles(*allowed_roles: UserRole) -> Callable[[User], User]:
     return role_dependency
 
 
-async def enforce_login_rate_limit(request: Request) -> None:
+async def enforce_login_rate_limit(request: Request, email: str) -> None:
     await enforce_rate_limit(
         request,
         rule=login_rule(),
-        identity=anonymous_identity(request),
+        identity=login_identity(request, email),
     )
 
 

@@ -11,6 +11,14 @@
   - The simple path retrieves once and checks every claim against all cited sources together.
   - Every sentence without a "chưa xác minh" phrase is labelled verified, cited or not (SEC06-F1).
   - In ND-IT-001, tables are extracted one cell per line (HV4-F3).
+## Việc 5 -- 2026-12-03
+
+- **DEC-045:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` is on by default.
+  - The DEV3-047 gold was corrected after the results: the grade label is no longer required.
+  - On the corpus v3 dev set, unitless now has 42 correct, 20 false refusals, 18 false answers + wrong and 0 leaks; base has 38 / 24 / 18 / 0.
+  - No table answer takes a wrong cell.
+- **Login rate limit:** counts per client address + account.
+  - The edge nginx overwrites `X-Forwarded-For`. With `FORWARDED_ALLOW_IPS=*`, uvicorn took the left-most, client-written entry, so a forged header opened a new bucket per attempt.
 
 ## Corpus v3 dev baseline -- 2026-12-03
 

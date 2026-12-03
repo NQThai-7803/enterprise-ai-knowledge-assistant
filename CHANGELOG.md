@@ -9,6 +9,14 @@ Format follows a simplified Keep a Changelog style.
 ### Verified label and attribution design -- 2026-12-03
 
 - **Docs:** `docs/design/verified-label-and-attribution.md` (design only, no code).
+### Việc 5 -- 2026-12-03
+
+- **Changed:**
+  - `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` defaults to `true` (DEC-045); eval `EVAL_UNITLESS_NUMBERS` defaults to `true`.
+  - DEV3-047's corpus v3 dev gold was corrected, outside the repo.
+- **Security:** the login rate limit counts per client address + hashed email.
+  - Before, one person's 5 wrong passwords behind a proxy locked every user out for 60 s.
+  - The production and frontend nginx overwrite `X-Forwarded-For` with `$remote_addr`. With `FORWARDED_ALLOW_IPS=*`, uvicorn took the left-most entry, which the client wrote.
 
 ### Corpus v3 dev set -- 2026-12-03
 

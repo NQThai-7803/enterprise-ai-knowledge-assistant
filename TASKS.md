@@ -17,7 +17,7 @@
   - Baseline on main `137c445`, 2 rounds, base vs unitless (`docs/design/corpus-v3-dev-baseline.md`).
     - Correct 38 vs 41, false refusals 24 vs 20, false answers + wrong 18 vs 19, leaks 0 vs 0.
     - No answer takes a confusable table cell.
-- **NEXT, owner:** whether `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` becomes the default, from these numbers. Nothing was changed.
+- **DONE (2026-12-03, DEC-045):** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` on by default, after the DEV3-047 gold correction (made after the results): base 38 / 24 / 18 / 0, unitless 42 / 20 / 18 / 0.
 - **Seen:**
   - versions: 1 of 6 correct (DEV3-060 applies v2.1 before its date);
   - DEC-044 note: 0 of 2;
@@ -33,7 +33,7 @@
   - **SEC06-F2:** a question over `RETRIEVAL_MAX_QUERY_CHARACTERS` (4000) gets 422 `VALIDATION_ERROR` (`content`, `TOO_LONG`) on both chat endpoints, not 503. Retrieval failures are logged at WARNING.
   - **Semgrep:** `nosemgrep` with reasons for the 9 verified false positives; `scripts/test/semgrep.sh` runs with `--timeout 60`.
 - **Seen, not changed:** section 2 of `TESTING_STRATEGY.md` has mis-encoded Vietnamese (25 characters, from before this work).
-- **NEXT, [Cao] login rate limit per client, not per proxy** (owner, 2026-11-30; not done yet):
+- **DONE (2026-12-03, PR), [Cao] login rate limit per client, not per proxy** (owner, 2026-11-30). Login counts per client address + hashed email. The client address stays uvicorn's (`FORWARDED_ALLOW_IPS`); the edge nginx now overwrites `X-Forwarded-For`, because production's `*` made uvicorn take the left-most, client-written entry.
   - Today `anonymous_identity` counts by `request.client.host`. Behind the frontend nginx (and the production reverse proxy) that is the proxy's address, shared by every user.
   - **Risk (DoS on production):** one person who types a wrong password 5 times locks every user out of login for 60 s. Anyone can do it on purpose, without an account.
   - **Fix:** take the client address from `X-Forwarded-For` only when the request comes from a trusted proxy (a configured list), and count by client address + email. A wrong password for one account then leaves the others alone.
