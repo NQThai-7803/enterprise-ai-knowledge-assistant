@@ -24,12 +24,13 @@ def _contradicted(monkeypatch: pytest.MonkeyPatch, answer: str, evidence: str, *
 
 
 ON = {"rag_unitless_evidence_numbers_enabled": True}
+OFF = {"rag_unitless_evidence_numbers_enabled": False}
 
 
-def test_off_by_default_and_a_bare_table_cell_still_contradicts(monkeypatch) -> None:
-    assert Settings.model_fields["rag_unitless_evidence_numbers_enabled"].default is False
+def test_on_by_default_and_off_a_bare_table_cell_still_contradicts(monkeypatch) -> None:
+    assert Settings.model_fields["rag_unitless_evidence_numbers_enabled"].default is True  # DEC-045
     answer = "Goi H2 co muc thap 28 trieu dong/thang, muc cao 48 trieu dong/thang."
-    assert _contradicted(monkeypatch, answer, TABLE)
+    assert _contradicted(monkeypatch, answer, TABLE, **OFF)
 
 
 def test_a_bare_table_cell_supports_the_value_with_the_header_unit(monkeypatch) -> None:
@@ -40,7 +41,7 @@ def test_a_bare_table_cell_supports_the_value_with_the_header_unit(monkeypatch) 
 def test_a_word_after_a_number_is_not_its_unit(monkeypatch) -> None:
     evidence = "Ma so noi bo cua chuong trinh: KH-2031-\n B4. Chuong trinh nam 2031 tai ba khu."
     answer = "Chuong trinh nam 2031 co ma noi bo la KH-2031-B4."
-    assert _contradicted(monkeypatch, answer, evidence)  # "2031 co" against "2031 tai"
+    assert _contradicted(monkeypatch, answer, evidence, **OFF)  # "2031 co" against "2031 tai"
     assert not _contradicted(monkeypatch, answer, evidence, **ON)
 
 
@@ -61,5 +62,5 @@ def test_a_value_the_evidence_does_not_give_still_contradicts(
 def test_one_supported_value_is_enough_as_before(monkeypatch) -> None:
     evidence = "Nghi le gom 1 ngay Tet duong lich, 5 ngay Tet am lich va 2 ngay Quoc khanh."
     answer = "Nghi le gom 1 ngay Tet duong lich, 5 ngay Tet am lich va 9 ngay khac."
-    assert not _contradicted(monkeypatch, answer, evidence)
+    assert not _contradicted(monkeypatch, answer, evidence, **OFF)
     assert not _contradicted(monkeypatch, answer, evidence, **ON)

@@ -1,5 +1,14 @@
 # Project Status
 
+## Việc 5 -- 2026-12-03
+
+- **DEC-045:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` is on by default.
+  - The DEV3-047 gold was corrected after the results: the grade label is no longer required.
+  - On the corpus v3 dev set, unitless now has 42 correct, 20 false refusals, 18 false answers + wrong and 0 leaks; base has 38 / 24 / 18 / 0.
+  - No table answer takes a wrong cell.
+- **Login rate limit:** counts per client address + account.
+  - The edge nginx overwrites `X-Forwarded-For`. With `FORWARDED_ALLOW_IPS=*`, uvicorn took the left-most, client-written entry, so a forged header opened a new bucket per attempt.
+
 ## Corpus v3 dev baseline -- 2026-12-03
 
 - **Set:** 80 items, outside the repo; fingerprints in the repo; graded by the review rules (RBAC leaks by citation, 5-word phrase or value phrase, never a bare number; PARTIAL; DEC-044 as a column).

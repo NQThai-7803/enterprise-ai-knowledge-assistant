@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
@@ -31,10 +31,12 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/login", response_model=TokenPairResponse)
 async def login(
     request: LoginRequest,
-    rate_limit: Annotated[None, Depends(enforce_login_rate_limit)],
+    http_request: Request,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     audit_context: Annotated[AuditContext, Depends(get_audit_context)],
 ) -> TokenPairResponse:
+    # Counted per client address and account (TASKS [Cao], 2026-12-03).
+    await enforce_login_rate_limit(http_request, str(request.email))
     service = AuthService(session)
     token_pair = await service.login(
         email=str(request.email),

@@ -102,7 +102,7 @@ python deploy\demo\check_demo.py --matrix
 
 - **Giới hạn tần suất** (FN-F1, 2026-11-29): demo dùng giới hạn của `.env`, tức mặc định của code, như production.
   - Cụ thể: 5 lần đăng nhập mỗi 60 s, 20 câu hỏi mỗi 60 s cho mỗi người, 10 lần tải lên mỗi 300 s.
-  - Đăng nhập đi qua nginx của frontend nên mọi tài khoản dùng chung một địa chỉ: đổi qua lại nhiều tài khoản trong vòng một phút có thể nhận 429. Chờ hết thời gian báo trong `Retry-After`.
+  - Đăng nhập được đếm theo địa chỉ và tài khoản (từ 2026-12-03): sai mật khẩu 5 lần chỉ khóa tài khoản đó trong 60 s, các tài khoản khác vẫn đăng nhập được. Đăng nhập cùng một tài khoản quá 5 lần trong một phút thì nhận 429; chờ hết thời gian báo trong `Retry-After`.
   - `check_demo.py` tự chờ như vậy; `seed` cũng chờ khi tải tới tài liệu thứ 11.
 - **Không container nào tự khởi động lại** (`restart: "no"`). Container nào dừng (ví dụ api bị giết vì hết bộ nhớ) thì chạy lại `.\deploy\demo\demo.ps1 up`.
 

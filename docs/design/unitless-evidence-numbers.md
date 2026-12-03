@@ -87,6 +87,8 @@ Correct / false refusal / false answer + wrong value. Each round's `base` is in 
 
 ## Điều kiện bật mặc định (conditions for the default)
 
+**Owner, 2026-12-03: on by default (DEC-045)**, after the corpus v3 dev measurement (`docs/design/corpus-v3-dev-baseline.md`): leaks 0, false answers + wrong 18 → 18 once the DEV3-047 gold was corrected (after the results; DEC-045 says why), no wrong table cell in 21 items, false refusals 24 → 20.
+
 **Owner, 2026-11-29: the flag stays off, and no DEC entry is written yet.**
 
 - **Why:** the sets measured above hold almost no table of numbers, and the change loosens the
