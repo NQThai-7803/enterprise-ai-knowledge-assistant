@@ -1251,3 +1251,33 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - mentioning the coming change is optional.
 - **Today:** no filter on the as-of date drops such a document. The corpus v3 diagnosis (`docs/design/unitless-evidence-numbers.md`, hypothesis (d)) found no part of the ND-EXEC-001 control failures due to it. Nothing is changed for DEC-044 yet.
 
+
+## DEC-045 — `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` on by default; one corpus v3 dev gold corrected after the results (2026-12-03)
+
+**Owner decision, 2026-12-03.**
+
+- **Gold correction, made AFTER the baseline results were seen:**
+  - DEV3-047 (group D control, table numbers) asked for two values, the amount and a grade label.
+  - The question does not ask for the grade level, so the label is no longer required; the amount still is.
+  - The 8 saved runs were graded again, nothing was asked again. The change is recorded in the set's YAML and its lock (outside the repo); the owner's workbook is unchanged.
+  - Without the correction, `unitless` had one more false answer + wrong value than `base` (19 vs 18), only on that item: it gave the right amount without the label.
+- **Numbers after the correction** (main `137c445`, 2 rounds, identical per item; `docs/design/corpus-v3-dev-baseline.md`):
+
+  | | correct | false refusal | false answer + wrong | leak |
+  |---|---|---|---|---|
+  | base | 38 | 24 | 18 | 0 |
+  | unitless | 42 | 20 | 18 | 0 |
+
+  - **4 more correct:** DEV3-024, DEV3-042, DEV3-043, DEV3-047.
+  - **1 new wrong:** DEV3-017, offset by DEV3-024 leaving wrong. DEV3-017 answers with the flexible start time and leaves out the core hours it was asked for. That is an incomplete answer to a two-part question, not a number the check let through.
+  - **Wrong table cells:** none. In the 21 table-number items no answer gives a neighbouring cell, in either configuration; the wrong table answers lack a value.
+  - **Leaks:** 0.
+- **The rule of `docs/design/unitless-evidence-numbers.md`** (written 2026-11-29, before this measurement) is met:
+  - leaks 0;
+  - false answers + wrong not up (18 → 18), counting wrong cells, of which there were 0;
+  - fewer false refusals (24 → 20).
+  - The 7 dev sets of 2026-11-29 met it as well.
+- **Changes:**
+  - the default is `true`;
+  - eval `base` follows it (`EVAL_UNITLESS_NUMBERS` defaults to `true`), and `false` measures the old check.
+- **Not changed:** the risk that a neighbouring cell passes remains in principle, because that number is in the source. The 21 table items did not show it. A claim-to-cell check, if ever needed, is separate work.

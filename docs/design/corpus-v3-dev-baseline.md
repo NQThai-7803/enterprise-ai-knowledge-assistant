@@ -89,3 +89,18 @@ By group and attribute (correct / false refusal / false answer + wrong / leak):
   - DEV3-047 (unitless): the value without its label.
 
 No default is changed by this measurement.
+
+## After the DEV3-047 gold correction (DEC-045, 2026-12-03)
+
+- **The correction:** the owner removed the grade label from the required values of DEV3-047, after these results, because the question does not ask for it.
+  - The same 8 runs were graded again; nothing was asked again.
+  - The set's YAML and lock record the change.
+- **Totals now:**
+  - base: 38 correct / 24 false refusals / 18 false answers + wrong / 0 leaks (unchanged).
+  - unitless: 42 / 20 / 18 / 0. Both rounds are still identical per item.
+- **Effect of the correction:**
+  - DEV3-047 under unitless is correct;
+  - group D under unitless is 7 / 1 / 2 / 0;
+  - table numbers under unitless are 13 / 5 / 3 / 0.
+  - The rest of the tables above is unchanged.
+- **Decision:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` is on by default from DEC-045.

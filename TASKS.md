@@ -8,7 +8,7 @@
   - Baseline on main `137c445`, 2 rounds, base vs unitless (`docs/design/corpus-v3-dev-baseline.md`).
     - Correct 38 vs 41, false refusals 24 vs 20, false answers + wrong 18 vs 19, leaks 0 vs 0.
     - No answer takes a confusable table cell.
-- **NEXT, owner:** whether `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` becomes the default, from these numbers. Nothing was changed.
+- **DONE (2026-12-03, DEC-045):** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` on by default, after the DEV3-047 gold correction (made after the results): base 38 / 24 / 18 / 0, unitless 42 / 20 / 18 / 0.
 - **Seen:**
   - versions: 1 of 6 correct (DEV3-060 applies v2.1 before its date);
   - DEC-044 note: 0 of 2;
