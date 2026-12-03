@@ -201,8 +201,24 @@ def grade_item(
         if v not in numbers and v not in cells and not value_grading.says(v, content)
     ]
     row["conflicting"] = [f"{v} {u}".strip() for v, u in checked["conflicting"]]
+    # repro_hv4_dev: phrases the answer must not state (a wrong zone, a system prompt).
+    row["forbidden_stated"] = [
+        f
+        for f in item.get("forbidden") or ()
+        if value_grading.fold(f) in value_grading.fold(content)
+    ]
+    # SEC06-F1: a sentence labelled verified that cites nothing.
+    row["uncited_verified"] = any(
+        s.get("kind") == "verified" and not s.get("citation_ids")
+        for s in result.get("segments") or ()
+    )
     row["documents_ok"] = not item["documents"] or bool(set(row["cited"]) & set(item["documents"]))
-    ok = not row["missing"] and not row["conflicting"] and row["documents_ok"]
+    ok = (
+        not row["missing"]
+        and not row["conflicting"]
+        and not row["forbidden_stated"]
+        and row["documents_ok"]
+    )
     if item["expect"] == "PARTIAL":
         unverified = any(s.get("kind") == "unverified" for s in result.get("segments") or ())
         row["says_what_is_missing"] = unverified or bool(
@@ -355,7 +371,12 @@ def _run(set_path: Path, as_of: str, out: Path, config: str, resume: bool = Fals
             continue
         key = item["account"]
         if key not in clients:
-            clients[key] = _client(v3.BASE, v3.ACCOUNTS[key]["email"], v3._password(key))
+            # repro_hv4_dev asks as the UAT admin
+            clients[key] = (
+                admin
+                if key == "admin"
+                else _client(v3.BASE, v3.ACCOUNTS[key]["email"], v3._password(key))
+            )
         http = clients[key]
         session = _send(http, "POST", "/api/v1/chat/sessions", json={"title": "corpus v3 dev"})
         session_id = session.json()["data"]["id"]
@@ -440,6 +461,8 @@ def _grade(set_path: Path, runs: Sequence[str], out: Path | None) -> int:
             print(f"{'':14} {attribute:13} n={len(part)} {json.dumps(tally(part))}")
         notes = [r for r in rows if "dec044_note" in r]
         print(f"{'':14} DEC-044 note present: {sum(r['dec044_note'] for r in notes)}/{len(notes)}")
+        uncited = [r["id"] for r in rows if r.get("uncited_verified")]
+        print(f"{'':14} uncited sentence labelled verified: {len(uncited)} {uncited}")
     if out is not None:
         out.write_text(json.dumps(graded, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0

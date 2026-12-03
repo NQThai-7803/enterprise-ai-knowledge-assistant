@@ -9,6 +9,10 @@ addresses use the reserved `.example` domain, and the PDF metadata says "Fiction
   uploading, and `tests/unit/test_eval_data.py` checks both files agree.
 - `corpus-v3/` (2026-11-28, owner's corpus v3 of Nova Digital): 14 PDFs, manifest, mapping,
   checksums and sources; see `corpus-v3/README.md`. No question set uses it yet.
+- `repro-hv4/` (2026-12-03, DEC-047): 7 self-made PDFs, built by `scripts/eval/build_repro_hv4.py` from the
+  reproduction steps of the testers' 2026-11-28 report (section 3), with manifest and checksums. The set is
+  `tests/acceptance/repro_hv4_dev_v1.yaml`, loaded by `scripts/eval/bootstrap_repro_hv4.py` on a stack of its
+  own and run by `scripts/eval/corpus_v3_dev.py run` as the UAT admin. No held-out content.
 - `uat/questions.json`: Q001-Q100, copied word for word from the CORE list of
   `artifacts/rag-h5-1-stress-uat.py`. It names the account and the environment variable for its
   password (`UAT_STAFF_PASSWORD`); no password is stored.
