@@ -1,6 +1,19 @@
 
 # Implementation Tasks
 
+## Corpus v3 dev set and baseline -- 2026-12-03
+
+- **DONE (PR):**
+  - The owner's 80-item set is kept outside the repo. `scripts/eval/corpus_v3_dev.py` imports, runs (one reference date per API start, checked on `/health/ready`) and grades it by the "Ra soat" rules; `question_leak.py add` fingerprints it.
+  - Baseline on main `137c445`, 2 rounds, base vs unitless (`docs/design/corpus-v3-dev-baseline.md`).
+    - Correct 38 vs 41, false refusals 24 vs 20, false answers + wrong 18 vs 19, leaks 0 vs 0.
+    - No answer takes a confusable table cell.
+- **NEXT, owner:** whether `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` becomes the default, from these numbers. Nothing was changed.
+- **Seen:**
+  - versions: 1 of 6 correct (DEV3-060 applies v2.1 before its date);
+  - DEC-044 note: 0 of 2;
+  - RBAC controls: 1 of 5 correct. These feed the [Cao] version-aware answers item and the answer-layer work.
+
 ## Tester findings 28c (update 2) -- 2026-11-29
 
 - **DONE (PR):**

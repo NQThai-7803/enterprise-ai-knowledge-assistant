@@ -1,5 +1,25 @@
 # Project Status
 
+## Corpus v3 dev baseline -- 2026-12-03
+
+- **Set:** 80 items, outside the repo; fingerprints in the repo; graded by the review rules (RBAC leaks by citation, 5-word phrase or value phrase, never a bare number; PARTIAL; DEC-044 as a column).
+- **Main `137c445`**, 2 rounds, identical per item:
+
+  | | correct | false refusal | false answer + wrong | leak |
+  |---|---|---|---|---|
+  | base | 38 | 24 | 18 | 0 |
+  | unitless | 41 | 20 | 19 | 0 |
+
+- **base → unitless:**
+  - 3 more correct: DEV3-024, DEV3-042, DEV3-043.
+  - 1 more wrong. DEV3-017 answers another window; DEV3-047 gives the value without its label. DEV3-024 moves the other way, out of wrong.
+  - No wrong table cell.
+- **Weak spots:**
+  - versions (E): 1 of 6;
+  - partial answers (F): 0 of 8;
+  - several documents (B): 2 of 11;
+  - DEC-044 note: 0 of 2.
+
 ## Tester findings 28c (update 2) fixed -- 2026-11-29
 
 - **FN-F1:**

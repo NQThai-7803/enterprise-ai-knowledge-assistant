@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Corpus v3 dev set -- 2026-12-03
+
+- **Added:** `scripts/eval/corpus_v3_dev.py` (import, run per reference date, grade), `question_leak.py add` for a set kept outside the repo, the set's 80 fingerprints, `tests/unit/test_corpus_v3_dev.py`.
+- **Docs:** `docs/design/corpus-v3-dev-baseline.md` (ids and counts only).
+
 ### Tester findings 28c (update 2) -- 2026-11-29
 
 - **Fixed (FN-F1):** the demo keeps the `.env` rate limits.
