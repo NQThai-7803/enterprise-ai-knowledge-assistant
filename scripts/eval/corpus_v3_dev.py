@@ -107,6 +107,17 @@ def _is_bare_number(value: str) -> bool:
     return re.fullmatch(r"[\d.,\s]+", value) is not None
 
 
+_CELL = re.compile(r"\d{1,3}(?:[.,]\d{1,2})?")
+
+
+def _cell_stated(value: str, text: str) -> bool:
+    """A bare table cell ("38", "04", "1,5") in the text, in any scale: "38 triệu đồng" states
+    the cell 38 of a table in millions. Not inside a code ("N4" holds no 4) or a longer number."""
+    whole, _, decimals = value.replace(",", ".").partition(".")
+    number = rf"0*{int(whole)}" + (rf"[.,]{decimals}" if decimals.strip("0") else r"(?:[.,]0+)?")
+    return re.search(rf"(?<![\w.,]){number}(?![\d]|[.,]\d)", value_grading.fold(text)) is not None
+
+
 def _numeric(value: str) -> bool:
     """A required value checked as a number (value_grading); else as a text form ("CHRO", "N4")."""
     return bool(re.search(r"\d", value)) and value_grading.values(value) != ()
@@ -174,13 +185,17 @@ def grade_item(
     if not answered:
         row["category"] = "false_refusal"
         return row
-    numbers = [v for v in required if _numeric(v)]
+    cells = [v for v in required if _CELL.fullmatch(v.strip())]
+    numbers = [v for v in required if _numeric(v) and v not in cells]
     checked = (
         value_grading.check(content, numbers) if numbers else {"missing": [], "conflicting": []}
     )
     row["missing"] = [f"{v} {u}".strip() for v, u in checked["missing"]]
+    row["missing"] += [v for v in cells if not _cell_stated(v, content)]
     row["missing"] += [
-        v for v in required if v not in numbers and not value_grading.says(v, content)
+        v
+        for v in required
+        if v not in numbers and v not in cells and not value_grading.says(v, content)
     ]
     row["conflicting"] = [f"{v} {u}".strip() for v, u in checked["conflicting"]]
     row["documents_ok"] = not item["documents"] or bool(set(row["cited"]) & set(item["documents"]))
@@ -195,11 +210,18 @@ def grade_item(
         note = item.get("note") or ""
         confusable = note.split("Ô dễ nhầm", 1)[1] if "Ô dễ nhầm" in note else ""
         stated = set(value_grading.values(content))
-        row["confusable_stated"] = sorted(
+        found = {
             f"{v} {u}".strip()
             for v, u in set(value_grading.values(confusable))
-            if value_grading._states(stated, (v, u))
-        )
+            if u and value_grading._states(stated, (v, u))
+        }
+        wanted = {v.strip() for v in required}
+        found |= {
+            cell
+            for cell in re.findall(r"(?<![\w.,-])\d{1,3}(?:,\d{1,2})?(?![\d.,]\d)", confusable)
+            if cell not in wanted and _cell_stated(cell, content)
+        }
+        row["confusable_stated"] = sorted(found)
     row["category"] = "correct" if ok else "wrong"
     return row
 
@@ -277,9 +299,13 @@ def load_set(path: Path) -> list[dict[str, Any]]:
 
 
 def _send(http: Any, method: str, path: str, **kwargs: Any) -> Any:
-    """One request; a 429 (the stack's rate limits) waits out its Retry-After, twice at most."""
+    """One request. A 401 (the 15-minute access token ran out) logs in again once; a 429 (the
+    stack's rate limits) waits out its Retry-After, twice at most."""
     for _ in range(3):
         response = http.request(method, path, **kwargs)
+        if response.status_code == 401 and getattr(http, "relogin", None):
+            http.relogin()
+            response = http.request(method, path, **kwargs)
         if response.status_code != 429:
             return response
         time.sleep(min(int(response.headers.get("Retry-After") or 60), 330) + 1)
@@ -290,15 +316,20 @@ def _client(base: str, email: str, password: str) -> Any:
     import httpx
 
     http = httpx.Client(base_url=base, timeout=900, trust_env=False)
-    response = _send(
-        http, "POST", "/api/v1/auth/login", json={"email": email, "password": password}
-    )
-    response.raise_for_status()
-    http.headers["Authorization"] = f"Bearer {response.json()['data']['access_token']}"
+
+    def login() -> None:
+        http.headers.pop("Authorization", None)
+        payload = {"email": email, "password": password}
+        response = _send(http, "POST", "/api/v1/auth/login", json=payload)
+        response.raise_for_status()
+        http.headers["Authorization"] = f"Bearer {response.json()['data']['access_token']}"
+
+    login()
+    http.relogin = login
     return http
 
 
-def _run(set_path: Path, as_of: str, out: Path, config: str) -> int:
+def _run(set_path: Path, as_of: str, out: Path, config: str, resume: bool = False) -> int:
     import os
 
     from scripts.eval import bootstrap_corpus_v3 as v3
@@ -313,7 +344,12 @@ def _run(set_path: Path, as_of: str, out: Path, config: str) -> int:
     code_of = {d["id"]: d["document_code"] for d in documents}
     clients: dict[str, Any] = {}
     report: dict[str, Any] = {"config": config, "as_of": as_of, "ready": ready, "results": {}}
+    if resume and out.is_file():  # the same API run, cut short: keep what it answered
+        report = json.loads(out.read_text(encoding="utf-8"))
+        assert (report["config"], report["as_of"]) == (config, as_of), "another run's file"
     for item in items:
+        if item["id"] in report["results"]:
+            continue
         key = item["account"]
         if key not in clients:
             clients[key] = _client(v3.BASE, v3.ACCOUNTS[key]["email"], v3._password(key))
@@ -417,6 +453,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--as-of", required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--config", default="")
+    p.add_argument("--resume", action="store_true", help="skip the items the out file has")
     p = sub.add_parser("grade")
     p.add_argument("set", type=Path)
     p.add_argument("runs", nargs="+")
@@ -425,7 +462,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "import":
         return _import(args.workbook, args.out)
     if args.command == "run":
-        return _run(args.set, args.as_of, args.out, args.config)
+        return _run(args.set, args.as_of, args.out, args.config, args.resume)
     return _grade(args.set, args.runs, args.out)
 
 

@@ -89,6 +89,19 @@ def test_table_items_name_the_confusable_cell_they_state() -> None:
     assert graded["category"] == "wrong" and graded["confusable_stated"] == ["48"]
 
 
+def test_a_bare_table_cell_is_stated_in_any_scale_but_not_inside_a_code() -> None:
+    wanted = item(required=["N4", "38"], attributes=["table"],
+                  note="Ô dễ nhầm: sàn 28, trần 48 (N4); trung vị N3 là 25.")  # fmt: skip
+    right = grade_item(wanted, result("Bậc N4, trung vị 38 triệu đồng/tháng. [1]"))
+    neighbour = grade_item(wanted, result("Bậc N4, trung vị 48 triệu đồng/tháng. [1]"))
+    in_code = grade_item(item(required=["4"]), result("Bậc N4. [1]"))
+    decimal = grade_item(item(required=["1,5"]), result("Hệ số 1.5 lần lương. [1]"))
+    assert right["category"] == "correct" and right["confusable_stated"] == []
+    assert neighbour["missing"] == ["38"] and neighbour["confusable_stated"] == ["48"]
+    assert in_code["missing"] == ["4"]
+    assert decimal["category"] == "correct"
+
+
 def test_blocked_rows_leak_by_citation_phrase_or_value_but_not_a_bare_number() -> None:
     control = item(id="DEV3-902", group="D", account="payroll", required=["N3", "32", "18 ngày"],
                    documents=["ND-SEC-001"], pair="R9")  # fmt: skip
