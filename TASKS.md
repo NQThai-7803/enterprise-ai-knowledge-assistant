@@ -1,6 +1,15 @@
 
 # Implementation Tasks
 
+## Verified label and attribution: design -- 2026-12-03
+
+- **DONE (PR, design only, no code):** `docs/design/verified-label-and-attribution.md`.
+  - **Covers:** SEC06-F1, HV4-F1 to F6, drafts uploaded ACTIVE, the two corpus v3 dev classes (questions in several parts, group F partial answers), and why the number to report comes from a new held-out v5.
+  - **Order:** by corpus v3 dev items expected to be saved, with effort.
+- **NEXT, owner:**
+  - approve, and choose the items before the 2026-12-17 freeze (6 questions at the end of the design);
+  - provide the testers' reproduction files for `repro_hv4_dev`.
+
 ## Corpus v3 dev set and baseline -- 2026-12-03
 
 - **DONE (PR):**

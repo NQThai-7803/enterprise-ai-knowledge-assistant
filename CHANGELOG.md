@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Verified label and attribution design -- 2026-12-03
+
+- **Docs:** `docs/design/verified-label-and-attribution.md` (design only, no code).
+
 ### Corpus v3 dev set -- 2026-12-03
 
 - **Added:** `scripts/eval/corpus_v3_dev.py` (import, run per reference date, grade), `question_leak.py add` for a set kept outside the repo, the set's 80 fingerprints, `tests/unit/test_corpus_v3_dev.py`.
