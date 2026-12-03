@@ -5,9 +5,9 @@ import logging
 import math
 import re
 import unicodedata
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import combinations
 from time import perf_counter
@@ -112,9 +112,11 @@ from app.observability.metrics import (
 from app.repositories import (
     chat_message_repository,
     chat_session_repository,
+    document_repository,
     message_citation_repository,
 )
-from app.retrieval.authority import answer_document_filter
+from app.repositories.document_repository import VersionFacts
+from app.retrieval.authority import answer_document_filter, retrieval_as_of
 from app.retrieval.base import HybridRetrievalService
 from app.retrieval.errors import RetrievalError, RetrievalFailureCode
 from app.retrieval.evidence_quality import (
@@ -1503,6 +1505,7 @@ class GroundedAnswerService:
         the reason, else NO_ANSWER. No deterministic route, no low-alignment
         filter, no completeness or responsiveness check, no repair after the LLM."""
         hits: tuple[HybridRetrievalHit, ...] = ()
+        facts: dict[UUID, VersionFacts] = {}
         parts = (
             question_parts(grounding_question) if self.settings.rag_simple_per_part_enabled else ()
         )
@@ -1523,6 +1526,9 @@ class GroundedAnswerService:
                 ranked = await self._simple_per_part_hits(
                     ranked, parts=parts, current_user=current_user
                 )
+            if self.settings.rag_version_aware_enabled:
+                facts = await self._version_facts({hit.document_id for hit in ranked})
+                ranked = _versions_that_apply(ranked, facts, as_of=retrieval_as_of()[0])
             hits = _simple_select_hits(
                 ranked,
                 selection=self.settings.rag_prompt_chunk_selection,
@@ -1544,6 +1550,10 @@ class GroundedAnswerService:
         )
         if not source_registry.sources:
             return self._simple_no_answer("no_sources")
+        if facts:
+            source_registry = _with_version_notes(
+                source_registry, facts, as_of=retrieval_as_of()[0]
+            )
         messages = build_simple_grounded_prompt(
             question=grounding_question,
             source_registry=source_registry,
@@ -1580,9 +1590,9 @@ class GroundedAnswerService:
                     if fallback is not None and len(outcome.missing_parts) >= len(
                         fallback.missing_parts
                     ):
-                        return fallback  # the retry answers no more parts
+                        return _with_not_in_force_note(fallback, facts)
                     if not outcome.missing_parts or attempt == 2:
-                        return outcome
+                        return _with_not_in_force_note(outcome, facts)
                     fallback = outcome
                     reason = "missing_part"
                     retry_text = SIMPLE_RETRY_INSTRUCTIONS["missing_part"] + "; ".join(
@@ -1604,7 +1614,7 @@ class GroundedAnswerService:
                     parts=parts,
                 )
             if fallback is not None:
-                return fallback
+                return _with_not_in_force_note(fallback, facts)
             return self._simple_no_answer(reason, selected_chunk_count=len(source_registry.sources))
         except LLMError as exc:
             logger.error(
@@ -1777,6 +1787,10 @@ class GroundedAnswerService:
                 else ()
             ),
         )
+
+    async def _version_facts(self, document_ids: set[UUID]) -> dict[UUID, VersionFacts]:
+        async with self.session_provider() as session:
+            return await document_repository.version_facts_by_id(session, document_ids)
 
     async def _simple_per_part_hits(
         self,
@@ -6100,6 +6114,91 @@ def _simple_cite_or_drop(text: str, claims: tuple[str, ...]) -> tuple[str, tuple
             text = text.replace(claim, "", 1)
             GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_CLAIM_UNCITED)
     return re.sub(r"[ \t]{2,}", " ", text).strip(), tuple(reversed(kept))
+
+
+_NOT_IN_FORCE_NOTE = "Lưu ý: {label} chưa có hiệu lực, áp dụng từ {date}."
+
+
+def _versions_that_apply(
+    hits: Sequence[HybridRetrievalHit], facts: Mapping[UUID, VersionFacts], *, as_of: date
+) -> tuple[HybridRetrievalHit, ...]:
+    """DEC-044: of two retrieved versions of one document (one supersedes the other), the
+    one that applies on `as_of`: the new one once in force, else the old one. Only documents
+    already retrieved for the user are compared."""
+    present = {hit.document_id for hit in hits}
+    dropped: set[UUID] = set()
+    for document_id in present:
+        fact = facts.get(document_id)
+        if fact is None or fact.supersedes_id not in present:
+            continue
+        if fact.effective_from is not None and fact.effective_from > as_of:
+            dropped.add(document_id)
+        else:
+            dropped.add(fact.supersedes_id)
+    return tuple(hit for hit in hits if hit.document_id not in dropped)
+
+
+def _version_note(fact: VersionFacts, *, as_of: date) -> str:
+    def shown(day: date | None) -> str:
+        return day.strftime("%d/%m/%Y") if day else "-"
+
+    if fact.effective_from is not None and fact.effective_from > as_of:
+        status = "not yet in force"
+    elif fact.effective_to is not None and fact.effective_to < as_of:
+        status = "no longer in force"
+    else:
+        status = "in force"
+    label = " ".join(filter(None, (fact.code, f"v{fact.version}" if fact.version else None)))
+    return "; ".join(
+        filter(
+            None,
+            (
+                label or None,
+                f"department: {fact.department}" if fact.department else None,
+                f"in force from {shown(fact.effective_from)} to {shown(fact.effective_to)}",
+                f"status on {shown(as_of)}: {status}",
+                f"lifecycle: {fact.lifecycle}",
+            ),
+        )
+    )
+
+
+def _with_version_notes(
+    registry: PromptSourceRegistry, facts: Mapping[UUID, VersionFacts], *, as_of: date
+) -> PromptSourceRegistry:
+    return replace(
+        registry,
+        sources=tuple(
+            replace(source, document_note=_version_note(facts[source.document_id], as_of=as_of))
+            if source.document_id in facts
+            else source
+            for source in registry.sources
+        ),
+    )
+
+
+def _with_not_in_force_note(
+    draft: _AnswerDraft, facts: Mapping[UUID, VersionFacts]
+) -> _AnswerDraft:
+    """DEC-044: an answer citing a document not yet in force says so, with its date."""
+    if not facts or draft.grounding_status != GroundingStatus.ANSWERED:
+        return draft
+    as_of = retrieval_as_of()[0]
+    notes = []
+    for document_id in dict.fromkeys(getattr(c, "document_id", None) for c in draft.citations):
+        fact = facts.get(document_id)
+        if fact and fact.effective_from is not None and fact.effective_from > as_of:
+            label = " ".join(
+                filter(None, (fact.code or fact.title, fact.version and f"v{fact.version}"))
+            )
+            notes.append(
+                _NOT_IN_FORCE_NOTE.format(
+                    label=label, date=fact.effective_from.strftime("%d/%m/%Y")
+                )
+            )
+    if not notes:
+        return draft
+    return replace(draft, content=f"{draft.content.rstrip()} {' '.join(notes)}")
 
 
 def _simple_drop_claims(

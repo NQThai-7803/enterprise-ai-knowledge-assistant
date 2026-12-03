@@ -274,6 +274,7 @@ RAG_NUMBER_NORMALIZATION_ENABLED=false
 RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED=true
 RAG_PARTIAL_ANSWERS_ENABLED=false
 RAG_SIMPLE_PER_PART_ENABLED=false
+RAG_VERSION_AWARE_ENABLED=false
 RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED=true
 RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED=false
 RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED=true
@@ -359,6 +360,11 @@ Retrieval variable rules:
   - **What is not added:** no fixed "Chưa xác minh được ..." sentence for an unanswered part, because e5 cannot tell one sentence answering two parts.
   - **Branch counter:** `simple_part_retry`.
   - **Eval:** `EVAL_SIMPLE_PER_PART=true`.
+- `RAG_VERSION_AWARE_ENABLED` (boolean, default `false`; DEC-047 version item, DEC-044, 2026-12-03). Simple path only:
+  - **Source block:** each source shows its code, version, department (only DEPARTMENT-scoped documents have one), dates, and status on the reference date (`retrieval_as_of`).
+  - **Two retrieved versions of one document** (one supersedes the other): only the one that applies stays. Only documents already retrieved for the user are compared.
+  - **An answer that cites a document not yet in force** ends with "Lưu ý: <mã> chưa có hiệu lực, áp dụng từ <ngày>."
+  - **Eval:** `EVAL_VERSION_AWARE=true`.
 - FIX 4 (i), the retry forced by the completeness checks (all boolean; measured in one batch per set, `docs/eval/runs/fix4-completeness.md`):
   - `RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED` (default `true` since the c1+c3 batch of 2026-11-14: with the retry flag on, it fixes FR2-E01 and changes nothing else): in the numeric-unit check a thousands-grouped number (`2.500 kg`) is one number when the sources hold that value, not `2` and `500`.
   - `RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED` (default `false`; adds a false answer on `false_refusal_dev_v1`, FR-A10): when the first answer passed citation and claim validation and was rejected only for its form (yes/no polarity, quantity number, numeric unit), and the retry fails, refuses or is still incomplete, the first answer is returned instead of NO_ANSWER. Content reasons (mismatched rows, missing names, placeholders) are not covered.

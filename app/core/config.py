@@ -213,6 +213,11 @@ class Settings(BaseSettings):
     # each part too, keeps each part's best chunk in the prompt, lists the parts, and retries
     # once when no claim answers a part and the draft names no absence.
     rag_simple_per_part_enabled: bool = False
+    # DEC-047 version item (DEC-044), simple path: each source shows its code, version,
+    # department, dates and status on the reference date; of two retrieved versions of one
+    # document only the one that applies stays; an answer citing a document not yet in
+    # force gets the note "chưa có hiệu lực, áp dụng từ <ngày>".
+    rag_version_aware_enabled: bool = False
     # DEC-042 direction 2, the simple path's prompt chunks (5, in hybrid order): rrf = at most 2
     # per document; per_document_3 = at most 3; lexical = at most 2, a document's chunks ordered
     # by word overlap with the question. Chosen among permission- and DRAFT-filtered hits only.
