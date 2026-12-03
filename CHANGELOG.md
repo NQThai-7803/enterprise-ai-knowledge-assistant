@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Owner decisions on the design, and the DEV3-019 grader -- 2026-12-03
+
+- **Fixed (eval, DEC-046):** the corpus v3 dev grader passes the question to the value check, so a value the question gives is not a conflict. Re-graded: base 39 / 24 / 17 / 0, unitless 43 / 20 / 17 / 0.
+- **Docs:** DEC-047 records the owner's answers to the verified-label design and the plan before the 2026-12-17 freeze.
+
 ### Việc 5 -- 2026-12-03
 
 - **Changed:**

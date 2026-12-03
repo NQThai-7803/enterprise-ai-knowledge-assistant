@@ -188,7 +188,10 @@ def grade_item(
     cells = [v for v in required if _CELL.fullmatch(v.strip())]
     numbers = [v for v in required if _numeric(v) and v not in cells]
     checked = (
-        value_grading.check(content, numbers) if numbers else {"missing": [], "conflicting": []}
+        # A value the question gives is not a conflict when the answer repeats it (DEC-046).
+        value_grading.check(content, numbers, question=item["question"])
+        if numbers
+        else {"missing": [], "conflicting": []}
     )
     row["missing"] = [f"{v} {u}".strip() for v, u in checked["missing"]]
     row["missing"] += [v for v in cells if not _cell_stated(v, content)]

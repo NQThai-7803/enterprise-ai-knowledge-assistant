@@ -1281,3 +1281,42 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - the default is `true`;
   - eval `base` follows it (`EVAL_UNITLESS_NUMBERS` defaults to `true`), and `false` measures the old check.
 - **Not changed:** the risk that a neighbouring cell passes remains in principle, because that number is in the source. The 21 table items did not show it. A claim-to-cell check, if ever needed, is separate work.
+
+## DEC-046 — Corpus v3 dev grader: a value the question gives is not a conflict (2026-12-03)
+
+**Owner decision, 2026-12-03. A grader change made AFTER the results were seen.**
+
+- **The case:** DEV3-019's answer is right, but it repeats the start time the question gives, and the grader counted that time as a conflicting value.
+  - `value_grading.check` already treats a value given in the question as known. `corpus_v3_dev.grade_item` did not pass it the question.
+  - The fix passes the question. A value the question does not give still conflicts (unit test).
+- **Re-graded runs:** the 8 saved runs, base and unitless alike. Only DEV3-019 moves, from wrong to correct, in all 4 runs.
+
+  | | correct | false refusal | false answer + wrong | leak |
+  |---|---|---|---|---|
+  | base | 39 | 24 | 17 | 0 |
+  | unitless (the default, DEC-045) | 43 | 20 | 17 | 0 |
+
+- **From now on:** every flag measured on this set is graded this way, together with its base.
+
+## DEC-047 — Verified label and attribution: what goes in before the 2026-12-17 freeze (2026-12-03)
+
+**Owner decisions on the six questions of `docs/design/verified-label-and-attribution.md`.**
+
+1. **SEC06-F1:** a sentence without a citation is dropped, as recommended. The whole answer is not downgraded.
+2. **Before the freeze, in this order:**
+   - item 1 (partial answers, uncited sentences);
+   - item 2 (questions in several parts);
+   - then the version item (DEC-044 and group E).
+   - From item 3, only the source metadata in the source block (code, version, `effective_from`/`effective_to`, lifecycle), which the version item needs. The attribution check comes later.
+   - Items 4, 5, 6 and 7 come after the pilot.
+   - **Hard date:** if the version item has not met the rule by 2026-12-14, it is dropped and its flag stays off.
+   - **Measurement:** items 1 and 2 may share one batch: base, item 1, item 2, items 1+2, two interleaved rounds, under the rule of the design.
+3. **Issuing unit:** the department name. No migration.
+4. **Drafts:** a warning only, after the freeze. O-5 is the testers' observation 5 of 2026-11-28: `effective_from`/`effective_to` are not used when answering, and a draft uploaded ACTIVE is used as a normal source.
+5. **DEV3-019:** the grader is corrected (DEC-046).
+6. **Reproduction set:** the testers wrote reproduction steps but no files (section 3 of their 2026-11-28 report).
+   - The team builds the PDFs to those descriptions. They are self-made documents, not held-out.
+   - The set is `repro_hv4_dev`, stored like the other dev sets and run on its own stack.
+
+- **Each item has its own flag, off by default.** Turning one on is the owner's decision after the numbers.
+- **2026-12-16:** the demo runs main with the approved flags and passes its matrix, so the pilot can start on 2026-12-17.

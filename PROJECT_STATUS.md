@@ -1,5 +1,10 @@
 # Project Status
 
+## Plan to the freeze (DEC-047) -- 2026-12-03
+
+- **Order:** items 1 and 2 of the verified-label design, then the version item (hard date 2026-12-14). Each sits behind its own flag, off by default.
+- **Corpus v3 dev after the DEV3-019 grader fix (DEC-046):** base 39 correct, unitless (default) 43; false answers + wrong 17 both; leaks 0.
+
 ## Việc 5 -- 2026-12-03
 
 - **DEC-045:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` is on by default.
