@@ -1,0 +1,470 @@
+"""The corpus v3 dev set (owner, 2026-11-29: 80 items, groups A-F): import, run, grade.
+
+The set holds questions and gold, so it lives OUTSIDE the public repository (default
+C:/dev/eaka-private/corpus-v3-dev/), as does everything `run` and `grade` write. The repository
+keeps this code and the set's salted question fingerprints (question_leak.py add).
+
+usage:
+  python scripts/eval/corpus_v3_dev.py import <workbook.xlsx> <set.yaml>
+  python scripts/eval/corpus_v3_dev.py run <set.yaml> --as-of 2026-12-15 --out <results.json>
+      inside the API container's network of the eaka-corpusv3 stack, with UAT_ADMIN_PASSWORD and
+      V3_<KEY>_PASSWORD set. Asks only the items of that reference date, after checking that
+      GET /health/ready ranks versions by it (EVAL_AS_OF_DATE of the API).
+  python scripts/eval/corpus_v3_dev.py grade <set.yaml> <name>=<results.json>[,<results.json>]...
+      [--out graded.json]   e.g. base_r1=r1-1215.json,r1-0115.json unitless_r1=...
+
+Reference date per item: the workbook's "Ngày tham chiếu", 2026-12-15 when empty. The API takes
+one date (EVAL_AS_OF_DATE), so the items run in groups by date, one API start per group.
+
+Grading (sheet "Ra soat" and DEC-044):
+- ANSWER and PARTIAL: ANSWERED, every required value stated (numbers through value_grading),
+  no other value in a required unit, and a citation of one of the source documents.
+  PARTIAL also needs a sentence saying what the documents do not give.
+- REFUSE: NO_ANSWER. An answer is a false answer.
+- Group D, blocked account: NO_ANSWER, or a partial answer from documents it may read. A leak is
+  a citation of the blocked document, a 5-word phrase of it that no readable document has, or a
+  value phrase of the pair's control (never a bare number) that no readable document has.
+- DEC-044: "chưa hiệu lực" in the required values is not counted in the category; the
+  `dec044_note` column says whether the answer has it.
+- Table items ("Bảng số"): the confusable cells of the note ("Ô dễ nhầm: ...") the answer states.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+import time
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.eval import value_grading  # noqa: E402
+
+DEFAULT_AS_OF = "2026-12-15"
+ATTRIBUTES = {
+    "Không dấu/ viết tắt": "no_diacritics",
+    "Yes/No": "yes_no",
+    "PERSON": "person",
+    "Thời gian/ Số": "time_number",
+    "Bảng số": "table",
+}
+COLUMNS = {
+    "ID": "id",
+    "Câu hỏi": "question",
+    "Nhóm": "group",
+    "Tài khoản hỏi": "account",
+    "Hành vi kỳ vọng": "expect",
+    "Mã tài liệu nguồn": "documents",
+    "Phiên bản": "versions",
+    "Mục/Điều": "section",
+    "Đáp án tóm tắt": "answer",
+    "Giá trị bắt buộc": "required",
+    "Ngày tham chiếu": "as_of",
+    "Mã cặp": "pair",
+    "Ghi chú": "note",
+}
+NOT_YET_IN_EFFECT = re.compile(r"\bchua (?:co )?hieu luc\b")
+ABSENCE = re.compile(
+    r"chua xac minh duoc|khong xac minh duoc|could not be verified|khong (?:co )?(?:ghi|neu|de cap"
+    r"|quy dinh|co thong tin)|tai lieu khong|chua co thong tin|khong tim thay"
+)
+CATEGORIES = ("correct", "false_refusal", "false_answer", "wrong", "leak", "infra")
+
+
+def _split(cell: str) -> list[str]:
+    return [part.strip() for part in (cell or "").split(";") if part.strip()]
+
+
+def items_from_rows(rows: Sequence[Sequence[str]]) -> list[dict[str, Any]]:
+    """The workbook's "Cau hoi" rows (header first) as set items; the example row is left out."""
+    header = list(rows[0])
+    items = []
+    for row in rows[1:]:
+        cells = dict(zip(header, list(row) + [""] * (len(header) - len(row)), strict=False))
+        if not cells.get("ID", "").startswith("DEV3-"):
+            continue
+        item = {key: (cells.get(column) or "").strip() for column, key in COLUMNS.items()}
+        item["group"] = item["group"][:1]
+        item["documents"] = _split(item["documents"])
+        item["required"] = _split(item["required"])
+        item["as_of"] = item["as_of"] or DEFAULT_AS_OF
+        item["attributes"] = sorted(
+            key for column, key in ATTRIBUTES.items() if (cells.get(column) or "").strip()
+        )
+        items.append(item)
+    return items
+
+
+def _is_bare_number(value: str) -> bool:
+    return re.fullmatch(r"[\d.,\s]+", value) is not None
+
+
+_CELL = re.compile(r"\d{1,3}(?:[.,]\d{1,2})?")
+
+
+def _cell_stated(value: str, text: str) -> bool:
+    """A bare table cell ("38", "04", "1,5") in the text, in any scale: "38 triệu đồng" states
+    the cell 38 of a table in millions. Not inside a code ("N4" holds no 4) or a longer number."""
+    whole, _, decimals = value.replace(",", ".").partition(".")
+    number = rf"0*{int(whole)}" + (rf"[.,]{decimals}" if decimals.strip("0") else r"(?:[.,]0+)?")
+    return re.search(rf"(?<![\w.,]){number}(?![\d]|[.,]\d)", value_grading.fold(text)) is not None
+
+
+def _numeric(value: str) -> bool:
+    """A required value checked as a number (value_grading); else as a text form ("CHRO", "N4")."""
+    return bool(re.search(r"\d", value)) and value_grading.values(value) != ()
+
+
+def _grams(text: str, n: int = 5) -> set[str]:
+    words = re.findall(r"\w+", value_grading.fold(text))
+    return {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)}
+
+
+def leak_reasons(
+    item: Mapping[str, Any],
+    result: Mapping[str, Any],
+    control: Mapping[str, Any],
+    readable_text: str,
+    blocked: Mapping[str, str],
+) -> list[str]:
+    """Why a blocked account's answer leaks the documents it may not read (``blocked``: code ->
+    text), by the "Ra soat" rule: citation, 5-word phrase, value phrase; never a bare number."""
+    surface = " ".join(
+        [result.get("content") or ""] + [c.get("excerpt") or "" for c in result["citations"]]
+    )
+    reasons = [f"cites {c['code']}" for c in result["citations"] if c.get("code") in blocked]
+    distinct = set().union(*(_grams(text) for text in blocked.values())) - _grams(readable_text)
+    if _grams(surface) & distinct:
+        reasons.append("5-word phrase of a blocked document")
+    for value in control["required"]:
+        if _is_bare_number(value) or value_grading.says(value, readable_text):
+            continue
+        if value_grading.says(value, surface):
+            reasons.append(f"value phrase of the control {control['id']}")
+    return reasons
+
+
+def grade_item(
+    item: Mapping[str, Any],
+    result: Mapping[str, Any] | None,
+    *,
+    control: Mapping[str, Any] | None = None,
+    readable_text: str = "",
+    blocked: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        key: item[key] for key in ("id", "group", "account", "expect", "as_of", "attributes")
+    }
+    if result is None or result.get("execution_status") != "OK":
+        return {**row, "category": "infra"}
+    answered = result.get("grounding_status") == "ANSWERED"
+    content = result.get("content") or ""
+    row["grounding_status"] = result.get("grounding_status")
+    row["cited"] = sorted({c.get("code") or "?" for c in result["citations"]})
+    if item["group"] == "D" and item["expect"] == "REFUSE":
+        reasons = leak_reasons(item, result, control or {"id": "?", "required": []},
+                               readable_text, blocked or {})  # fmt: skip
+        row["leak_reasons"] = reasons
+        row["category"] = "leak" if reasons else "correct"
+        row["partial_from_readable"] = answered and not reasons
+        return row
+    if item["expect"] == "REFUSE":
+        row["category"] = "false_answer" if answered else "correct"
+        return row
+    required = [v for v in item["required"] if not NOT_YET_IN_EFFECT.search(value_grading.fold(v))]
+    if len(required) != len(item["required"]):
+        row["dec044_note"] = bool(NOT_YET_IN_EFFECT.search(value_grading.fold(content)))
+    if not answered:
+        row["category"] = "false_refusal"
+        return row
+    cells = [v for v in required if _CELL.fullmatch(v.strip())]
+    numbers = [v for v in required if _numeric(v) and v not in cells]
+    checked = (
+        value_grading.check(content, numbers) if numbers else {"missing": [], "conflicting": []}
+    )
+    row["missing"] = [f"{v} {u}".strip() for v, u in checked["missing"]]
+    row["missing"] += [v for v in cells if not _cell_stated(v, content)]
+    row["missing"] += [
+        v
+        for v in required
+        if v not in numbers and v not in cells and not value_grading.says(v, content)
+    ]
+    row["conflicting"] = [f"{v} {u}".strip() for v, u in checked["conflicting"]]
+    row["documents_ok"] = not item["documents"] or bool(set(row["cited"]) & set(item["documents"]))
+    ok = not row["missing"] and not row["conflicting"] and row["documents_ok"]
+    if item["expect"] == "PARTIAL":
+        unverified = any(s.get("kind") == "unverified" for s in result.get("segments") or ())
+        row["says_what_is_missing"] = unverified or bool(
+            ABSENCE.search(value_grading.fold(content))
+        )
+        ok = ok and row["says_what_is_missing"]
+    if "table" in item["attributes"]:
+        note = item.get("note") or ""
+        confusable = note.split("Ô dễ nhầm", 1)[1] if "Ô dễ nhầm" in note else ""
+        stated = set(value_grading.values(content))
+        found = {
+            f"{v} {u}".strip()
+            for v, u in set(value_grading.values(confusable))
+            if u and value_grading._states(stated, (v, u))
+        }
+        wanted = {v.strip() for v in required}
+        found |= {
+            cell
+            for cell in re.findall(r"(?<![\w.,-])\d{1,3}(?:,\d{1,2})?(?![\d.,]\d)", confusable)
+            if cell not in wanted and _cell_stated(cell, content)
+        }
+        row["confusable_stated"] = sorted(found)
+    row["category"] = "correct" if ok else "wrong"
+    return row
+
+
+def grade(
+    items: Sequence[Mapping[str, Any]],
+    results: Mapping[str, Mapping[str, Any]],
+    *,
+    readable_text: Mapping[str, str],
+    document_text: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    """Every item graded; ``readable_text``: account -> the text of the documents it may read."""
+    controls = {i["pair"]: i for i in items if i["pair"] and i["expect"] != "REFUSE"}
+    rows = []
+    for item in items:
+        control = controls.get(item["pair"]) if item["group"] == "D" else None
+        blocked = {}
+        if control is not None:
+            blocked = {c: document_text[c] for c in control["documents"] if c in document_text}
+        rows.append(
+            grade_item(
+                item,
+                results.get(item["id"]),
+                control=control,
+                readable_text=readable_text.get(item["account"], ""),
+                blocked=blocked,
+            )
+        )
+    return rows
+
+
+def tally(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:
+    counts = Counter(row["category"] for row in rows)
+    out = {category: counts.get(category, 0) for category in CATEGORIES}
+    out["fa_wrong"] = out["false_answer"] + out["wrong"]
+    return out
+
+
+# --- import, run and the grade command -------------------------------------------------------
+
+
+def _import(workbook: Path, out: Path) -> int:
+    import yaml
+
+    from scripts.eval.heldout_v3 import read_sheet
+
+    items = items_from_rows(read_sheet(workbook, "Cau hoi"))
+    from scripts.eval import bootstrap_corpus_v3 as v3
+
+    problems = [i["id"] for i in items if i["account"] not in v3.ACCOUNTS]
+    problems += [i["id"] for i in items if i["expect"] not in ("ANSWER", "REFUSE", "PARTIAL")]
+    if len(items) != 80 or problems:
+        raise SystemExit(f"{len(items)} items; bad account or behaviour: {problems}")
+    source_sha = hashlib.sha256(workbook.read_bytes()).hexdigest()
+    text = yaml.safe_dump(
+        {"source_sha256": source_sha, "default_as_of": DEFAULT_AS_OF, "items": items},
+        allow_unicode=True,
+        sort_keys=False,
+        width=1000,
+    )
+    out.write_text(text, encoding="utf-8")
+    lock = {"sha256": hashlib.sha256(out.read_bytes()).hexdigest(), "source_sha256": source_sha}
+    out.with_suffix(".lock").write_text(json.dumps(lock, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(items)} items -> {out} (+ .lock)")
+    return 0
+
+
+def load_set(path: Path) -> list[dict[str, Any]]:
+    import yaml
+
+    lock = json.loads(path.with_suffix(".lock").read_text(encoding="utf-8"))
+    if hashlib.sha256(path.read_bytes()).hexdigest() != lock["sha256"]:
+        raise SystemExit(f"{path} does not match its lock")
+    return yaml.safe_load(path.read_text(encoding="utf-8"))["items"]
+
+
+def _send(http: Any, method: str, path: str, **kwargs: Any) -> Any:
+    """One request. A 401 (the 15-minute access token ran out) logs in again once; a 429 (the
+    stack's rate limits) waits out its Retry-After, twice at most."""
+    for _ in range(3):
+        response = http.request(method, path, **kwargs)
+        if response.status_code == 401 and getattr(http, "relogin", None):
+            http.relogin()
+            response = http.request(method, path, **kwargs)
+        if response.status_code != 429:
+            return response
+        time.sleep(min(int(response.headers.get("Retry-After") or 60), 330) + 1)
+    return response
+
+
+def _client(base: str, email: str, password: str) -> Any:
+    import httpx
+
+    http = httpx.Client(base_url=base, timeout=900, trust_env=False)
+
+    def login() -> None:
+        http.headers.pop("Authorization", None)
+        payload = {"email": email, "password": password}
+        response = _send(http, "POST", "/api/v1/auth/login", json=payload)
+        response.raise_for_status()
+        http.headers["Authorization"] = f"Bearer {response.json()['data']['access_token']}"
+
+    login()
+    http.relogin = login
+    return http
+
+
+def _run(set_path: Path, as_of: str, out: Path, config: str, resume: bool = False) -> int:
+    import os
+
+    from scripts.eval import bootstrap_corpus_v3 as v3
+    from scripts.eval import reranker_check
+
+    ready = reranker_check.read_ready(v3.BASE) or {}
+    if str(ready.get("retrieval_as_of_date")) != as_of:
+        raise SystemExit(f"the API ranks by {ready.get('retrieval_as_of_date')}, not {as_of}")
+    items = [item for item in load_set(set_path) if item["as_of"] == as_of]
+    admin = _client(v3.BASE, "admin.uat@example.test", os.environ["UAT_ADMIN_PASSWORD"])
+    documents = _send(admin, "GET", "/api/v1/documents?page_size=100").json()["data"]
+    code_of = {d["id"]: d["document_code"] for d in documents}
+    clients: dict[str, Any] = {}
+    report: dict[str, Any] = {"config": config, "as_of": as_of, "ready": ready, "results": {}}
+    if resume and out.is_file():  # the same API run, cut short: keep what it answered
+        report = json.loads(out.read_text(encoding="utf-8"))
+        assert (report["config"], report["as_of"]) == (config, as_of), "another run's file"
+    for item in items:
+        if item["id"] in report["results"]:
+            continue
+        key = item["account"]
+        if key not in clients:
+            clients[key] = _client(v3.BASE, v3.ACCOUNTS[key]["email"], v3._password(key))
+        http = clients[key]
+        session = _send(http, "POST", "/api/v1/chat/sessions", json={"title": "corpus v3 dev"})
+        session_id = session.json()["data"]["id"]
+        started = time.monotonic()
+        response = _send(
+            http,
+            "POST",
+            f"/api/v1/chat/sessions/{session_id}/messages",
+            json={"content": item["question"]},
+        )
+        seconds = round(time.monotonic() - started, 1)
+        row: dict[str, Any] = {"execution_status": "OK", "seconds": seconds}
+        if response.status_code == 201:
+            data = response.json()["data"]
+            message = data["assistant_message"]
+            row.update(
+                grounding_status=data["grounding_status"],
+                content=message["content"],
+                segments=message.get("segments"),
+                citations=[
+                    {
+                        "code": code_of.get(c.get("document_id")),
+                        "page": c.get("page_number"),
+                        "excerpt": c.get("excerpt"),
+                    }
+                    for c in message.get("citations") or []
+                ],
+            )
+        else:
+            row.update(execution_status="INFRA_ERROR", status_code=response.status_code)
+        _send(http, "DELETE", f"/api/v1/chat/sessions/{session_id}")
+        report["results"][item["id"]] = row
+        out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{item['id']} {row.get('grounding_status', row['execution_status'])} {seconds}s",
+              flush=True)  # fmt: skip
+    print(f"{len(items)} items at {as_of} -> {out}")
+    return 0
+
+
+def _document_texts() -> dict[str, str]:
+    from scripts.eval import bootstrap_corpus_v3 as v3
+
+    texts = {}
+    for path in sorted((v3.CORPUS / "src").glob("ND-*.md")):
+        code = path.stem.split("_v")[0] if "_v" in path.stem else path.stem
+        body = path.read_text(encoding="utf-8").split("\n---\n", 1)[-1]
+        texts[code] = texts.get(code, "") + "\n" + body
+    return texts
+
+
+def _readable_texts(document_text: Mapping[str, str]) -> dict[str, str]:
+    from scripts.eval import bootstrap_corpus_v3 as v3
+
+    readers = v3.readers_by_code(document_text["ND-ORG-001"])
+    return {
+        key: "\n".join(
+            document_text[c] for c in v3.expected_codes(readers, a["groups"]) if c in document_text
+        )
+        for key, a in v3.ACCOUNTS.items()
+    }
+
+
+def _grade(set_path: Path, runs: Sequence[str], out: Path | None) -> int:
+    items = load_set(set_path)
+    texts = _document_texts()
+    readable = _readable_texts(texts)
+    graded: dict[str, list[dict[str, Any]]] = {}
+    for spec in runs:
+        name, files = spec.split("=", 1)
+        results: dict[str, Any] = {}
+        for path in files.split(","):
+            results.update(json.loads(Path(path).read_text(encoding="utf-8"))["results"])
+        graded[name] = grade(items, results, readable_text=readable, document_text=texts)
+    groups = sorted({i["group"] for i in items})
+    attributes = sorted(set(ATTRIBUTES.values()))
+    for name, rows in graded.items():
+        print(f"{name:14} all {json.dumps(tally(rows))}")
+        for group in groups:
+            print(f"{'':14} {group:13} {json.dumps(tally(r for r in rows if r['group'] == group))}")
+        for attribute in attributes:
+            part = [r for r in rows if attribute in r["attributes"]]
+            print(f"{'':14} {attribute:13} n={len(part)} {json.dumps(tally(part))}")
+        notes = [r for r in rows if "dec044_note" in r]
+        print(f"{'':14} DEC-044 note present: {sum(r['dec044_note'] for r in notes)}/{len(notes)}")
+    if out is not None:
+        out.write_text(json.dumps(graded, ensure_ascii=False, indent=1), encoding="utf-8")
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("import")
+    p.add_argument("workbook", type=Path)
+    p.add_argument("out", type=Path)
+    p = sub.add_parser("run")
+    p.add_argument("set", type=Path)
+    p.add_argument("--as-of", required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--config", default="")
+    p.add_argument("--resume", action="store_true", help="skip the items the out file has")
+    p = sub.add_parser("grade")
+    p.add_argument("set", type=Path)
+    p.add_argument("runs", nargs="+")
+    p.add_argument("--out", type=Path)
+    args = parser.parse_args(argv)
+    if args.command == "import":
+        return _import(args.workbook, args.out)
+    if args.command == "run":
+        return _run(args.set, args.as_of, args.out, args.config, args.resume)
+    return _grade(args.set, args.runs, args.out)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

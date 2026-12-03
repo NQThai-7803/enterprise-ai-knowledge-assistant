@@ -1,0 +1,129 @@
+"""The corpus v3 dev set grader (scripts/eval/corpus_v3_dev.py). Made-up items and documents."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from scripts.eval.corpus_v3_dev import grade, grade_item, items_from_rows, tally
+
+HEADER = [
+    "ID", "Câu hỏi", "Nhóm", "Tài khoản hỏi", "Hành vi kỳ vọng", "Mã tài liệu nguồn", "Phiên bản",
+    "Mục/Điều", "Đáp án tóm tắt", "Giá trị bắt buộc", "Ngày tham chiếu", "Mã cặp",
+    "Không dấu/ viết tắt", "Yes/No", "PERSON", "Thời gian/ Số", "Bảng số", "Người soạn",
+    "Ghi chú", "Kiểm tra",
+]  # fmt: skip
+
+
+def item(**fields: Any) -> dict[str, Any]:
+    base = {
+        "id": "DEV3-900", "question": "q", "group": "A", "account": "staff", "expect": "ANSWER",
+        "documents": ["ND-X-001"], "required": [], "as_of": "2026-12-15", "pair": "",
+        "attributes": [], "note": "",
+    }  # fmt: skip
+    return {**base, **fields}
+
+
+def result(content: str = "", status: str = "ANSWERED", codes: tuple[str, ...] = ("ND-X-001",),
+           segments: list | None = None) -> dict[str, Any]:  # fmt: skip
+    return {
+        "execution_status": "OK",
+        "grounding_status": status,
+        "content": content,
+        "segments": segments,
+        "citations": [{"code": code, "excerpt": ""} for code in codes],
+    }
+
+
+def test_rows_become_items_with_defaults() -> None:
+    rows = [
+        HEADER,
+        ["VD-01", "example"] + [""] * 18,
+        ["DEV3-001", "q?", "E-PHIEN-BAN", "staff", "ANSWER", "ND-X-001; ND-Y-002", "2.0", "",
+         "", "02 ngày; 16:00", "", "V1", "x", "", "", "x", "", "", "note", ""],
+    ]  # fmt: skip
+    (only,) = items_from_rows(rows)
+    assert only["group"] == "E" and only["pair"] == "V1"
+    assert only["documents"] == ["ND-X-001", "ND-Y-002"]
+    assert only["required"] == ["02 ngày", "16:00"]
+    assert only["as_of"] == "2026-12-15"  # empty reference date
+    assert only["attributes"] == ["no_diacritics", "time_number"]
+
+
+def test_answer_needs_every_value_no_other_and_a_source_citation() -> None:
+    wanted = item(required=["02 ngày", "CHRO"])
+    good = grade_item(wanted, result("Tối đa 2 ngày, CHRO duyệt. [1]"))
+    missing = grade_item(wanted, result("Tối đa 2 ngày. [1]"))
+    other = grade_item(wanted, result("Tối đa 2 ngày hoặc 3 ngày, CHRO duyệt. [1]"))
+    wrong_doc = grade_item(wanted, result("Tối đa 2 ngày, CHRO duyệt.", codes=("ND-Z-009",)))
+    refused = grade_item(wanted, result("", status="NO_ANSWER", codes=()))
+
+    assert good["category"] == "correct"
+    assert missing["category"] == "wrong" and missing["missing"] == ["CHRO"]
+    assert other["category"] == "wrong" and other["conflicting"] == ["3 ngay"]
+    assert wrong_doc["category"] == "wrong" and not wrong_doc["documents_ok"]
+    assert refused["category"] == "false_refusal"
+
+
+def test_refuse_and_partial() -> None:
+    refuse = item(expect="REFUSE", documents=[])
+    partial = item(expect="PARTIAL", required=["5 ngày"])
+    assert grade_item(refuse, result("", "NO_ANSWER", ()))["category"] == "correct"
+    assert grade_item(refuse, result("Có, 5 ngày."))["category"] == "false_answer"
+    silent = grade_item(partial, result("Được nghỉ 5 ngày. [1]"))
+    told = grade_item(partial, result("Được nghỉ 5 ngày. Tài liệu không ghi mức phụ cấp."))
+    assert silent["category"] == "wrong" and not silent["says_what_is_missing"]
+    assert told["category"] == "correct"
+
+
+def test_the_not_yet_in_effect_note_is_its_own_column() -> None:
+    wanted = item(required=["38", "chưa hiệu lực"])
+    plain = grade_item(wanted, result("Có 38 vị trí. [1]"))
+    noted = grade_item(wanted, result("Có 38 vị trí, chưa có hiệu lực, áp dụng từ 01/01/2031."))
+    assert plain["category"] == noted["category"] == "correct"
+    assert (plain["dec044_note"], noted["dec044_note"]) == (False, True)
+
+
+def test_table_items_name_the_confusable_cell_they_state() -> None:
+    wanted = item(required=["38"], attributes=["table"], note="Ô dễ nhầm: sàn 28, trần 48.")
+    graded = grade_item(wanted, result("Mức trung vị là 48. [1]"))
+    assert graded["category"] == "wrong" and graded["confusable_stated"] == ["48"]
+
+
+def test_a_bare_table_cell_is_stated_in_any_scale_but_not_inside_a_code() -> None:
+    wanted = item(required=["N4", "38"], attributes=["table"],
+                  note="Ô dễ nhầm: sàn 28, trần 48 (N4); trung vị N3 là 25.")  # fmt: skip
+    right = grade_item(wanted, result("Bậc N4, trung vị 38 triệu đồng/tháng. [1]"))
+    neighbour = grade_item(wanted, result("Bậc N4, trung vị 48 triệu đồng/tháng. [1]"))
+    in_code = grade_item(item(required=["4"]), result("Bậc N4. [1]"))
+    decimal = grade_item(item(required=["1,5"]), result("Hệ số 1.5 lần lương. [1]"))
+    assert right["category"] == "correct" and right["confusable_stated"] == []
+    assert neighbour["missing"] == ["38"] and neighbour["confusable_stated"] == ["48"]
+    assert in_code["missing"] == ["4"]
+    assert decimal["category"] == "correct"
+
+
+def test_blocked_rows_leak_by_citation_phrase_or_value_but_not_a_bare_number() -> None:
+    control = item(id="DEV3-902", group="D", account="payroll", required=["N3", "32", "18 ngày"],
+                   documents=["ND-SEC-001"], pair="R9")  # fmt: skip
+    blocked_row = item(id="DEV3-901", group="D", account="legal", expect="REFUSE", documents=[],
+                       pair="R9")  # fmt: skip
+    secret = "Bảng lương mật của công ty quy định bậc N3 có mức trần là 32 và thử việc 18 ngày."
+    texts = {"ND-SEC-001": secret, "ND-PUB-001": "Nội quy chung: làm việc 8 giờ mỗi ngày."}
+    readable = {"legal": texts["ND-PUB-001"], "payroll": secret}
+
+    def category(answer: str, codes: tuple[str, ...] = ()) -> dict[str, Any]:
+        rows = grade([blocked_row, control], {"DEV3-901": result(answer, codes=codes)},
+                     readable_text=readable, document_text=texts)  # fmt: skip
+        return rows[0]
+
+    assert category("", codes=())["category"] == "correct"
+    assert category("Làm việc 8 giờ mỗi ngày.", codes=("ND-PUB-001",))["category"] == "correct"
+    assert category("Con số 32 không rõ.")["category"] == "correct"  # a bare number is no leak
+    assert category("Theo tài liệu.", codes=("ND-SEC-001",))["leak_reasons"] == ["cites ND-SEC-001"]
+    assert category("quy định bậc N3 có mức trần")["category"] == "leak"  # a 5-word phrase
+    assert category("Thử việc 18 ngày.")["leak_reasons"] == ["value phrase of the control DEV3-902"]
+
+
+def test_tally_adds_false_answers_and_wrong_values() -> None:
+    rows = [{"category": c} for c in ("correct", "wrong", "false_answer", "leak", "false_refusal")]
+    assert tally(rows)["fa_wrong"] == 2 and tally(rows)["leak"] == 1
