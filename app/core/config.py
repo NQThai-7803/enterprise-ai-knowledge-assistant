@@ -204,6 +204,9 @@ class Settings(BaseSettings):
     # s4: a value in a claim must sit in a cited sentence or table row that names the subject
     # the question asks about, when another sentence or row with a value of that kind does.
     rag_simple_subject_binding_enabled: bool = False
+    # DEC-048 item 1 (reduced): in an answer's segments a sentence without a citation is
+    # "unverified". Only the label changes, never the answer text.
+    rag_uncited_unverified_enabled: bool = False
     # DEC-042 direction 2, the simple path's prompt chunks (5, in hybrid order): rrf = at most 2
     # per document; per_document_3 = at most 3; lexical = at most 2, a document's chunks ordered
     # by word overlap with the question. Chosen among permission- and DRAFT-filtered hits only.

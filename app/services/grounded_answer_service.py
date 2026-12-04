@@ -3145,7 +3145,11 @@ class GroundedAnswerService:
                     completion_tokens=draft.completion_tokens,
                     created_at=assistant_created_at,
                     grounding_status=draft.grounding_status.value,
-                    segments=_draft_segments(draft, question=question),
+                    segments=_draft_segments(
+                        draft,
+                        question=question,
+                        cited_only=self.settings.rag_uncited_unverified_enabled,
+                    ),
                 )
                 flush = getattr(session, "flush", None)
                 if flush is not None:
@@ -3238,7 +3242,11 @@ class GroundedAnswerService:
                     draft.completion_tokens
                 )
                 assistant_message.grounding_status = draft.grounding_status.value
-                assistant_message.segments = _draft_segments(draft, question=question)
+                assistant_message.segments = _draft_segments(
+                    draft,
+                    question=question,
+                    cited_only=self.settings.rag_uncited_unverified_enabled,
+                )
                 assistant_message.status = ChatMessageStatus.COMPLETED.value
                 user_message.status = ChatMessageStatus.COMPLETED.value
                 await session.flush()
@@ -3337,13 +3345,16 @@ def check_question_length(question: str, *, settings: Settings) -> None:
         raise ChatQuestionTooLongError(settings.retrieval_max_query_characters)
 
 
-def _draft_segments(draft: _AnswerDraft, *, question: str) -> list[dict[str, object]] | None:
+def _draft_segments(
+    draft: _AnswerDraft, *, question: str, cited_only: bool = False
+) -> list[dict[str, object]] | None:
     if draft.grounding_status != GroundingStatus.ANSWERED:
         return None
     return answer_segments(
         draft.content,
         question=question,
         citation_ids=(getattr(c, "citation_order", None) for c in draft.citations),
+        cited_only=cited_only,
     )
 
 
@@ -5827,10 +5838,11 @@ _DISPLAY_MARKERS_AFTER_STOP = re.compile(r"([.!?])((?:[ \t]*\[\d+\])+)")
 
 
 def answer_segments(
-    content: str, *, question: str, citation_ids: Iterable[int]
+    content: str, *, question: str, citation_ids: Iterable[int], cited_only: bool = False
 ) -> list[dict[str, object]]:
     """BR-3: the displayed answer cut into sentences as s1 cuts a draft. A sentence naming an
-    unverified part (`_names_unverified_part`) is "unverified", any other "verified"; each keeps
+    unverified part (`_names_unverified_part`) is "unverified", and so is one without a
+    citation when `cited_only` (DEC-048); any other "verified". Each keeps
     the citation numbers it shows (only real ones) as citation_ids, and its text without them.
     BR-12: break_after is the whitespace up to the next segment: "none" (same line), "line" (one
     line break) or "paragraph" (two or more); the last segment's is "none"."""
@@ -5854,7 +5866,7 @@ def answer_segments(
         if segments:
             segments[-1]["break_after"] = _segment_break(gap)
         gap = ""
-        unverified = _names_unverified_part(text, question=question)
+        unverified = _names_unverified_part(text, question=question) or (cited_only and not ids)
         segments.append(
             {
                 "kind": "unverified" if unverified else "verified",
