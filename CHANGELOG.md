@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot stack eaka-pilot -- 2026-12-04
+
+- **Added (ops, DEC-048):** `deploy/pilot/pilot.ps1` (init, up, seed, check, report, logs, down) for a stack of its own on corpus v3 with 10 pilot accounts `pNN.pilot@example.test`, each with the permissions of one corpus v3 account. Passwords from user environment variables, written for the owner to a file outside the repository, never printed.
+- **Added:** `deploy/pilot/check_pilot.py`: per-account document lists and 403/404, an optional question x account matrix that fails on a cited document outside the account's list, and the 5 per 60 s login limit.
+- **Added:** `docs/ops/pilot-access-options.md`, LAN or tunnel with their risks, for the owner to choose. Nothing is exposed beyond 127.0.0.1.
+- **Checked 2026-12-04:** 71/71 on the stack (image `demo-857183b`, main with both new flags off); `pilot_report.py` ran on it.
+
 ### Owner decisions on the design, and the DEV3-019 grader -- 2026-12-03
 
 - **Fixed (eval, DEC-046):** the corpus v3 dev grader passes the question to the value check, so a value the question gives is not a conflict. Re-graded: base 39 / 24 / 17 / 0, unitless 43 / 20 / 17 / 0.

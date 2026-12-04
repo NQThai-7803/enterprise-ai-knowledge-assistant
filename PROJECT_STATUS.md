@@ -1,5 +1,12 @@
 # Project Status
 
+## Pilot stack -- 2026-12-04
+
+- **Stack:** `eaka-pilot`, from its own clone, corpus v3 (14 documents), 10 accounts `p01..p10.pilot@example.test` with the permissions of the 10 corpus v3 accounts in order.
+- **Check, 71/71:** document lists and 403/404 per account; 5 questions x 10 accounts with no cited document outside the account's list; 6th wrong login 429.
+- **Report:** `pilot_report.py` runs on the stack. The api log export writes no token or password.
+- **Access:** 127.0.0.1 only until the owner chooses LAN or a tunnel.
+
 ## Plan to the freeze (DEC-047) -- 2026-12-03
 
 - **Order:** items 1 and 2 of the verified-label design, then the version item (hard date 2026-12-14). Each sits behind its own flag, off by default.

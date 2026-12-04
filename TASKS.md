@@ -12,6 +12,9 @@
   - `repro_hv4_dev` is built from section 3 of the testers' 2026-11-28 report and run on its own stack.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
+  - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).
+  - Owner: choose the access option (`docs/ops/pilot-access-options.md`); then add it as an overlay and run `check` from another machine.
+  - Before 2026-12-16: rebuild the pilot image from main with the approved flags, then `check -Matrix` again.
   - Do not recreate the `api` container: its access log, which `pilot_report.py` reads for 403/404, starts at its creation.
   - Every evening, export `docker compose logs --timestamps --no-log-prefix api` to a file outside the repository.
 - **Later:**
