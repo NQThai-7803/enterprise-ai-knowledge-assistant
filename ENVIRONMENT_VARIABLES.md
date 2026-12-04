@@ -272,13 +272,13 @@ RAG_SIMPLE_CLAIM_CROSS_ENCODER_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
 RAG_SIMPLE_CLAIM_CROSS_ENCODER_MIN_SCORE=-4.2
 RAG_NUMBER_NORMALIZATION_ENABLED=false
 RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED=true
-RAG_UNCITED_UNVERIFIED_ENABLED=false
+RAG_UNCITED_UNVERIFIED_ENABLED=true
 RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED=true
 RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED=false
 RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED=true
 RAG_RESTORE_SOURCE_DIACRITICS_ENABLED=true
 RAG_DEDUPE_CLAIM_ANSWERS_ENABLED=true
-RAG_VERSION_AWARE_ENABLED=false
+RAG_VERSION_AWARE_ENABLED=true
 ```
 
 Retrieval variable rules:
@@ -313,11 +313,11 @@ Retrieval variable rules:
   - `GET /health/ready` reports `retrieval_as_of_date` and `retrieval_as_of_source` (`EVAL_AS_OF_DATE` or `system`), and every eval run records them (`scripts/eval/reranker_check.py`).
   - It does nothing for documents without effective dates, such as corpus V2 and the RBAC fixtures.
   - Design: `docs/design/document-authority.md`.
-- `RAG_VERSION_AWARE_ENABLED` (boolean, default `false`; DEC-047 version item, DEC-044, DEC-048, 2026-12-04). Simple path only:
+- `RAG_VERSION_AWARE_ENABLED` (boolean, default `true` since DEC-050; `false` rolls back; DEC-047 version item, DEC-044, DEC-048, 2026-12-04). Simple path only:
   - **Source block:** a source with an effective date, or one of two versions (it supersedes or is superseded), shows its code, version, department (only DEPARTMENT-scoped documents have one), dates, and status on the reference date (`retrieval_as_of`). Any other source has no such line: it would say nothing about a version and only moves the prompt (REL-106, DEC-048).
   - **Two retrieved versions of one document:** only the one that applies stays. Only documents already retrieved for the user are compared.
   - **An answer that cites a document not yet in force** ends with the paragraph "Lưu ý: <mã> chưa có hiệu lực, áp dụng từ <ngày> [n].", where [n] is that document's citation (DEC-048).
-  - **Eval:** `EVAL_VERSION_AWARE=true` in `scripts/eval/compose.uat-eval.yaml`.
+  - **Eval:** `EVAL_VERSION_AWARE` in `scripts/eval/compose.uat-eval.yaml`, `true` by default; `false` measures the old behaviour.
 - `RAG_DETERMINISTIC_ROUTE_MODE` (`legacy`, `strict` or `off`; default `strict` since FIX 1, DEC-010; set `legacy` to roll back): the condition copier `_structured_condition_value_answer`, before and after the LLM. `strict` matches cues as whole words on text that keeps its diacritics and requires the chosen source span to share the question's topic. `off` removes this branch. The other deterministic branches are not affected.
 - `RAG_REPAIR_AFTER_LLM_REFUSAL_ENABLED` (boolean, default `false` since DEC-011; FIX 2 group 1): `true` restores the old behaviour. `false` stops the deterministic repair once the LLM has refused in the request. A repair after the validator rejects an LLM answer still runs.
 - `RAG_ANSWER_UNIT_GUARD_ENABLED` (boolean, default `true` since DEC-011; FIX 2 group 2): `false` restores the old behaviour. With `true`, "đồng ý" no longer makes a question a money question, and an answer to "bao nhiêu <unit>" must hold a number with that unit, on every route. An answer saying the documents do not specify the value is exempt.
@@ -349,10 +349,10 @@ Retrieval variable rules:
   - A claim's value is supported when the source writes it with the same unit or with no unit, as in a table whose unit is in its header.
   - It still contradicts when no value of the claim is supported, or when every value the claim gives with a unit is missing from the source.
   - Eval: `EVAL_UNITLESS_NUMBERS` in `scripts/eval/compose.uat-eval.yaml`, `true` by default; `false` measures the old behaviour.
-- `RAG_UNCITED_UNVERIFIED_ENABLED` (boolean, default `false`; DEC-048 item 1, 2026-12-04, `docs/design/verified-label-and-attribution.md`):
+- `RAG_UNCITED_UNVERIFIED_ENABLED` (boolean, default `true` since DEC-050; `false` rolls back; DEC-048 item 1, 2026-12-04, `docs/design/verified-label-and-attribution.md`):
   - In the segments of an answer, a sentence without a citation is "unverified" instead of "verified". A sentence that names an unverified part stays "unverified" as before.
   - Only the label changes: the answer text, its citations and its status do not. A sentence whose marker ends the next sentence ("A. B [1]") is labelled "unverified".
-  - Eval: `EVAL_UNCITED_UNVERIFIED=true` in `scripts/eval/compose.uat-eval.yaml`.
+  - Eval: `EVAL_UNCITED_UNVERIFIED` in `scripts/eval/compose.uat-eval.yaml`, `true` by default; `false` measures the old behaviour.
 - FIX 4 (i), the retry forced by the completeness checks (all boolean; measured in one batch per set, `docs/eval/runs/fix4-completeness.md`):
   - `RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED` (default `true` since the c1+c3 batch of 2026-11-14: with the retry flag on, it fixes FR2-E01 and changes nothing else): in the numeric-unit check a thousands-grouped number (`2.500 kg`) is one number when the sources hold that value, not `2` and `500`.
   - `RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED` (default `false`; adds a false answer on `false_refusal_dev_v1`, FR-A10): when the first answer passed citation and claim validation and was rejected only for its form (yes/no polarity, quantity number, numeric unit), and the retry fails, refuses or is still incomplete, the first answer is returned instead of NO_ANSWER. Content reasons (mismatched rows, missing names, placeholders) are not covered.

@@ -85,9 +85,9 @@ False answers + wrong, round 1 / round 2. Leaks 0 everywhere.
 
 | | round 1: correct / false refusal / false answer + wrong | round 2 |
 |---|---|---|
-| base | 70 / 19 / 11 | pending |
-| label | 69 / 23 / 8 | pending |
-| version | 66 / 24 / 10 | pending |
+| base | 70 / 19 / 11 | 70 / 21 / 9 |
+| label | 69 / 23 / 8 | 69 / 22 / 9 |
+| version | 66 / 24 / 10 | 71 / 20 / 9 |
 
 Leaks 0.
 
@@ -97,6 +97,12 @@ Leaks 0.
 - **The spread is therefore the noise between jobs:** 66 to 70 correct and 19 to 24 false refusals, for the same answers.
   - The base runs of the dev sets show it too: natural is 4 and 6 false answers + wrong in its two jobs.
   - With one configuration per job, UAT only shows changes well beyond 4 items.
+- **Round 2 confirms it:**
+  - The two base jobs differ from each other on 6 questions, and give the same answer text on only 66 of 100.
+  - Label against base: 8 and 5 questions, the same text on 64 and 70.
+  - Version against base: 6 and 3.
+- **Label, Q028, Q033 and Q046:** they differ from base in both rounds. The label flag does not change the text (80/80 on one stack, corpus v3 dev), so this is the noise between jobs, not the flag.
+- **False answers + wrong** increase for neither flag in either round (base 11 / 9, label 8 / 9, version 10 / 9).
 
 ## Reading against the rule
 
@@ -111,3 +117,19 @@ Leaks 0.
   - false refusals down on corpus v3 dev (20 → 19).
   - It meets the rule.
   - It moves 9 corpus v3 dev items both ways (5 better, 4 worse). The dev sets no longer exercise it.
+
+## Both on (DEC-050), 2026-12-04
+
+**Run:** corpus v3 dev, 1 round, both reference dates. Same image `857183b` (its `app/` equals main's after #92 and #93), both flags set.
+
+| | correct | false refusal | false answer + wrong | leak | DEC-044 note | uncited sentence labelled verified |
+|---|---|---|---|---|---|---|
+| base (rounds 1 and 2) | 43 | 20 | 17 | 0 | 0/2 | 2 |
+| version (rounds 1 and 2) | 45 | 19 | 16 | 0 | 1/2 | 3 |
+| **both** | **45** | **19** | **16** | 0 | 1/2 | **0** |
+
+- **Answer text:** equal to the version flag alone on all 80 items; the categories too.
+- **Labels:**
+  - DEV3-004, 009 and 017 now show their uncited sentence as "unverified".
+  - The DEC-044 note of DEV3-044 is "verified" with citation [1].
+

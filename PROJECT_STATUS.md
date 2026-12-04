@@ -1,5 +1,11 @@
 # Project Status
 
+## Version-aware answers and the uncited label on by default (DEC-050) -- 2026-12-04
+
+- **Defaults:** `RAG_VERSION_AWARE_ENABLED=true` and `RAG_UNCITED_UNVERIFIED_ENABLED=true` in main, so in the demo and the pilot.
+- **Corpus v3 dev with both on:** 45 correct / 19 false refusals / 16 wrong / 0 leaks (base 43 / 20 / 17 / 0). Uncited sentences labelled verified 0 (base 2).
+- **Dev sets and `repro_hv4_dev`:** unchanged; false answers + wrong increase on no set.
+
 ## Pilot stack -- 2026-12-04
 
 - **Stack:** `eaka-pilot`, from its own clone, corpus v3 (14 documents), 10 accounts `p01..p10.pilot@example.test` with the permissions of the 10 corpus v3 accounts in order.

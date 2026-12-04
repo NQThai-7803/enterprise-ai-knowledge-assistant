@@ -1355,3 +1355,45 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - A value outside the gold and the question still conflicts (unit test).
 - **Re-graded runs:** the 8 saved `repro_hv4_dev` runs of 2026-12-03. Only RH-001 of the version flag moves, from wrong to correct, in both rounds. Every configuration is then 6 correct / 2 false refusals / 3 wrong.
 - **From now on:** every flag measured on these sets is graded this way, together with its base.
+
+## DEC-050 — Version-aware answers and the uncited label on by default; pilot through Tailscale Funnel (2026-12-04)
+
+**Owner decision, 2026-12-04**, after the measurements of `docs/eval/runs/dec048-label-version.md`.
+
+1. **On by default in main, and so in the demo and the pilot:**
+   - `RAG_VERSION_AWARE_ENABLED`: it meets DEC-026;
+   - `RAG_UNCITED_UNVERIFIED_ENABLED`: it changes only labels.
+   - `false` rolls either back.
+   - The eval stack follows main: `EVAL_VERSION_AWARE` and `EVAL_UNCITED_UNVERIFIED` default to `true`, so an eval base is the new main.
+2. **Both on together, measured 2026-12-04:**
+   - **Run:** corpus v3 dev, 1 round, both reference dates. Image `demo-857183b`, whose application code equals main's after #92 and #93 (empty diff of `app/`), with both flags set.
+   - **Result:** 45 correct / 19 false refusals / 16 wrong / 0 leaks, the same as the version flag alone in both rounds.
+     - The answer text equals the version flag alone on all 80 items.
+     - Uncited sentences labelled verified: 0 (base 2, version flag alone 3).
+     - The DEC-044 note of DEV3-044 is "verified" with its document's citation [1].
+3. **Nothing exceeds "false answers + wrong do not increase" (DEC-026) with both on:**
+   - **corpus v3 dev:** 17 → 16, measured with both on.
+   - **`repro_hv4_dev`:** 3 → 3 for each flag, both rounds. The label flag changes no answer text (80/80 on corpus v3 dev in both rounds), so both on gives the version flag's answers.
+   - **The 6 dev sets:** no change in both rounds for either flag. Not run with both on. They cannot differ:
+     - no document of these sets has dates or another version, so the version flag leaves their prompts as base's;
+     - the label flag changes no text.
+   - **UAT:** tracked only (DEC-026). The same two reasons hold.
+     - False answers + wrong per round: base 11 / 9, label 8 / 9, version 10 / 9.
+     - The two base jobs themselves differ on 6 questions, and on the text of 34.
+4. **Pilot access: Tailscale Funnel**, `https://eaka.<tailnet>.ts.net`.
+   - **Public:** unlike option B1 (tailnet only), Funnel publishes the login page on the internet while it is open. Risks: `docs/ops/pilot-access-options.md`.
+   - **Name:** in `FRONTEND_SERVER_NAMES` and `TRUSTED_HOSTS` of `eaka-pilot`. It lives in the pilot clone's `.env`, never in the repository, which is public.
+   - **Image:** the pilot is rebuilt from main after item 1.
+   - **Open and close:** `deploy/pilot/pilot-open.ps1` and `pilot-close.ps1`, run as Administrator by the owner before and after each session; not opened by the agent.
+   - **Checked through Funnel once,** while the owner opens it:
+     - login and a question;
+     - the answer going on in the background after its stream closes;
+     - the login limit 5 per minute per account;
+     - no cookie without Secure on HTTPS;
+     - no 444 for the name.
+   - **Passwords:** the 10 pilot passwords become random strings of at least 20 characters, written to a file outside the repository. The 10 accounts are locked after 2026-12-23.
+5. **Cleanup approved:**
+   - the remote branches `feat/repro-hv4-dev` and `measure/label-version`;
+   - the old backend images `demo-3cb67d5`, `verify-6ce3c1c`, `demo-137c445`, `smoke-51c1767`, `fix2c`, `fix2d` and `main-bb60566`;
+   - keep the latest main image and the image the pilot runs.
+

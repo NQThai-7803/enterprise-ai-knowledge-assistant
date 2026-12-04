@@ -1,7 +1,7 @@
 # Verified label and source attribution: design (2026-12-03, not implemented)
 
 **Status:** owner decisions in DEC-047 and DEC-048.
-- Item 1 measured, then reduced to the label of uncited sentences (`RAG_UNCITED_UNVERIFIED_ENABLED`).
+- Item 1 measured, then reduced to the label of uncited sentences (`RAG_UNCITED_UNVERIFIED_ENABLED`). On by default since DEC-050, with the version item.
 - Item 2 measured and kept off.
 - Numbers: `docs/eval/runs/dec047-items-1-2.md`.
 
