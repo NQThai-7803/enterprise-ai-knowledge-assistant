@@ -13,6 +13,16 @@ Format follows a simplified Keep a Changelog style.
 - **Added:** `pilot.ps1 check -Base <url>` checks through the Funnel URL. Also new in the check: nginx answers the host, the answer goes on after its stream closes, the login limit is per account, no cookie without Secure.
 - **Changed:** `deploy/demo/compose.demo.yaml` passes `FRONTEND_SERVER_NAMES` to the frontend (empty for the demo).
 
+### Version-aware answers and the uncited label on by default -- 2026-12-04
+
+- **Changed (DEC-050):**
+  - `RAG_VERSION_AWARE_ENABLED` and `RAG_UNCITED_UNVERIFIED_ENABLED` default to `true`; `false` rolls either back.
+  - The eval stack follows: `EVAL_VERSION_AWARE` and `EVAL_UNCITED_UNVERIFIED` default to `true`.
+- **Measured both on:** corpus v3 dev 45 / 19 / 16 / 0, as the version flag alone; answer text equal on all 80 items; uncited sentences labelled verified 0.
+- **Tests:**
+  - The shared unit-test settings keep the version flag off, because its lookup needs the database. `test_version_aware_answers` turns it on with stubbed facts, and `tests/integration/test_document_version_facts` reads them.
+  - The label test names its off case explicitly.
+
 ### Pilot stack eaka-pilot -- 2026-12-04
 
 - **Added (ops, DEC-048):** `deploy/pilot/pilot.ps1` (init, up, seed, check, report, logs, down) for a stack of its own on corpus v3 with 10 pilot accounts `pNN.pilot@example.test`, each with the permissions of one corpus v3 account. Passwords from user environment variables, written for the owner to a file outside the repository, never printed.

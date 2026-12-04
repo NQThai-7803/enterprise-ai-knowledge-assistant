@@ -206,7 +206,7 @@ class Settings(BaseSettings):
     rag_simple_subject_binding_enabled: bool = False
     # DEC-048 item 1 (reduced): in an answer's segments a sentence without a citation is
     # "unverified". Only the label changes, never the answer text.
-    rag_uncited_unverified_enabled: bool = False
+    rag_uncited_unverified_enabled: bool = True  # DEC-050
     # DEC-042 direction 2, the simple path's prompt chunks (5, in hybrid order): rrf = at most 2
     # per document; per_document_3 = at most 3; lexical = at most 2, a document's chunks ordered
     # by word overlap with the question. Chosen among permission- and DRAFT-filtered hits only.
@@ -219,7 +219,7 @@ class Settings(BaseSettings):
     # retrieved versions of one document only the one that applies stays; an answer citing
     # a document not yet in force gets the note "chưa có hiệu lực, áp dụng từ <ngày>"
     # with that document's citation (DEC-048).
-    rag_version_aware_enabled: bool = False
+    rag_version_aware_enabled: bool = True  # DEC-050
     # s5: the per-claim relevance check scores (question or part, cited sentence) with this
     # cross-encoder instead of e5 (DEC-027); loaded on first use from reranker_model_cache_path.
     rag_simple_claim_cross_encoder_enabled: bool = False

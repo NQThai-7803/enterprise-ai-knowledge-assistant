@@ -87,6 +87,9 @@ def settings(**overrides: object) -> Settings:
         # s1-s3 flags (the default since DEC-040) are turned on by the tests that measure them.
         "rag_answer_mode": "legacy",
         **dict.fromkeys(SIMPLE_FLAGS, False),
+        # On by default since DEC-050, but its lookup needs the database: test_version_aware_answers
+        # turns it on with stubbed facts, tests/integration/test_document_version_facts reads them.
+        "rag_version_aware_enabled": False,
     }
     defaults.update(overrides)
     return Settings(_env_file=None, **defaults)

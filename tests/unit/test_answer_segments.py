@@ -129,7 +129,7 @@ def test_with_cited_only_a_sentence_without_a_citation_is_unverified(
 
 def test_the_flag_changes_the_stored_labels_and_nothing_else() -> None:
     content = "Tai trong toi da la 2.500 kg. Xe toi la xe tai [SOURCE_1]."
-    off, _ = _ask(content)
+    off, _ = _ask(content, rag_uncited_unverified_enabled=False)
     on, _ = _ask(content, rag_uncited_unverified_enabled=True)
     assert on.assistant_message.content == off.assistant_message.content
     assert on.grounding_status == off.grounding_status == GroundingStatus.ANSWERED
