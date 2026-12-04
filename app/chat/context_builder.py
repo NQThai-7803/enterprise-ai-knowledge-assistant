@@ -94,9 +94,14 @@ def render_source_context_item(source: PromptSource) -> str:
             f"{source.text}\n"
             f"--- {source.label} END ---"
         )
+    # DEC-047 version item: the document's code, version, dates and status, when known.
+    # getattr: the GPU latency replay rebuilds prompts from plain records without this field.
+    document_note = getattr(source, "document_note", None)
+    note = f"Document: {document_note}\n" if document_note else ""
     return (
         f"--- {source.label} START ---\n"
         f"Document title: {source.document_title}\n"
+        f"{note}"
         f"Page: {source.start_page}\n"
         "Content:\n"
         f"{source.text}\n"

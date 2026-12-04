@@ -64,10 +64,13 @@ EXPECTED_COUNTS = {
     "heldout_v3": 20,
     "heldout_v3_1": 17,
     "corpus_v3_dev": 80,
+    "repro_hv4_dev": 11,
 }
 # Sets whose text stays outside the public repository (corpus_v3_dev.py): `add` fingerprints
 # them from the private file, and `build`, which cannot read them, keeps their fingerprints.
-PRIVATE_SOURCES = ("corpus_v3_dev",)
+# repro_hv4_dev (2026-12-03) is in the repository but fingerprinted with `add` too, so adding it
+# did not need `build`, which reads the held-out files.
+PRIVATE_SOURCES = ("corpus_v3_dev", "repro_hv4_dev")
 OVERLAP_LIMIT = 0.60
 ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 WORD = re.compile(r"\w+")

@@ -62,11 +62,13 @@ services:
       RAG_PROMPT_CHUNK_SELECTION: ${EVAL_CHUNK_SELECTION:-rrf}  # DEC-042 direction 2
       RAG_VALIDATOR_V2_ENABLED: ${EVAL_VALIDATOR_V2:-false}  # DEC-042 direction 1
       RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED: ${EVAL_UNITLESS_NUMBERS:-true}  # DEC-045: on by default
+      RAG_UNCITED_UNVERIFIED_ENABLED: ${EVAL_UNCITED_UNVERIFIED:-false}  # DEC-048 item 1
       # s5's cross-encoder, downloaded and mounted by eval.yml only when a configuration needs it.
       RERANKER_MODEL_CACHE_PATH: ${EVAL_CROSS_ENCODER_CACHE:-/app/data/models}
       RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED: ${EVAL_COMPLETENESS_NUMBERS:-true}
       RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED: ${EVAL_KEEP_FIRST_ANSWER:-false}
       RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED: ${EVAL_RETRY_KEEPS_VALUES:-true}
+      RAG_VERSION_AWARE_ENABLED: ${EVAL_VERSION_AWARE:-false}  # DEC-047 version item
       # PROMPT 6 ablations (scripts/diagnostics/ablation_patches.py); inert by default.
       PYTHONPATH: /app/scripts/diagnostics/ablation_site:/app
       EVAL_ABLATION: ${EVAL_ABLATION:-}
