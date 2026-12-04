@@ -1,5 +1,13 @@
 # Project Status
 
+## repro_hv4_dev -- 2026-12-04
+
+- **Set:** 11 items on 7 self-made PDFs from the testers' reproduction steps, on its own stack `eaka-repro`.
+- **Base, 2 rounds identical:** 6 correct, 2 false refusals, 3 wrong, 0 leaks.
+  - Reproduced: HV4-F3 (a car's hourly fee given for a motorbike), SEC06-F1 (an HTML script and an invented "system prompt" stated in answers), HV4-F6 (form questions refused).
+  - Not reproduced with these documents: HV4-F1, F2, F4, F5 (right on main).
+- **Grader (DEC-049):** a value the gold lists as also correct is not a conflict.
+
 ## Plan to the freeze (DEC-047) -- 2026-12-03
 
 - **Order:** items 1 and 2 of the verified-label design, then the version item (hard date 2026-12-14). Each sits behind its own flag, off by default.

@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### repro_hv4_dev and the also-correct grader rule -- 2026-12-04
+
+- **Added (eval, DEC-047):** `repro_hv4_dev`, 11 items on 7 self-made PDFs (`eval-data/repro-hv4`) built from the testers' 2026-11-28 reproduction steps, run on its own stack. The corpus v3 dev grader reports forbidden phrases stated and uncited sentences labelled verified.
+- **Fixed (eval, DEC-049):** a value the gold lists as also correct is not a conflict. RH-001 lists the hourly fee; amendment recorded in the set.
+
 ### Owner decisions on the design, and the DEV3-019 grader -- 2026-12-03
 
 - **Fixed (eval, DEC-046):** the corpus v3 dev grader passes the question to the value check, so a value the question gives is not a conflict. Re-graded: base 39 / 24 / 17 / 0, unitless 43 / 20 / 17 / 0.

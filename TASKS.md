@@ -9,7 +9,7 @@
   3. **The version item** (DEC-044, group E) with source metadata in the source block. Its hard date is 2026-12-14.
   - Each has its own flag, off by default.
   - Items 1 and 2 are measured in one batch (base / 1 / 2 / 1+2, 2 interleaved rounds).
-  - `repro_hv4_dev` is built from section 3 of the testers' 2026-11-28 report and run on its own stack.
+  - `repro_hv4_dev` is built from section 3 of the testers' 2026-11-28 report and run on its own stack. DONE (PR): 11 items; it reproduces HV4-F3, SEC06-F1 and HV4-F6, not F1, F2, F4, F5. Grader rule DEC-049.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
   - Do not recreate the `api` container: its access log, which `pilot_report.py` reads for 403/404, starts at its creation.

@@ -1320,3 +1320,16 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 
 - **Each item has its own flag, off by default.** Turning one on is the owner's decision after the numbers.
 - **2026-12-16:** the demo runs main with the approved flags and passes its matrix, so the pilot can start on 2026-12-17.
+
+## DEC-049 — Grader: a value the gold lists as also correct is not a conflict (2026-12-04)
+
+**Owner decision, 2026-12-04 (DEC-048 item 3). A grader change and a gold amendment made AFTER the results were seen, like DEC-046.**
+
+- **The case:** `repro_hv4_dev` RH-001 asks for the monthly parking fee. With the version flag the answer also gives the hourly fee of the same row of RH-QD-12, which is right, and the grader counted it as a conflicting value.
+- **The fix:**
+  - `value_grading.check` takes `also` values: known, so never a conflict, and never required.
+  - `corpus_v3_dev.grade_item` passes an item's `also_correct`.
+  - RH-001 lists `5.000 đồng`. The amendment is recorded in the set (`amendments`, `after_results: true`) and the set is relocked.
+  - A value outside the gold and the question still conflicts (unit test).
+- **Re-graded runs:** the 8 saved `repro_hv4_dev` runs of 2026-12-03. Only RH-001 of the version flag moves, from wrong to correct, in both rounds. Every configuration is then 6 correct / 2 false refusals / 3 wrong.
+- **From now on:** every flag measured on these sets is graded this way, together with its base.
