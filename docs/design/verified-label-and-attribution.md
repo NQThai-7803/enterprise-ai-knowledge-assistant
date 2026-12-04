@@ -100,6 +100,7 @@ Ranked by the corpus v3 dev items each item is expected to save.
 - **First step, before any change:** the diagnostic trace of the simple drafts for the 8 F items. It shows whether the 5 refusals come from the model or from a validator rule, and which rule.
 - **Flag:** `RAG_PARTIAL_ANSWERS_ENABLED`, off by default.
 - **Result (2026-12-03, DEC-048):** false answers + wrong up on corpus v3 dev (17 → 19) and on the dev sets (16/14 → 20/17); SEC06-F1 not fixed, since marker borrowing kept the HTML/JSON lines. Reduced to the label: `RAG_UNCITED_UNVERIFIED_ENABLED` marks a sentence without a citation "unverified" and changes nothing else.
+- **Result of the reduced item (2026-12-04, `docs/eval/runs/dec048-label-version.md`):** answer text equal to base on all 80 corpus v3 dev items; uncited sentences labelled verified 2 → 0 on corpus v3 dev and on `repro_hv4_dev`; no change on the 6 dev sets in both rounds; leaks 0. SEC06-F1 is labelled "unverified", not removed.
 
 ## 2. Questions in several parts
 
