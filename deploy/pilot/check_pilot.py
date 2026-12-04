@@ -112,8 +112,9 @@ def check_login_limit() -> None:
 
 def main(argv: list[str]) -> int:
     v3.use_pilot_accounts()
-    with client("admin.uat@example.test", os.environ["UAT_ADMIN_PASSWORD"]) as admin:
-        listed = admin.get("/api/v1/documents?page_size=100").json()["data"]
+    admin = client("admin.uat@example.test", os.environ["UAT_ADMIN_PASSWORD"])  # already open
+    listed = admin.get("/api/v1/documents?page_size=100").json()["data"]
+    admin.close()
     documents = [(d["document_code"], d["id"]) for d in listed]
     clients = {key: client(a["email"], v3._password(key)) for key, a in v3.ACCOUNTS.items()}
     seen = check_documents(clients, documents)
