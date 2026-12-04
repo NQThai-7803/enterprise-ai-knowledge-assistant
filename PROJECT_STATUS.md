@@ -1,5 +1,12 @@
 # Project Status
 
+## Pilot stack -- 2026-12-04
+
+- **Stack:** `eaka-pilot`, from its own clone, corpus v3 (14 documents), 10 accounts `p01..p10.pilot@example.test` with the permissions of the 10 corpus v3 accounts in order.
+- **Check, 71/71:** document lists and 403/404 per account; 5 questions x 10 accounts with no cited document outside the account's list; 6th wrong login 429.
+- **Report:** `pilot_report.py` runs on the stack. The api log export writes no token or password.
+- **Access:** 127.0.0.1 only until the owner chooses LAN or a tunnel.
+
 ## repro_hv4_dev -- 2026-12-04
 
 - **Set:** 11 items on 7 self-made PDFs from the testers' reproduction steps, on its own stack `eaka-repro`.

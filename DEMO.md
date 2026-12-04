@@ -218,3 +218,31 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 - Luôn chạy `.\deploy\demo\demo.ps1 warmup` sau `up` và ngay trước khi trình bày.
 - Model ở lại trên GPU 30 phút sau câu cuối. Nếu ngồi chờ lâu hơn, chạy `warmup` lại.
 - Nếu một câu vượt quá khoảng 60 s, xem `ollama ps`: model phải báo `100% GPU` và `qwen3.5-text:4b`.
+
+## Stack pilot (eaka-pilot, 17-23/12/2026, DEC-048)
+
+- **Clone riêng**, project `eaka-pilot`: không dùng chung dữ liệu với `eaka-demo` hay `eaka-corpusv3`.
+- **Dữ liệu:** corpus v3 (14 tài liệu, `scripts/eval/bootstrap_corpus_v3.py --pilot`).
+- **Tài khoản:** `p01.pilot@example.test` ... `p10.pilot@example.test`, quyền giống hệt 10 tài khoản v3 theo thứ tự staff, other, manager, hr, payroll, legal, hiring, investigator, ceo, chro.
+  - Mật khẩu ở biến User `EAKA_PILOT_P01_PASSWORD` ... `EAKA_PILOT_P10_PASSWORD`.
+  - `pilot.ps1 init` tạo các mật khẩu còn thiếu và ghi email + mật khẩu vào một file ngoài repo cho owner. Không in ra log.
+- **Truy cập:** chỉ `127.0.0.1:18480`, cùng cổng với demo, nên không chạy cùng lúc với `eaka-demo`. Mở cho máy khác: `docs/ops/pilot-access-options.md`, chờ owner chọn.
+
+```powershell
+.\deploy\demo\demo.ps1 init                                  # .env của clone pilot
+.\deploy\demo\demo.ps1 build                                 # image demo-<commit>
+.\deploy\pilot\pilot.ps1 init -AccountsFile <file ngoài repo>
+.\deploy\pilot\pilot.ps1 up
+.\deploy\pilot\pilot.ps1 seed                                # corpus v3 + 10 tài khoản, in ma trận quyền
+.\deploy\pilot\pilot.ps1 check -Matrix <corpus_v3_dev.yaml ngoài repo>
+.\deploy\pilot\pilot.ps1 report -From 2026-12-17 -To 2026-12-23
+.\deploy\pilot\pilot.ps1 logs -LogDir <thư mục ngoài repo>   # mỗi tối
+```
+
+- **`check`:**
+  - mỗi tài khoản thấy đúng tài liệu của tài khoản v3 tương ứng, và nhận 403/404 cho chi tiết và preview của mọi tài liệu khác;
+  - `-Matrix`: 5 câu × 10 tài khoản, câu trả lời trích tài liệu ngoài quyền làm hỏng lượt kiểm (chỉ in ID, trạng thái, mã tài liệu);
+  - đăng nhập sai lần thứ 6 trong 60 s phải trả 429.
+  - Bản kiểm xoá phiên chat của nó, nên `report` không đếm các câu này.
+- **Trong 17-23/12:** không tạo lại container `api`. Log truy cập của nó là nguồn 403/404 của `report`.
+
