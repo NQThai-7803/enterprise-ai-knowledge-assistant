@@ -150,3 +150,21 @@ def test_corpus_v3_matches_its_checksums_and_manifest() -> None:
     assert len(manifest) == 14
     assert sorted(names) == sorted([doc["file"] for doc in manifest] + ["manifest.json"])
     assert [doc["version"] for doc in manifest if doc["code"] == "ND-HR-003"] == ["2.0", "2.1"]
+
+
+def test_pilot_accounts_carry_their_twins_permissions_in_the_owners_order(monkeypatch) -> None:
+    monkeypatch.setattr(v3, "ACCOUNTS", dict(v3.ACCOUNTS))
+    monkeypatch.setattr(v3, "PASSWORD_PREFIX", {"name": "V3"})
+    manifest = v3.load_manifest()
+    twins = {key: v3.manifest_codes(manifest, key) for key in v3.ACCOUNTS}
+    v3.use_pilot_accounts()
+    assert list(v3.ACCOUNTS) == [f"p{n:02d}" for n in range(1, 11)]
+    assert [a["twin"] for a in v3.ACCOUNTS.values()] == [
+        "staff", "other", "manager", "hr", "payroll", "legal", "hiring", "investigator", "ceo",
+        "chro",
+    ]  # fmt: skip
+    for key, account in v3.ACCOUNTS.items():
+        assert account["email"] == f"{key}.pilot@example.test"
+        assert v3.manifest_codes(manifest, key) == twins[account["twin"]]
+    monkeypatch.setenv("PILOT_P01_PASSWORD", "x")
+    assert v3._password("p01") == "x"

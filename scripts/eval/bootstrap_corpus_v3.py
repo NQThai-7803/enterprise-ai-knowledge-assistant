@@ -19,6 +19,10 @@ passwords V3_<KEY>_PASSWORD of every key in ACCOUNTS plus UAT_ADMIN_PASSWORD in 
    document, and every account's document list is exactly what the manifest gives it and what
    ND-ORG-001 section 7 ("Người được đọc") names its groups for. Exit 1 otherwise.
 
+--pilot (DEC-048, the eaka-pilot stack): the accounts are p01..p10.pilot@example.test instead,
+each with the role, department, groups and grants of one account above (PILOT_TWINS), and the
+passwords PILOT_P01_PASSWORD .. PILOT_P10_PASSWORD. The corpus v3 accounts are not created.
+
 Never load it with corpus V2 on one stack (manifest notes): both use the same document codes.
 """
 
@@ -141,6 +145,30 @@ ACCOUNTS: dict[str, dict[str, Any]] = {
         "holds": ("CHRO", "thành viên Ban Điều hành", "Hội đồng Nhân sự"),
     },
 }
+# DEC-048: p01..p10 carry the permissions of these accounts, in this order (owner, 2026-12-04).
+PILOT_TWINS = (
+    "staff", "other", "manager", "hr", "payroll", "legal", "hiring", "investigator", "ceo", "chro",
+)  # fmt: skip
+PASSWORD_PREFIX = {"name": "V3"}
+
+
+def pilot_accounts() -> dict[str, dict[str, Any]]:
+    """p01..p10: the permissions of their twin, a neutral name and email."""
+    return {
+        f"p{n:02d}": {**ACCOUNTS[twin], "email": f"p{n:02d}.pilot@example.test",
+                      "name": f"Pilot {n:02d}", "twin": twin}
+        for n, twin in enumerate(PILOT_TWINS, 1)
+    }  # fmt: skip
+
+
+def use_pilot_accounts() -> None:
+    """Every function below reads ACCOUNTS and _password: switch both to the pilot accounts."""
+    pilot = pilot_accounts()
+    ACCOUNTS.clear()
+    ACCOUNTS.update(pilot)
+    PASSWORD_PREFIX["name"] = "PILOT"
+
+
 _SUPERSEDES = re.compile(r"(ND-[A-Z]+-\d+) phiên bản (\d+(?:\.\d+)*)")
 _METADATA = (
     "access_scope",
@@ -247,7 +275,7 @@ def metadata_diff(found: Mapping[str, Any], want: Mapping[str, Any]) -> dict[str
 
 
 def _password(key: str) -> str:
-    name = f"V3_{key.upper()}_PASSWORD"
+    name = f"{PASSWORD_PREFIX['name']}_{key.upper()}_PASSWORD"
     value = os.environ.get(name)
     if not value:
         raise SystemExit(f"{name} is not set")
@@ -413,6 +441,8 @@ def _retrieval_as_of() -> str:
 def main() -> int:
     from scripts.eval import run_rbac_dev as rbac
 
+    if "--pilot" in sys.argv[1:]:
+        use_pilot_accounts()
     check_sums()
     manifest = load_manifest()
     admin = rbac._Admin(BASE, os.environ["UAT_ADMIN_PASSWORD"])
