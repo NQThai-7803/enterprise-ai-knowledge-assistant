@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Uncited sentences labelled unverified -- 2026-12-04
+
+- **Added (DEC-048 item 1, reduced):** `RAG_UNCITED_UNVERIFIED_ENABLED`, off by default. In an answer's segments a sentence without a citation is "unverified"; the answer text, citations and status do not change.
+- **Measured** (`docs/eval/runs/dec048-label-version.md`): answer text equal to base on all 80 corpus v3 dev items; uncited sentences labelled verified 2 → 0 on corpus v3 dev and on `repro_hv4_dev`; no change on the dev sets in both rounds; leaks 0.
+- **Tests:** `tests/unit/test_answer_segments.py`.
+
 ### Owner decisions on the design, and the DEV3-019 grader -- 2026-12-03
 
 - **Fixed (eval, DEC-046):** the corpus v3 dev grader passes the question to the value check, so a value the question gives is not a conflict. Re-graded: base 39 / 24 / 17 / 0, unitless 43 / 20 / 17 / 0.
