@@ -1,5 +1,11 @@
 # Project Status
 
+## Pilot through Tailscale Funnel -- 2026-12-04
+
+- **Access (DEC-050):** Tailscale Funnel at `https://eaka.<tailnet>.ts.net`, opened by the owner before each session (`deploy/pilot/pilot-open.ps1`) and closed after (`pilot-close.ps1`). Nothing is open now.
+- **Passwords:** `pilot.ps1 rotate` gives the 10 accounts new passwords of 30 characters. The accounts are locked after 2026-12-23 (`pilot.ps1 lock`).
+- **Checks through Funnel:** `pilot.ps1 check -Base <url>`, run once while the owner opens it.
+
 ## Pilot stack -- 2026-12-04
 
 - **Stack:** `eaka-pilot`, from its own clone, corpus v3 (14 documents), 10 accounts `p01..p10.pilot@example.test` with the permissions of the 10 corpus v3 accounts in order.

@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot through Tailscale Funnel -- 2026-12-04
+
+- **Added (ops, DEC-050):** `deploy/pilot/pilot-open.ps1` and `pilot-close.ps1` (Administrator) open and close Tailscale Funnel to the pilot's nginx and print `tailscale funnel status`. Opening refuses when the stack does not answer the Funnel name yet.
+- **Added:** `pilot.ps1 host` (the Funnel name in the clone's `.env`, for `FRONTEND_SERVER_NAMES` and `TRUSTED_HOSTS`), `rotate` (10 new passwords of 30 characters) and `lock` (deactivate the 10 accounts), through `deploy/pilot/pilot_accounts.py`.
+- **Added:** `pilot.ps1 check -Base <url>` checks through the Funnel URL. Also new in the check: nginx answers the host, the answer goes on after its stream closes, the login limit is per account, no cookie without Secure.
+- **Changed:** `deploy/demo/compose.demo.yaml` passes `FRONTEND_SERVER_NAMES` to the frontend (empty for the demo).
+
 ### Pilot stack eaka-pilot -- 2026-12-04
 
 - **Added (ops, DEC-048):** `deploy/pilot/pilot.ps1` (init, up, seed, check, report, logs, down) for a stack of its own on corpus v3 with 10 pilot accounts `pNN.pilot@example.test`, each with the permissions of one corpus v3 account. Passwords from user environment variables, written for the owner to a file outside the repository, never printed.

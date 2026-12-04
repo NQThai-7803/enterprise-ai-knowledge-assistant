@@ -1,14 +1,17 @@
 # Pilot stack helper (DEC-048): the demo stack of deploy\demo under the project eaka-pilot, with
 # corpus v3 and the 10 pilot accounts p01..p10.pilot@example.test instead of UAT corpus v2.
 #   deploy\pilot\pilot.ps1 init -AccountsFile <path outside the repository>
-#   deploy\pilot\pilot.ps1 up | seed | check [-Matrix <corpus v3 dev yaml>] | report -From -To | logs -LogDir <dir> | down
+#   deploy\pilot\pilot.ps1 up | seed | check [-Matrix <corpus v3 dev yaml>] [-Base <https url>] | report -From -To | logs -LogDir <dir> | down
+#   deploy\pilot\pilot.ps1 host -Name <Funnel name> | rotate -AccountsFile <path> | lock
 # Run it from the pilot's own clone, after deploy\demo\demo.ps1 init and build there (DEMO.md).
 # Passwords: user environment variables EAKA_PILOT_P01_PASSWORD .. EAKA_PILOT_P10_PASSWORD, made by
 # `init` when missing. They are never printed; `init` writes them, with the e-mails, to
-# -AccountsFile for the owner. Nothing here publishes the stack beyond 127.0.0.1.
-param([Parameter(Mandatory)][ValidateSet('init', 'up', 'seed', 'check', 'report', 'logs', 'down')]
+# -AccountsFile for the owner; `rotate` replaces all 10. Nothing here publishes the stack beyond
+# 127.0.0.1: deploy\pilot\pilot-open.ps1 does, through Tailscale Funnel (DEC-050).
+param([Parameter(Mandatory)][ValidateSet('init', 'up', 'seed', 'check', 'report', 'logs', 'down', 'host', 'rotate', 'lock')]
     [string]$Action,
-    [string]$AccountsFile, [string]$Matrix, [string]$From, [string]$To, [string]$LogDir)
+    [string]$AccountsFile, [string]$Matrix, [string]$Base, [string]$From, [string]$To, [string]$LogDir,
+    [string]$Name)
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $Root
@@ -28,6 +31,26 @@ function Test-OutsideRepo([string]$Path) {
     $full
 }
 
+function New-PilotPassword {
+    # 30 characters: 18 random bytes as base64 (24), no padding, between a fixed prefix and suffix.
+    $buffer = New-Object byte[] 18
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($buffer)
+    'Pilot' + [Convert]::ToBase64String($buffer).Replace('+', 'x').Replace('/', 'y') + '!'
+}
+
+function Write-AccountsFile([string]$Target, [hashtable]$Passwords) {
+    $lines = @('# EAKA pilot accounts (DEC-048, DEC-050); keep this file private', '')
+    foreach ($key in $Keys) { $lines += "$($key.ToLower()).pilot@example.test`t$($Passwords[$key])" }
+    New-Item -ItemType Directory -Force (Split-Path $Target) | Out-Null
+    [IO.File]::WriteAllLines($Target, $lines, (New-Object Text.UTF8Encoding $false))
+}
+
+function Invoke-AccountsScript([string]$Step, [string[]]$Pass) {
+    # A one-off api container (the database settings of the api, never a new api container).
+    Invoke-Docker compose @files run --rm --no-deps -T @Pass -v "${Root}\deploy\pilot:/app/deploy/pilot:ro" `
+        api python deploy/pilot/pilot_accounts.py $Step
+}
+
 function Use-PilotPasswords {
     foreach ($key in $Keys) {
         $value = [Environment]::GetEnvironmentVariable("EAKA_PILOT_${key}_PASSWORD", 'User')
@@ -38,10 +61,10 @@ function Use-PilotPasswords {
     if (-not $env:UAT_ADMIN_PASSWORD) { throw 'EAKA_DEMO_ADMIN_PASSWORD is not set: run deploy\demo\demo.ps1 init' }
 }
 
-function Invoke-InStack([string[]]$Arguments) {
+function Invoke-InStack([string[]]$Arguments, [string[]]$Mounts = @()) {
     Use-PilotPasswords
     $pass = @('-e', 'UAT_ADMIN_PASSWORD') + ($Keys | ForEach-Object { @('-e', "PILOT_${_}_PASSWORD") })
-    Invoke-Docker run --rm --memory 512m --network 'container:eaka-pilot-api-1' -v "${Root}:/src:ro" `
+    Invoke-Docker run --rm --memory 512m --network 'container:eaka-pilot-api-1' -v "${Root}:/src:ro" @Mounts `
         -e PYTHONIOENCODING=utf-8 @pass --entrypoint python $env:DEMO_BACKEND_IMAGE @Arguments
 }
 
@@ -49,36 +72,57 @@ switch ($Action) {
     'init' {
         if (-not $AccountsFile) { throw '-AccountsFile is required (a path outside the repository)' }
         $target = Test-OutsideRepo $AccountsFile
-        $lines = @('# EAKA pilot accounts (DEC-048); keep this file private', '')
+        $passwords = @{}
         foreach ($key in $Keys) {
             $name = "EAKA_PILOT_${key}_PASSWORD"
             $value = [Environment]::GetEnvironmentVariable($name, 'User')
             if (-not $value) {
-                $buffer = New-Object byte[] 9
-                [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($buffer)
-                $value = 'Pilot' + [Convert]::ToBase64String($buffer).Replace('+', 'x').Replace('/', 'y') + '!'
+                $value = New-PilotPassword
                 [Environment]::SetEnvironmentVariable($name, $value, 'User')
             }
-            $lines += "$($key.ToLower()).pilot@example.test`t$value"
+            $passwords[$key] = $value
         }
-        New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
-        [IO.File]::WriteAllLines($target, $lines, (New-Object Text.UTF8Encoding $false))
+        Write-AccountsFile $target $passwords
         "10 pilot passwords in the user environment; e-mails and passwords written to $target (not printed)"
+    }
+    'rotate' {
+        # New passwords for the 10 accounts on the running stack: the database first, then the user
+        # environment and the file, so a failure leaves the old passwords working everywhere.
+        if (-not $AccountsFile) { throw '-AccountsFile is required (a path outside the repository)' }
+        $target = Test-OutsideRepo $AccountsFile
+        $passwords = @{}
+        foreach ($key in $Keys) { $passwords[$key] = New-PilotPassword; Set-Item "env:PILOT_${key}_PASSWORD" $passwords[$key] }
+        Invoke-AccountsScript 'passwords' ($Keys | ForEach-Object { @('-e', "PILOT_${_}_PASSWORD") })
+        foreach ($key in $Keys) { [Environment]::SetEnvironmentVariable("EAKA_PILOT_${key}_PASSWORD", $passwords[$key], 'User') }
+        Write-AccountsFile $target $passwords
+        "10 new pilot passwords set on the stack, in the user environment and in $target (not printed)"
+    }
+    'lock' { Invoke-AccountsScript 'lock' @() }  # after 2026-12-23
+    'host' {
+        # The Funnel name (pilot-open.ps1 prints it), for nginx's server_name and the API's
+        # TRUSTED_HOSTS, in this clone's .env. A strict pattern: the value lands in nginx.conf.
+        if ($Name -notmatch '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$') {
+            throw '-Name must be a host name such as eaka.<tailnet>.ts.net'
+        }
+        $envFile = Join-Path $Root '.env'
+        $lines = @(Get-Content $envFile | Where-Object { $_ -notmatch '^(FRONTEND_SERVER_NAMES|TRUSTED_HOSTS)=' })
+        $lines += "FRONTEND_SERVER_NAMES=$Name", "TRUSTED_HOSTS=localhost,127.0.0.1,$Name"
+        [IO.File]::WriteAllLines($envFile, $lines, (New-Object Text.UTF8Encoding $false))
+        "$Name set in .env; apply it with deploy\pilot\pilot.ps1 up (it recreates api and frontend: never during 2026-12-17..23)"
     }
     'up' { & $Demo up }
     'down' { & $Demo down }  # no -v: the volumes stay
     'seed' { Invoke-InStack @('/src/scripts/eval/bootstrap_corpus_v3.py', '--pilot') }
     'check' {
         $arguments = @('/src/deploy/pilot/check_pilot.py')
+        $mounts = @()
+        if ($Base) { $arguments += @('--base', $Base) }  # e.g. the Funnel URL, while it is open
         if ($Matrix) {
             # The private question file is mounted read-only on its own; only ids are printed.
-            $full = Test-OutsideRepo $Matrix
-            Use-PilotPasswords
-            $pass = @('-e', 'UAT_ADMIN_PASSWORD') + ($Keys | ForEach-Object { @('-e', "PILOT_${_}_PASSWORD") })
-            Invoke-Docker run --rm --memory 512m --network 'container:eaka-pilot-api-1' -v "${Root}:/src:ro" `
-                -v "${full}:/questions.yaml:ro" -e PYTHONIOENCODING=utf-8 @pass --entrypoint python `
-                $env:DEMO_BACKEND_IMAGE /src/deploy/pilot/check_pilot.py --matrix /questions.yaml
-        } else { Invoke-InStack $arguments }
+            $mounts = @('-v', "$(Test-OutsideRepo $Matrix):/questions.yaml:ro")
+            $arguments += @('--matrix', '/questions.yaml')
+        }
+        Invoke-InStack $arguments $mounts
     }
     'report' {
         if (-not $From -or -not $To) { throw '-From and -To (YYYY-MM-DD) are required' }

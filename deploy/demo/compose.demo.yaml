@@ -55,3 +55,7 @@ services:
     mem_limit: 64m
     ports: !override
       - "127.0.0.1:18480:8080"
+    environment:
+      # Host names nginx answers besides localhost (empty for the demo); the pilot's Funnel name
+      # comes from its clone's .env (deploy\pilot\pilot.ps1 host), with TRUSTED_HOSTS.
+      FRONTEND_SERVER_NAMES: ${FRONTEND_SERVER_NAMES:-}
