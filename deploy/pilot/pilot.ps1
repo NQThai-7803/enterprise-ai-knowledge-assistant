@@ -86,7 +86,8 @@ switch ($Action) {
         # during the pilot. Its access log (uvicorn writes it to stderr) is piped in by cmd,
         # which passes both streams as plain text.
         $compose = "docker compose $($files -join ' ') run --rm --no-deps -T -v ${Root}\scripts:/app/scripts:ro api"
-        cmd /c "docker logs --timestamps eaka-pilot-api-1 2>&1 | $compose python scripts/ops/pilot_report.py --from $From --to $To --access-log -"
+        # Continue: compose writes its container status to stderr, which 5.1 would turn into a stop.
+        & { $ErrorActionPreference = 'Continue'; cmd /c "docker logs --timestamps eaka-pilot-api-1 2>&1 | $compose python scripts/ops/pilot_report.py --from $From --to $To --access-log -" }
         if ($LASTEXITCODE) { throw 'pilot_report.py failed' }
     }
     'logs' {
