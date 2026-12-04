@@ -111,3 +111,19 @@ Leaks 0.
   - false refusals down on corpus v3 dev (20 → 19).
   - It meets the rule.
   - It moves 9 corpus v3 dev items both ways (5 better, 4 worse). The dev sets no longer exercise it.
+
+## Both on (DEC-050), 2026-12-04
+
+**Run:** corpus v3 dev, 1 round, both reference dates. Same image `857183b` (its `app/` equals main's after #92 and #93), both flags set.
+
+| | correct | false refusal | false answer + wrong | leak | DEC-044 note | uncited sentence labelled verified |
+|---|---|---|---|---|---|---|
+| base (rounds 1 and 2) | 43 | 20 | 17 | 0 | 0/2 | 2 |
+| version (rounds 1 and 2) | 45 | 19 | 16 | 0 | 1/2 | 3 |
+| **both** | **45** | **19** | **16** | 0 | 1/2 | **0** |
+
+- **Answer text:** equal to the version flag alone on all 80 items; the categories too.
+- **Labels:**
+  - DEV3-004, 009 and 017 now show their uncited sentence as "unverified".
+  - The DEC-044 note of DEV3-044 is "verified" with citation [1].
+

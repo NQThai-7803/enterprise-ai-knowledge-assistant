@@ -4,11 +4,11 @@
 ## Before the 2026-12-17 freeze (DEC-047, DEC-048) -- 2026-12-04
 
 - **NEXT, in order:**
-  1. **Item 1, reduced (DEC-048):** uncited sentences labelled "unverified" (`RAG_UNCITED_UNVERIFIED_ENABLED`), measured on its own.
+  1. **Item 1, reduced (DEC-048):** uncited sentences labelled "unverified" (`RAG_UNCITED_UNVERIFIED_ENABLED`). DONE (#92); on by default since DEC-050.
   2. **Item 2:** DONE as a measurement, kept off; no pull request for its code (`docs/eval/runs/dec047-items-1-2.md`).
-  3. **The version item** (DEC-044, group E) with source metadata in the source block. Its hard date is 2026-12-14. REL-106 first; the DEC-044 note carries its document's citation.
+  3. **The version item** (DEC-044, group E) with source metadata in the source block. DONE (#93) before its hard date 2026-12-14; on by default since DEC-050 (both on: corpus v3 dev 45 / 19 / 16 / 0).
   4. **Pilot stack `eaka-pilot`** (DEC-048 item 5), after the version item and ready before 2026-12-16: 10 accounts `p01`..`p10.pilot@example.test`, two access options for the owner to choose from, final check (matrix for the 10 accounts, 5 per 60 s login limit, `pilot_report.py`).
-  - Each has its own flag, off by default.
+  - Each has its own flag, off by default until the owner decides (DEC-050 turned items 1 and the version item on).
   - Items 1 and 2 are measured in one batch (base / 1 / 2 / 1+2, 2 interleaved rounds).
   - UAT runs one configuration per job (DEC-048).
   - `repro_hv4_dev` is built from section 3 of the testers' 2026-11-28 report and run on its own stack. DONE (PR): 11 items; it reproduces HV4-F3, SEC06-F1 and HV4-F6, not F1, F2, F4, F5. Grader rule DEC-049.
