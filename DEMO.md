@@ -226,7 +226,9 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 - **Tài khoản:** `p01.pilot@example.test` ... `p10.pilot@example.test`, quyền giống hệt 10 tài khoản v3 theo thứ tự staff, other, manager, hr, payroll, legal, hiring, investigator, ceo, chro.
   - Mật khẩu ở biến User `EAKA_PILOT_P01_PASSWORD` ... `EAKA_PILOT_P10_PASSWORD`.
   - `pilot.ps1 init` tạo các mật khẩu còn thiếu và ghi email + mật khẩu vào một file ngoài repo cho owner. Không in ra log.
-- **Truy cập:** chỉ `127.0.0.1:18480`, cùng cổng với demo, nên không chạy cùng lúc với `eaka-demo`. Mở cho máy khác: `docs/ops/pilot-access-options.md`, chờ owner chọn.
+- **Truy cập:** stack chỉ nghe `127.0.0.1:18480`, cùng cổng với demo, nên không chạy cùng lúc với `eaka-demo`.
+  - Máy khác vào qua Tailscale Funnel (DEC-050, `docs/ops/pilot-access-options.md`): `https://eaka.<tailnet>.ts.net`.
+  - Owner tự mở trước mỗi buổi và tắt sau buổi, bằng PowerShell chạy Administrator.
 
 ```powershell
 .\deploy\demo\demo.ps1 init                                  # .env của clone pilot
@@ -237,6 +239,12 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 .\deploy\pilot\pilot.ps1 check -Matrix <corpus_v3_dev.yaml ngoài repo>
 .\deploy\pilot\pilot.ps1 report -From 2026-12-17 -To 2026-12-23
 .\deploy\pilot\pilot.ps1 logs -LogDir <thư mục ngoài repo>   # mỗi tối
+.\deploy\pilot\pilot.ps1 host -Name eaka.<tailnet>.ts.net     # một lần, rồi up (trước 17/12)
+.\deploy\pilot\pilot.ps1 rotate -AccountsFile <file ngoài repo> # 10 mật khẩu mới, 30 ký tự
+.\deploy\pilot\pilot-open.ps1                                  # Administrator: mở Funnel, in status
+.\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Matrix <yaml>   # khi Funnel mở
+.\deploy\pilot\pilot-close.ps1                                 # Administrator: tắt Funnel, in status
+.\deploy\pilot\pilot.ps1 lock                                  # sau 23/12: khoá 10 tài khoản
 ```
 
 - **`check`:**

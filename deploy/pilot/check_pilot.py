@@ -9,12 +9,21 @@ Prints ids, codes, statuses and times only, never a password, token or answer te
    for the detail and preview of every other document.
 2. --matrix <corpus v3 dev yaml> [ids]: each account asks each question (by id; the text stays
    in the private file). An answer citing a document the account cannot list fails the run.
-3. The login limit: 6 wrong logins in a row for one unused address; the 6th must be 429.
-usage: python deploy/pilot/check_pilot.py [--matrix <yaml> [DEV3-xxx ...]]
+   With --matrix, the first question also checks the background answer: its stream is closed
+   after `stream.started`, and GET /chat/messages/{id}/events must still end in message.completed.
+3. The login limit: 6 wrong logins in a row for one unused address; the 6th must be 429, and a
+   pilot account must still log in (the limit is per account: behind Funnel every client has one
+   address).
+4. nginx answers the host (no 444), and every cookie the stack sets is Secure on HTTPS (it sets
+   none: the token stays in the browser's memory).
+--base <url>: check through that URL (the Funnel one, https://eaka.<tailnet>.ts.net) instead of
+the stack's own nginx.
+usage: python deploy/pilot/check_pilot.py [--base <url>] [--matrix <yaml> [DEV3-xxx ...]]
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
@@ -34,6 +43,8 @@ HOST = {"Host": "localhost"}
 # ND-HR-007, ND-EXEC-001): most accounts must refuse those or answer without them.
 DEFAULT_IDS = ("DEV3-011", "DEV3-047", "DEV3-049", "DEV3-051", "DEV3-053")
 RESULTS: list[bool] = []
+COOKIES: list[str] = []
+TERMINAL = {"message.completed", "stream.error", "stream.cancelled"}
 
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -41,8 +52,19 @@ def check(name: str, ok: bool, detail: str = "") -> None:
     print(f"{'PASS' if ok else 'FAIL'}  {name}  {detail}".rstrip(), flush=True)
 
 
+def _record_cookies(response: httpx.Response) -> None:
+    COOKIES.extend(response.headers.get_list("set-cookie"))
+
+
+def new_client(timeout: float) -> httpx.Client:
+    hooks = {"response": [_record_cookies]}
+    return httpx.Client(
+        base_url=BASE, headers=HOST, timeout=timeout, trust_env=False, event_hooks=hooks
+    )
+
+
 def client(email: str, password: str) -> httpx.Client:
-    http = httpx.Client(base_url=BASE, headers=HOST, timeout=600, trust_env=False)
+    http = new_client(600)
     login = http.post("/api/v1/auth/login", json={"email": email, "password": password})
     login.raise_for_status()
     http.headers["Authorization"] = f"Bearer {login.json()['data']['access_token']}"
@@ -75,10 +97,14 @@ def check_documents(
     return seen
 
 
-def check_matrix(clients, seen, codes: dict[str, str], set_path: Path, wanted: list[str]) -> None:
+def yaml_items(set_path: Path) -> dict[str, dict]:
     import yaml
 
-    items = {i["id"]: i for i in yaml.safe_load(set_path.read_text(encoding="utf-8"))["items"]}
+    return {i["id"]: i for i in yaml.safe_load(set_path.read_text(encoding="utf-8"))["items"]}
+
+
+def check_matrix(clients, seen, codes: dict[str, str], set_path: Path, wanted: list[str]) -> None:
+    items = yaml_items(set_path)
     print("\nquestion x account (grounding status, cited codes, seconds):")
     for item_id in wanted:
         row = []
@@ -99,19 +125,72 @@ def check_matrix(clients, seen, codes: dict[str, str], set_path: Path, wanted: l
         print(f"  {item_id:<8} " + " | ".join(row), flush=True)
 
 
-def check_login_limit() -> None:
+def check_host() -> None:
+    with new_client(60) as http:
+        try:
+            codes = [http.get(path).status_code for path in ("/health/live", "/")]
+        except httpx.TransportError as error:  # 444 closes the connection without an answer
+            codes = [type(error).__name__]
+    check("nginx answers this host", codes == [200, 200], f"{BASE} {codes}")
+
+
+def check_cookies() -> None:
+    secure = all("secure" in cookie.lower().replace(" ", "").split(";") for cookie in COOKIES)
+    https = BASE.startswith("https://")
+    check("cookies", secure or not https, f"{len(COOKIES)} Set-Cookie, all Secure: {secure}")
+
+
+def check_background_stream(http: httpx.Client, question: str) -> None:
+    sid = http.post("/api/v1/chat/sessions", json={"title": "pilot check"}).json()["data"]["id"]
+    message_id = None
+    path = f"/api/v1/chat/sessions/{sid}/messages/stream"
+    with http.stream("POST", path, json={"content": question}) as stream:
+        for line in stream.iter_lines():
+            if line.startswith("data:") and "message_id" in line:
+                message_id = json.loads(line[5:])["message_id"]
+                break  # the stream closes here; the answer goes on in the chat worker
+    events: list[tuple[str, float]] = []
+    started = time.monotonic()
+    if message_id:
+        with http.stream("GET", f"/api/v1/chat/messages/{message_id}/events") as stream:
+            for line in stream.iter_lines():
+                if line.startswith("event:"):
+                    events.append((line[6:].strip(), time.monotonic() - started))
+                    if events[-1][0] in TERMINAL:
+                        break
+    http.delete(f"/api/v1/chat/sessions/{sid}")
+    last = events[-1] if events else ("none", 0.0)
+    detail = f"{len(events)} events resumed, first after {events[0][1] if events else 0:.1f}s"
+    check(
+        "the answer goes on after its stream closes",
+        last[0] == "message.completed",
+        f"{detail}, {last[0]} after {last[1]:.1f}s",
+    )
+
+
+def check_login_limit(account: tuple[str, str]) -> None:
     codes = []
-    with httpx.Client(base_url=BASE, headers=HOST, timeout=60, trust_env=False) as http:
+    with new_client(60) as http:
         for _ in range(6):
             wrong = {"email": "limit.check@example.test", "password": "wrong-0"}
             codes.append(http.post("/api/v1/auth/login", json=wrong).status_code)
+        email, password = account
+        other = http.post("/api/v1/auth/login", json={"email": email, "password": password})
     check(
-        "login limit 5 per 60 s", all(c != 429 for c in codes[:5]) and codes[5] == 429, str(codes)
+        "login limit 5 per 60 s per account",
+        all(c != 429 for c in codes[:5]) and codes[5] == 429 and other.status_code == 200,
+        f"{codes}, then another account: {other.status_code}",
     )
 
 
 def main(argv: list[str]) -> int:
+    global BASE, HOST
+    if "--base" in argv:
+        at = argv.index("--base")
+        BASE, HOST = argv[at + 1].rstrip("/"), {}
+        argv = argv[:at] + argv[at + 2 :]
     v3.use_pilot_accounts()
+    check_host()
     admin = client("admin.uat@example.test", os.environ["UAT_ADMIN_PASSWORD"])  # already open
     listed = admin.get("/api/v1/documents?page_size=100").json()["data"]
     admin.close()
@@ -121,8 +200,13 @@ def main(argv: list[str]) -> int:
     if "--matrix" in argv:
         rest = argv[argv.index("--matrix") + 1 :]
         codes = {document_id: code for code, document_id in documents}
-        check_matrix(clients, seen, codes, Path(rest[0]), rest[1:] or list(DEFAULT_IDS))
-    check_login_limit()
+        wanted = rest[1:] or list(DEFAULT_IDS)
+        check_matrix(clients, seen, codes, Path(rest[0]), wanted)
+        items = yaml_items(Path(rest[0]))
+        check_background_stream(next(iter(clients.values())), items[wanted[0]]["question"])
+    first = next(iter(v3.ACCOUNTS))
+    check_login_limit((v3.ACCOUNTS[first]["email"], v3._password(first)))
+    check_cookies()
     print(f"\n{sum(RESULTS)}/{len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1
 
