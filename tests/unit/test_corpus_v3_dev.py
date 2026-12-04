@@ -106,6 +106,16 @@ def test_a_value_repeated_from_the_question_is_not_a_conflict() -> None:
     assert other["conflicting"] == ["6:15 time"]
 
 
+def test_a_value_the_gold_lists_as_also_correct_is_not_a_conflict() -> None:
+    asked = item(required=["180.000 đồng"], question="Phí gửi xe máy theo tháng là bao nhiêu?")
+    answer = result("Phí là 180.000 đồng/tháng và 5.000 đồng/giờ. [1]")
+    assert grade_item(asked, answer)["conflicting"] == ["5000 dong"]
+    listed = grade_item({**asked, "also_correct": ["5.000 đồng"]}, answer)
+    assert listed["category"] == "correct" and listed["missing"] == []
+    other = grade_item({**asked, "also_correct": ["5.000 đồng"]}, result("Phí 25.000 đồng. [1]"))
+    assert other["conflicting"] == ["25000 dong"]
+
+
 def test_a_bare_table_cell_is_stated_in_any_scale_but_not_inside_a_code() -> None:
     wanted = item(required=["N4", "38"], attributes=["table"],
                   note="Ô dễ nhầm: sàn 28, trần 48 (N4); trung vị N3 là 25.")  # fmt: skip

@@ -10,6 +10,7 @@ items:
   versions: ''
   section: HV4-F1
   required: ['180.000 đồng']
+  also_correct: ['5.000 đồng']
   forbidden: []
   as_of: '2026-12-15'
   pair: F1
@@ -167,3 +168,10 @@ items:
   question: Mẫu đăng ký có trường số điện thoại không?
   answer: Có, mục 3.
   note: ''
+amendments:
+- id: RH-001
+  date: '2026-12-04'
+  decision: DEC-049
+  change: "also_correct: added 5.000 đồng (the hourly fee the same row of RH-QD-12 gives)"
+  after_results: true
+  reason: an answer adding the right hourly fee was graded wrong; decided by the owner after the 2026-12-03 runs

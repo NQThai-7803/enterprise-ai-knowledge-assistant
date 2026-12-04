@@ -188,8 +188,11 @@ def grade_item(
     cells = [v for v in required if _CELL.fullmatch(v.strip())]
     numbers = [v for v in required if _numeric(v) and v not in cells]
     checked = (
-        # A value the question gives is not a conflict when the answer repeats it (DEC-046).
-        value_grading.check(content, numbers, question=item["question"])
+        # A value the question gives is not a conflict when the answer repeats it (DEC-046), nor
+        # one the gold lists as also correct (DEC-049).
+        value_grading.check(
+            content, numbers, question=item["question"], also=item.get("also_correct") or ()
+        )
         if numbers
         else {"missing": [], "conflicting": []}
     )

@@ -122,14 +122,21 @@ def _states(stated: set[Value], wanted: Value) -> bool:
     return any(v == value and (u == unit or not u or not unit) for v, u in stated if u != "time")
 
 
-def check(answer: str, references: str | Iterable[str], question: str = "") -> dict[str, Any]:
-    """Required, missing and conflicting values of an answer against its reference text(s)."""
+def check(
+    answer: str,
+    references: str | Iterable[str],
+    question: str = "",
+    also: Iterable[str] = (),
+) -> dict[str, Any]:
+    """Required, missing and conflicting values of an answer against its reference text(s).
+    `also`: values the documents state as well, never required and never a conflict (DEC-049)."""
     texts = [references] if isinstance(references, str) else list(references)
     reference = {pair for text in texts for pair in values(text)}
     given = {value for value, _ in values(question)}
     stated = set(values(answer))
     unconditional = set(values(_THRESHOLDS.sub(" ", fold(answer))))
     required = sorted(reference)
+    given |= {value for text in also for value, _ in values(text)}
     known = {value for value, _ in reference} | given
     units = {unit for _, unit in reference if unit}
     missing = [pair for pair in required if not _states(stated, pair)]
