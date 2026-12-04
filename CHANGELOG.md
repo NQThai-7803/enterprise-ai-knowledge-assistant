@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Items 1 and 2 measured; owner decisions -- 2026-12-04
+
+- **Docs:** `docs/eval/runs/dec047-items-1-2.md` records the items 1 and 2 batch of 2026-12-03 (corpus v3 dev and the 6 dev sets). DEC-048 records the owner's decisions: item 1 reduced to its label, item 2 kept off, the version item continued, UAT one configuration per job, and the pilot stack.
+
 ### Owner decisions on the design, and the DEV3-019 grader -- 2026-12-03
 
 - **Fixed (eval, DEC-046):** the corpus v3 dev grader passes the question to the value check, so a value the question gives is not a conflict. Re-graded: base 39 / 24 / 17 / 0, unitless 43 / 20 / 17 / 0.

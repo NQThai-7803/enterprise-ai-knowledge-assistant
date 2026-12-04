@@ -1,5 +1,12 @@
 # Project Status
 
+## Items 1 and 2 measured; owner decisions (DEC-048) -- 2026-12-04
+
+- **Item 1** (partial answers): false answers + wrong up on corpus v3 dev (17 → 19) and on the dev sets (16/14 → 20/17). Reduced to the label of uncited sentences.
+- **Item 2** (questions in several parts): false refusals up on corpus v3 dev (20 → 23). Kept off.
+- **UAT:** not measured for these items; each 4-configuration job hit the 340-minute limit. UAT now runs one configuration per job.
+- **Details:** `docs/eval/runs/dec047-items-1-2.md`.
+
 ## Plan to the freeze (DEC-047) -- 2026-12-03
 
 - **Order:** items 1 and 2 of the verified-label design, then the version item (hard date 2026-12-14). Each sits behind its own flag, off by default.

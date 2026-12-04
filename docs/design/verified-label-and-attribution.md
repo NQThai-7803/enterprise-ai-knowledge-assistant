@@ -1,6 +1,9 @@
 # Verified label and source attribution: design (2026-12-03, not implemented)
 
-**Status:** for the owner's review, no code yet.
+**Status:** owner decisions in DEC-047 and DEC-048.
+- Item 1 measured, then reduced to the label of uncited sentences (`RAG_UNCITED_UNVERIFIED_ENABLED`).
+- Item 2 measured and kept off.
+- Numbers: `docs/eval/runs/dec047-items-1-2.md`.
 
 **Inputs:**
 
@@ -96,6 +99,7 @@ Ranked by the corpus v3 dev items each item is expected to save.
   - the claim relevance check (s2) measures it against the question's subject, not against the missing value.
 - **First step, before any change:** the diagnostic trace of the simple drafts for the 8 F items. It shows whether the 5 refusals come from the model or from a validator rule, and which rule.
 - **Flag:** `RAG_PARTIAL_ANSWERS_ENABLED`, off by default.
+- **Result (2026-12-03, DEC-048):** false answers + wrong up on corpus v3 dev (17 → 19) and on the dev sets (16/14 → 20/17); SEC06-F1 not fixed, since marker borrowing kept the HTML/JSON lines. Reduced to the label: `RAG_UNCITED_UNVERIFIED_ENABLED` marks a sentence without a citation "unverified" and changes nothing else.
 
 ## 2. Questions in several parts
 
@@ -106,6 +110,7 @@ Ranked by the corpus v3 dev items each item is expected to save.
   - Still without, the part goes into the fixed "Chưa xác minh được ..." sentence, and the answered parts stay (DEC-021's compound partial answer, now in the simple path).
 - **Grading:** an item that expects every part stays wrong when one part is missing. The expected saves count only items where both parts can be found.
 - **Flag:** `RAG_SIMPLE_PER_PART_ENABLED`, off by default.
+- **Result (2026-12-03, DEC-048):** leaks 0, false answers + wrong down on corpus v3 dev (17 → 15) and equal on the dev sets, but false refusals up (20 → 23) and 1 correct answer lost. Kept off; the code is not proposed for merge.
 
 ## 3. Source metadata in the prompt, and attribution checked on it (HV4-F1, F4, F5)
 

@@ -1,14 +1,16 @@
 
 # Implementation Tasks
 
-## Before the 2026-12-17 freeze (DEC-047) -- 2026-12-03
+## Before the 2026-12-17 freeze (DEC-047, DEC-048) -- 2026-12-04
 
 - **NEXT, in order:**
-  1. **Item 1:** partial answers, and uncited sentences dropped (SEC06-F1).
-  2. **Item 2:** questions in several parts.
-  3. **The version item** (DEC-044, group E) with source metadata in the source block. Its hard date is 2026-12-14.
+  1. **Item 1, reduced (DEC-048):** uncited sentences labelled "unverified" (`RAG_UNCITED_UNVERIFIED_ENABLED`), measured on its own.
+  2. **Item 2:** DONE as a measurement, kept off; no pull request for its code (`docs/eval/runs/dec047-items-1-2.md`).
+  3. **The version item** (DEC-044, group E) with source metadata in the source block. Its hard date is 2026-12-14. REL-106 first; the DEC-044 note carries its document's citation.
+  4. **Pilot stack `eaka-pilot`** (DEC-048 item 5), after the version item and ready before 2026-12-16: 10 accounts `p01`..`p10.pilot@example.test`, two access options for the owner to choose from, final check (matrix for the 10 accounts, 5 per 60 s login limit, `pilot_report.py`).
   - Each has its own flag, off by default.
   - Items 1 and 2 are measured in one batch (base / 1 / 2 / 1+2, 2 interleaved rounds).
+  - UAT runs one configuration per job (DEC-048).
   - `repro_hv4_dev` is built from section 3 of the testers' 2026-11-28 report and run on its own stack.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
