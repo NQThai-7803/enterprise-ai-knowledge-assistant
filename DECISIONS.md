@@ -1320,3 +1320,25 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 
 - **Each item has its own flag, off by default.** Turning one on is the owner's decision after the numbers.
 - **2026-12-16:** the demo runs main with the approved flags and passes its matrix, so the pilot can start on 2026-12-17.
+
+## DEC-048 — Item 1 reduced to its label, item 2 kept off, UAT one configuration per job (2026-12-04)
+
+**Owner decisions on the 2026-12-03 measurements** (`docs/eval/runs/dec047-items-1-2.md`).
+
+1. **Item 1 is reduced to the label:** in an answer's segments, a sentence without a citation is "unverified".
+   - Flag `RAG_UNCITED_UNVERIFIED_ENABLED`, off by default, measured on its own. Only the label changes, so correct and wrong counts are expected not to move.
+   - Dropped: marker borrowing, the own-sources check and the partial-answer retry.
+   - The DEC-044 note "chưa có hiệu lực" carries the citation of its document. It is never labelled verified without a source.
+2. **Item 2 stays off.** Its numbers are recorded; no pull request for its code.
+3. **The version item goes on until 2026-12-14** (DEC-047 hard date).
+   - REL-106 is investigated first.
+   - The `repro_hv4_dev` grader stops counting a correct extra value as a conflict (RH-001). Recorded like DEC-046, as DEC-049.
+4. **UAT runs one configuration per job** (1 configuration × 100 questions), so that no job reaches the 340-minute limit.
+   - Base and flag then run in different jobs of the same commit, workflow and model.
+   - This replaces DEC-016's "baseline and candidates in one job" for UAT only. UAT stays a regression check, read by suite totals with the noise list.
+5. **Pilot of 2026-12-17 to 23** (10 people), after the version item and ready before 2026-12-16:
+   - **Stack:** its own, `eaka-pilot`, on the 14 corpus v3 documents. Never shared with `eaka-corpusv3`, whose data is the measured set.
+   - **Accounts:** `p01.pilot@example.test` to `p10.pilot@example.test`, with the permissions of the 10 corpus v3 accounts in this order: staff, other, manager, hr, payroll, legal, hiring, investigator, ceo, chro. Passwords come from environment variables and go to one file outside the repository for the owner, never to a log.
+   - **Access from other machines:** two options (the laptop's LAN address, or a tunnel), each with its security risks and the `FRONTEND_SERVER_NAMES` / nginx changes. Nothing is exposed until the owner chooses.
+   - **Final check:** the `check_demo --matrix` equivalent for the 10 pilot accounts, the 5 per 60 s login limit, and `pilot_report.py`.
+6. **Volumes** `eaka-corpusv3_*` and `eaka-repro_*` are kept until the end of December.
