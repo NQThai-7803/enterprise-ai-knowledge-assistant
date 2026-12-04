@@ -89,6 +89,14 @@ def test_table_items_name_the_confusable_cell_they_state() -> None:
     assert graded["category"] == "wrong" and graded["confusable_stated"] == ["48"]
 
 
+def test_a_value_repeated_from_the_question_is_not_a_conflict() -> None:
+    asked = item(required=["16:30"], question="Ca kho mở 7h30, đóng cửa khi nào?")
+    graded = grade_item(asked, result("Kho mở 07:30 và đóng 16:30. [1]"))
+    other = grade_item(asked, result("Kho mở 06:15 và đóng 16:30. [1]"))
+    assert graded["category"] == "correct" and graded["conflicting"] == []
+    assert other["conflicting"] == ["6:15 time"]
+
+
 def test_a_bare_table_cell_is_stated_in_any_scale_but_not_inside_a_code() -> None:
     wanted = item(required=["N4", "38"], attributes=["table"],
                   note="Ô dễ nhầm: sàn 28, trần 48 (N4); trung vị N3 là 25.")  # fmt: skip

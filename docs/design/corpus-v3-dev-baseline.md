@@ -93,6 +93,13 @@ By group and attribute (correct / false refusal / false answer + wrong / leak):
 
 No default is changed by this measurement.
 
+## After the grader correction for DEV3-019 (DEC-046, 2026-12-03)
+
+- **The correction:** a value the question gives is no longer a conflict when the answer repeats it. Only DEV3-019 moves, from wrong to correct, in all 4 runs.
+- **Now:**
+  - base: 39 correct / 24 false refusals / 17 false answers + wrong / 0 leaks;
+  - unitless: 43 / 20 / 17 / 0.
+
 ## After the DEV3-047 gold correction (DEC-045, 2026-12-03)
 
 - **The correction:** the owner removed the grade label from the required values of DEV3-047, after these results, because the question does not ask for it.

@@ -1,5 +1,10 @@
 # Project Status
 
+## Plan to the freeze (DEC-047) -- 2026-12-03
+
+- **Order:** items 1 and 2 of the verified-label design, then the version item (hard date 2026-12-14). Each sits behind its own flag, off by default.
+- **Corpus v3 dev after the DEV3-019 grader fix (DEC-046):** base 39 correct, unitless (default) 43; false answers + wrong 17 both; leaks 0.
+
 ## Pilot operations report -- 2026-12-03
 
 - **Added:** `scripts/ops/pilot_report.py`, run with `docker compose run --rm --no-deps -v ./scripts:/app/scripts:ro api python scripts/ops/pilot_report.py --from 2026-12-17 --to 2026-12-23`.
