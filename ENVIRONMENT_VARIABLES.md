@@ -278,6 +278,7 @@ RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED=false
 RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED=true
 RAG_RESTORE_SOURCE_DIACRITICS_ENABLED=true
 RAG_DEDUPE_CLAIM_ANSWERS_ENABLED=true
+RAG_VERSION_AWARE_ENABLED=false
 ```
 
 Retrieval variable rules:
@@ -312,6 +313,11 @@ Retrieval variable rules:
   - `GET /health/ready` reports `retrieval_as_of_date` and `retrieval_as_of_source` (`EVAL_AS_OF_DATE` or `system`), and every eval run records them (`scripts/eval/reranker_check.py`).
   - It does nothing for documents without effective dates, such as corpus V2 and the RBAC fixtures.
   - Design: `docs/design/document-authority.md`.
+- `RAG_VERSION_AWARE_ENABLED` (boolean, default `false`; DEC-047 version item, DEC-044, DEC-048, 2026-12-04). Simple path only:
+  - **Source block:** a source with an effective date, or one of two versions (it supersedes or is superseded), shows its code, version, department (only DEPARTMENT-scoped documents have one), dates, and status on the reference date (`retrieval_as_of`). Any other source has no such line: it would say nothing about a version and only moves the prompt (REL-106, DEC-048).
+  - **Two retrieved versions of one document:** only the one that applies stays. Only documents already retrieved for the user are compared.
+  - **An answer that cites a document not yet in force** ends with the paragraph "Lưu ý: <mã> chưa có hiệu lực, áp dụng từ <ngày> [n].", where [n] is that document's citation (DEC-048).
+  - **Eval:** `EVAL_VERSION_AWARE=true` in `scripts/eval/compose.uat-eval.yaml`.
 - `RAG_DETERMINISTIC_ROUTE_MODE` (`legacy`, `strict` or `off`; default `strict` since FIX 1, DEC-010; set `legacy` to roll back): the condition copier `_structured_condition_value_answer`, before and after the LLM. `strict` matches cues as whole words on text that keeps its diacritics and requires the chosen source span to share the question's topic. `off` removes this branch. The other deterministic branches are not affected.
 - `RAG_REPAIR_AFTER_LLM_REFUSAL_ENABLED` (boolean, default `false` since DEC-011; FIX 2 group 1): `true` restores the old behaviour. `false` stops the deterministic repair once the LLM has refused in the request. A repair after the validator rejects an LLM answer still runs.
 - `RAG_ANSWER_UNIT_GUARD_ENABLED` (boolean, default `true` since DEC-011; FIX 2 group 2): `false` restores the old behaviour. With `true`, "đồng ý" no longer makes a question a money question, and an answer to "bao nhiêu <unit>" must hold a number with that unit, on every route. An answer saying the documents do not specify the value is exempt.

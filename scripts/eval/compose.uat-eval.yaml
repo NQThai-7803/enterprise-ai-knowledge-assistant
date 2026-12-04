@@ -68,6 +68,7 @@ services:
       RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED: ${EVAL_COMPLETENESS_NUMBERS:-true}
       RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED: ${EVAL_KEEP_FIRST_ANSWER:-false}
       RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED: ${EVAL_RETRY_KEEPS_VALUES:-true}
+      RAG_VERSION_AWARE_ENABLED: ${EVAL_VERSION_AWARE:-false}  # DEC-047 version item
       # PROMPT 6 ablations (scripts/diagnostics/ablation_patches.py); inert by default.
       PYTHONPATH: /app/scripts/diagnostics/ablation_site:/app
       EVAL_ABLATION: ${EVAL_ABLATION:-}

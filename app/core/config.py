@@ -214,6 +214,12 @@ class Settings(BaseSettings):
     # DEC-042 direction 1, simple path only: validator rules corrected where they rejected right
     # drafts, and every amount, number of days and rate of a claim checked against its source.
     rag_validator_v2_enabled: bool = False
+    # DEC-047 version item (DEC-044), simple path: a source with dates or another version
+    # shows its code, version, department, dates and status on the reference date; of two
+    # retrieved versions of one document only the one that applies stays; an answer citing
+    # a document not yet in force gets the note "chưa có hiệu lực, áp dụng từ <ngày>"
+    # with that document's citation (DEC-048).
+    rag_version_aware_enabled: bool = False
     # s5: the per-claim relevance check scores (question or part, cited sentence) with this
     # cross-encoder instead of e5 (DEC-027); loaded on first use from reranker_model_cache_path.
     rag_simple_claim_cross_encoder_enabled: bool = False

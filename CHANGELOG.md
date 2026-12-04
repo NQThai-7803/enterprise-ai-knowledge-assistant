@@ -6,6 +6,16 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Version-aware answers -- 2026-12-04
+
+- **Added (DEC-047 version item, DEC-044, DEC-048):** `RAG_VERSION_AWARE_ENABLED`, off by default. Simple path:
+  - a source with dates or another version shows its code, version, department, dates and status on the reference date;
+  - of two retrieved versions of one document, only the one that applies stays;
+  - an answer citing a document not yet in force ends with a note that carries that document's citation.
+- **REL-106:** the metadata line on a source without dates or versions moved the answer to the next sentence of the same source. Such sources no longer get the line.
+- **Measured** (`docs/eval/runs/dec048-label-version.md`): corpus v3 dev 43 / 20 / 17 / 0 → 45 / 19 / 16 / 0 in both rounds; group E 1 → 2; dev sets and `repro_hv4_dev` unchanged; leaks 0.
+- **Tests:** `tests/unit/test_version_aware_answers.py`, `tests/integration/test_document_version_facts.py`.
+
 ### Uncited sentences labelled unverified -- 2026-12-04
 
 - **Added (DEC-048 item 1, reduced):** `RAG_UNCITED_UNVERIFIED_ENABLED`, off by default. In an answer's segments a sentence without a citation is "unverified"; the answer text, citations and status do not change.
