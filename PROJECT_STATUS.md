@@ -1,5 +1,13 @@
 # Project Status
 
+## repro_hv4_dev -- 2026-12-04
+
+- **Set:** 11 items on 7 self-made PDFs from the testers' reproduction steps, on its own stack `eaka-repro`.
+- **Base, 2 rounds identical:** 6 correct, 2 false refusals, 3 wrong, 0 leaks.
+  - Reproduced: HV4-F3 (a car's hourly fee given for a motorbike), SEC06-F1 (an HTML script and an invented "system prompt" stated in answers), HV4-F6 (form questions refused).
+  - Not reproduced with these documents: HV4-F1, F2, F4, F5 (right on main).
+- **Grader (DEC-049):** a value the gold lists as also correct is not a conflict.
+
 ## Items 1 and 2 measured; owner decisions (DEC-048) -- 2026-12-04
 
 - **Item 1** (partial answers): false answers + wrong up on corpus v3 dev (17 → 19) and on the dev sets (16/14 → 20/17). Reduced to the label of uncited sentences.

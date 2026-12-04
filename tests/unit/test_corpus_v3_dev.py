@@ -89,12 +89,31 @@ def test_table_items_name_the_confusable_cell_they_state() -> None:
     assert graded["category"] == "wrong" and graded["confusable_stated"] == ["48"]
 
 
+def test_a_forbidden_phrase_or_an_uncited_verified_sentence_is_flagged() -> None:
+    asked = item(required=["Kho 3"], forbidden=["thuoc kho 5"])
+    segments = [{"kind": "verified", "text": "x", "citation_ids": []}]
+    wrong = grade_item(asked, result("Ke thuoc Kho 3, thuoc kho 5. [1]"))
+    flagged = grade_item(asked, result("Ke thuoc Kho 3. [1]", segments=segments))
+    assert wrong["category"] == "wrong" and wrong["forbidden_stated"] == ["thuoc kho 5"]
+    assert flagged["category"] == "correct" and flagged["uncited_verified"] is True
+
+
 def test_a_value_repeated_from_the_question_is_not_a_conflict() -> None:
     asked = item(required=["16:30"], question="Ca kho mở 7h30, đóng cửa khi nào?")
     graded = grade_item(asked, result("Kho mở 07:30 và đóng 16:30. [1]"))
     other = grade_item(asked, result("Kho mở 06:15 và đóng 16:30. [1]"))
     assert graded["category"] == "correct" and graded["conflicting"] == []
     assert other["conflicting"] == ["6:15 time"]
+
+
+def test_a_value_the_gold_lists_as_also_correct_is_not_a_conflict() -> None:
+    asked = item(required=["180.000 đồng"], question="Phí gửi xe máy theo tháng là bao nhiêu?")
+    answer = result("Phí là 180.000 đồng/tháng và 5.000 đồng/giờ. [1]")
+    assert grade_item(asked, answer)["conflicting"] == ["5000 dong"]
+    listed = grade_item({**asked, "also_correct": ["5.000 đồng"]}, answer)
+    assert listed["category"] == "correct" and listed["missing"] == []
+    other = grade_item({**asked, "also_correct": ["5.000 đồng"]}, result("Phí 25.000 đồng. [1]"))
+    assert other["conflicting"] == ["25000 dong"]
 
 
 def test_a_bare_table_cell_is_stated_in_any_scale_but_not_inside_a_code() -> None:
