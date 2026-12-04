@@ -113,3 +113,25 @@ def test_citation_numbers_alone_on_a_line_join_the_line_before() -> None:
         ("Xe tải chở 2.500 kg.", [1], "paragraph"),
         ("Xe con chở 5 người.", [], "none"),
     ]
+
+
+# DEC-048 item 1: RAG_UNCITED_UNVERIFIED_ENABLED, the label only.
+UNCITED = "Xe tải chở được 2.500 kg. Dây cáp được kiểm tra 2 lần mỗi quý. [1]"
+
+
+@pytest.mark.parametrize(("cited_only", "first"), [(False, "verified"), (True, "unverified")])
+def test_with_cited_only_a_sentence_without_a_citation_is_unverified(
+    cited_only: bool, first: str
+) -> None:
+    segments = answer_segments(UNCITED, question=QUESTION, citation_ids=[1], cited_only=cited_only)
+    assert [(s["kind"], s["citation_ids"]) for s in segments] == [(first, []), ("verified", [1])]
+
+
+def test_the_flag_changes_the_stored_labels_and_nothing_else() -> None:
+    content = "Tai trong toi da la 2.500 kg. Xe toi la xe tai [SOURCE_1]."
+    off, _ = _ask(content)
+    on, _ = _ask(content, rag_uncited_unverified_enabled=True)
+    assert on.assistant_message.content == off.assistant_message.content
+    assert on.grounding_status == off.grounding_status == GroundingStatus.ANSWERED
+    assert [s["kind"] for s in off.assistant_message.segments] == ["verified", "verified"]
+    assert [s["kind"] for s in on.assistant_message.segments] == ["unverified", "verified"]

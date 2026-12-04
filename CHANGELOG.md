@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Uncited sentences labelled unverified -- 2026-12-04
+
+- **Added (DEC-048 item 1, reduced):** `RAG_UNCITED_UNVERIFIED_ENABLED`, off by default. In an answer's segments a sentence without a citation is "unverified"; the answer text, citations and status do not change.
+- **Measured** (`docs/eval/runs/dec048-label-version.md`): answer text equal to base on all 80 corpus v3 dev items; uncited sentences labelled verified 2 → 0 on corpus v3 dev and on `repro_hv4_dev`; no change on the dev sets in both rounds; leaks 0.
+- **Tests:** `tests/unit/test_answer_segments.py`.
+
 ### Items 1 and 2 measured; owner decisions -- 2026-12-04
 
 - **Docs:** `docs/eval/runs/dec047-items-1-2.md` records the items 1 and 2 batch of 2026-12-03 (corpus v3 dev and the 6 dev sets). DEC-048 records the owner's decisions: item 1 reduced to its label, item 2 kept off, the version item continued, UAT one configuration per job, and the pilot stack.

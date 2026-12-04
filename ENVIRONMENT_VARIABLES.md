@@ -272,6 +272,7 @@ RAG_SIMPLE_CLAIM_CROSS_ENCODER_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
 RAG_SIMPLE_CLAIM_CROSS_ENCODER_MIN_SCORE=-4.2
 RAG_NUMBER_NORMALIZATION_ENABLED=false
 RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED=true
+RAG_UNCITED_UNVERIFIED_ENABLED=false
 RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED=true
 RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED=false
 RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED=true
@@ -342,6 +343,10 @@ Retrieval variable rules:
   - A claim's value is supported when the source writes it with the same unit or with no unit, as in a table whose unit is in its header.
   - It still contradicts when no value of the claim is supported, or when every value the claim gives with a unit is missing from the source.
   - Eval: `EVAL_UNITLESS_NUMBERS` in `scripts/eval/compose.uat-eval.yaml`, `true` by default; `false` measures the old behaviour.
+- `RAG_UNCITED_UNVERIFIED_ENABLED` (boolean, default `false`; DEC-048 item 1, 2026-12-04, `docs/design/verified-label-and-attribution.md`):
+  - In the segments of an answer, a sentence without a citation is "unverified" instead of "verified". A sentence that names an unverified part stays "unverified" as before.
+  - Only the label changes: the answer text, its citations and its status do not. A sentence whose marker ends the next sentence ("A. B [1]") is labelled "unverified".
+  - Eval: `EVAL_UNCITED_UNVERIFIED=true` in `scripts/eval/compose.uat-eval.yaml`.
 - FIX 4 (i), the retry forced by the completeness checks (all boolean; measured in one batch per set, `docs/eval/runs/fix4-completeness.md`):
   - `RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED` (default `true` since the c1+c3 batch of 2026-11-14: with the retry flag on, it fixes FR2-E01 and changes nothing else): in the numeric-unit check a thousands-grouped number (`2.500 kg`) is one number when the sources hold that value, not `2` and `500`.
   - `RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED` (default `false`; adds a false answer on `false_refusal_dev_v1`, FR-A10): when the first answer passed citation and claim validation and was rejected only for its form (yes/no polarity, quantity number, numeric unit), and the retry fails, refuses or is still incomplete, the first answer is returned instead of NO_ANSWER. Content reasons (mismatched rows, missing names, placeholders) are not covered.
