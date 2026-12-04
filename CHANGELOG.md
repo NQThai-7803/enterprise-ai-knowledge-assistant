@@ -11,6 +11,26 @@ Format follows a simplified Keep a Changelog style.
 - **Added (eval, DEC-047):** `repro_hv4_dev`, 11 items on 7 self-made PDFs (`eval-data/repro-hv4`) built from the testers' 2026-11-28 reproduction steps, run on its own stack. The corpus v3 dev grader reports forbidden phrases stated and uncited sentences labelled verified.
 - **Fixed (eval, DEC-049):** a value the gold lists as also correct is not a conflict. RH-001 lists the hourly fee; amendment recorded in the set.
 
+### Version-aware answers -- 2026-12-04
+
+- **Added (DEC-047 version item, DEC-044, DEC-048):** `RAG_VERSION_AWARE_ENABLED`, off by default. Simple path:
+  - a source with dates or another version shows its code, version, department, dates and status on the reference date;
+  - of two retrieved versions of one document, only the one that applies stays;
+  - an answer citing a document not yet in force ends with a note that carries that document's citation.
+- **REL-106:** the metadata line on a source without dates or versions moved the answer to the next sentence of the same source. Such sources no longer get the line.
+- **Measured** (`docs/eval/runs/dec048-label-version.md`): corpus v3 dev 43 / 20 / 17 / 0 → 45 / 19 / 16 / 0 in both rounds; group E 1 → 2; dev sets and `repro_hv4_dev` unchanged; leaks 0.
+- **Tests:** `tests/unit/test_version_aware_answers.py`, `tests/integration/test_document_version_facts.py`.
+
+### Uncited sentences labelled unverified -- 2026-12-04
+
+- **Added (DEC-048 item 1, reduced):** `RAG_UNCITED_UNVERIFIED_ENABLED`, off by default. In an answer's segments a sentence without a citation is "unverified"; the answer text, citations and status do not change.
+- **Measured** (`docs/eval/runs/dec048-label-version.md`): answer text equal to base on all 80 corpus v3 dev items; uncited sentences labelled verified 2 → 0 on corpus v3 dev and on `repro_hv4_dev`; no change on the dev sets in both rounds; leaks 0.
+- **Tests:** `tests/unit/test_answer_segments.py`.
+
+### Items 1 and 2 measured; owner decisions -- 2026-12-04
+
+- **Docs:** `docs/eval/runs/dec047-items-1-2.md` records the items 1 and 2 batch of 2026-12-03 (corpus v3 dev and the 6 dev sets). DEC-048 records the owner's decisions: item 1 reduced to its label, item 2 kept off, the version item continued, UAT one configuration per job, and the pilot stack.
+
 ### Owner decisions on the design, and the DEV3-019 grader -- 2026-12-03
 
 - **Fixed (eval, DEC-046):** the corpus v3 dev grader passes the question to the value check, so a value the question gives is not a conflict. Re-graded: base 39 / 24 / 17 / 0, unitless 43 / 20 / 17 / 0.

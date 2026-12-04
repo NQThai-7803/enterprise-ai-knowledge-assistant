@@ -5,9 +5,9 @@ import logging
 import math
 import re
 import unicodedata
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import combinations
 from time import perf_counter
@@ -107,9 +107,11 @@ from app.observability.metrics import (
 from app.repositories import (
     chat_message_repository,
     chat_session_repository,
+    document_repository,
     message_citation_repository,
 )
-from app.retrieval.authority import answer_document_filter
+from app.repositories.document_repository import VersionFacts
+from app.retrieval.authority import answer_document_filter, retrieval_as_of
 from app.retrieval.base import HybridRetrievalService
 from app.retrieval.errors import RetrievalError, RetrievalFailureCode
 from app.retrieval.evidence_quality import (
@@ -1484,6 +1486,7 @@ class GroundedAnswerService:
         the reason, else NO_ANSWER. No deterministic route, no low-alignment
         filter, no completeness or responsiveness check, no repair after the LLM."""
         hits: tuple[HybridRetrievalHit, ...] = ()
+        facts: dict[UUID, VersionFacts] = {}
         if _should_retrieve_internal_context(self.settings):
             try:
                 result = await self.hybrid_retrieval_service.retrieve(
@@ -1495,8 +1498,12 @@ class GroundedAnswerService:
                 )
             except Exception as exc:
                 raise self._retrieval_failure(exc) from exc
+            ranked = result.hits
+            if self.settings.rag_version_aware_enabled:
+                facts = await self._version_facts({hit.document_id for hit in ranked})
+                ranked = _versions_that_apply(ranked, facts, as_of=retrieval_as_of()[0])
             hits = _simple_select_hits(
-                result.hits,
+                ranked,
                 selection=self.settings.rag_prompt_chunk_selection,
                 question=grounding_question,
             )
@@ -1516,6 +1523,10 @@ class GroundedAnswerService:
         )
         if not source_registry.sources:
             return self._simple_no_answer("no_sources")
+        if facts:
+            source_registry = _with_version_notes(
+                source_registry, facts, as_of=retrieval_as_of()[0]
+            )
         messages = build_simple_grounded_prompt(
             question=grounding_question,
             source_registry=source_registry,
@@ -1546,7 +1557,7 @@ class GroundedAnswerService:
                     current_user=current_user,
                 )
                 if isinstance(outcome, _AnswerDraft):
-                    return outcome
+                    return _with_not_in_force_note(outcome, facts)
                 reason, retry_text = outcome
                 if retry_text is None or attempt == 2:
                     break
@@ -1576,6 +1587,10 @@ class GroundedAnswerService:
             close_provider = getattr(provider, "aclose", None)
             if self.close_llm_provider_after_generate and close_provider is not None:
                 await close_provider()
+
+    async def _version_facts(self, document_ids: set[UUID]) -> dict[UUID, VersionFacts]:
+        async with self.session_provider() as session:
+            return await document_repository.version_facts_by_id(session, document_ids)
 
     async def _simple_validate(
         self,
@@ -3130,7 +3145,11 @@ class GroundedAnswerService:
                     completion_tokens=draft.completion_tokens,
                     created_at=assistant_created_at,
                     grounding_status=draft.grounding_status.value,
-                    segments=_draft_segments(draft, question=question),
+                    segments=_draft_segments(
+                        draft,
+                        question=question,
+                        cited_only=self.settings.rag_uncited_unverified_enabled,
+                    ),
                 )
                 flush = getattr(session, "flush", None)
                 if flush is not None:
@@ -3223,7 +3242,11 @@ class GroundedAnswerService:
                     draft.completion_tokens
                 )
                 assistant_message.grounding_status = draft.grounding_status.value
-                assistant_message.segments = _draft_segments(draft, question=question)
+                assistant_message.segments = _draft_segments(
+                    draft,
+                    question=question,
+                    cited_only=self.settings.rag_uncited_unverified_enabled,
+                )
                 assistant_message.status = ChatMessageStatus.COMPLETED.value
                 user_message.status = ChatMessageStatus.COMPLETED.value
                 await session.flush()
@@ -3322,13 +3345,16 @@ def check_question_length(question: str, *, settings: Settings) -> None:
         raise ChatQuestionTooLongError(settings.retrieval_max_query_characters)
 
 
-def _draft_segments(draft: _AnswerDraft, *, question: str) -> list[dict[str, object]] | None:
+def _draft_segments(
+    draft: _AnswerDraft, *, question: str, cited_only: bool = False
+) -> list[dict[str, object]] | None:
     if draft.grounding_status != GroundingStatus.ANSWERED:
         return None
     return answer_segments(
         draft.content,
         question=question,
         citation_ids=(getattr(c, "citation_order", None) for c in draft.citations),
+        cited_only=cited_only,
     )
 
 
@@ -5812,10 +5838,11 @@ _DISPLAY_MARKERS_AFTER_STOP = re.compile(r"([.!?])((?:[ \t]*\[\d+\])+)")
 
 
 def answer_segments(
-    content: str, *, question: str, citation_ids: Iterable[int]
+    content: str, *, question: str, citation_ids: Iterable[int], cited_only: bool = False
 ) -> list[dict[str, object]]:
     """BR-3: the displayed answer cut into sentences as s1 cuts a draft. A sentence naming an
-    unverified part (`_names_unverified_part`) is "unverified", any other "verified"; each keeps
+    unverified part (`_names_unverified_part`) is "unverified", and so is one without a
+    citation when `cited_only` (DEC-048); any other "verified". Each keeps
     the citation numbers it shows (only real ones) as citation_ids, and its text without them.
     BR-12: break_after is the whitespace up to the next segment: "none" (same line), "line" (one
     line break) or "paragraph" (two or more); the last segment's is "none"."""
@@ -5839,7 +5866,7 @@ def answer_segments(
         if segments:
             segments[-1]["break_after"] = _segment_break(gap)
         gap = ""
-        unverified = _names_unverified_part(text, question=question)
+        unverified = _names_unverified_part(text, question=question) or (cited_only and not ids)
         segments.append(
             {
                 "kind": "unverified" if unverified else "verified",
@@ -5896,6 +5923,104 @@ def _question_word_overlap(question: str, text: str) -> int:
 
 def _simple_claim_labels(claim: str) -> tuple[str, ...]:
     return tuple(m.strip("[]") for m in parse_citation_markers(claim).ordered_unique_markers)
+
+
+_NOT_IN_FORCE_NOTE = "Lưu ý: {label} chưa có hiệu lực, áp dụng từ {date} [{order}]."
+
+
+def _versions_that_apply(
+    hits: Sequence[HybridRetrievalHit], facts: Mapping[UUID, VersionFacts], *, as_of: date
+) -> tuple[HybridRetrievalHit, ...]:
+    """DEC-044: of two retrieved versions of one document (one supersedes the other), the
+    one that applies on `as_of`: the new one once in force, else the old one. Only documents
+    already retrieved for the user are compared."""
+    present = {hit.document_id for hit in hits}
+    dropped: set[UUID] = set()
+    for document_id in present:
+        fact = facts.get(document_id)
+        if fact is None or fact.supersedes_id not in present:
+            continue
+        if fact.effective_from is not None and fact.effective_from > as_of:
+            dropped.add(document_id)
+        else:
+            dropped.add(fact.supersedes_id)
+    return tuple(hit for hit in hits if hit.document_id not in dropped)
+
+
+def _version_note(fact: VersionFacts, *, as_of: date) -> str:
+    def shown(day: date | None) -> str:
+        return day.strftime("%d/%m/%Y") if day else "-"
+
+    if fact.effective_from is not None and fact.effective_from > as_of:
+        status = "not yet in force"
+    elif fact.effective_to is not None and fact.effective_to < as_of:
+        status = "no longer in force"
+    else:
+        status = "in force"
+    label = " ".join(filter(None, (fact.code, f"v{fact.version}" if fact.version else None)))
+    return "; ".join(
+        filter(
+            None,
+            (
+                label or None,
+                f"department: {fact.department}" if fact.department else None,
+                f"in force from {shown(fact.effective_from)} to {shown(fact.effective_to)}",
+                f"status on {shown(as_of)}: {status}",
+                f"lifecycle: {fact.lifecycle}",
+            ),
+        )
+    )
+
+
+def _with_version_notes(
+    registry: PromptSourceRegistry, facts: Mapping[UUID, VersionFacts], *, as_of: date
+) -> PromptSourceRegistry:
+    """Only a document with dates, or one of two versions, gets the note: for any other the
+    line says nothing about its version and only moves the prompt (DEC-048)."""
+    replaced = {fact.supersedes_id for fact in facts.values()}
+
+    def noted(document_id: UUID) -> bool:
+        fact = facts.get(document_id)
+        return fact is not None and bool(
+            fact.effective_from or fact.effective_to or fact.supersedes_id
+            or document_id in replaced
+        )  # fmt: skip
+
+    return replace(
+        registry,
+        sources=tuple(
+            replace(source, document_note=_version_note(facts[source.document_id], as_of=as_of))
+            if noted(source.document_id)
+            else source
+            for source in registry.sources
+        ),
+    )
+
+
+def _with_not_in_force_note(
+    draft: _AnswerDraft, facts: Mapping[UUID, VersionFacts]
+) -> _AnswerDraft:
+    """DEC-044: an answer citing a document not yet in force says so, with its date. The note
+    carries that document's citation (DEC-048), so it is never a "verified" line without one."""
+    if not facts or draft.grounding_status != GroundingStatus.ANSWERED:
+        return draft
+    as_of = retrieval_as_of()[0]
+    notes: dict[UUID, str] = {}
+    for citation in draft.citations:
+        document_id = getattr(citation, "document_id", None)
+        order = getattr(citation, "citation_order", None)
+        fact = facts.get(document_id)
+        if document_id in notes or fact is None or order is None:
+            continue
+        if fact.effective_from is not None and fact.effective_from > as_of:
+            version = fact.version and f"v{fact.version}"
+            label = " ".join(filter(None, (fact.code or fact.title, version)))
+            notes[document_id] = _NOT_IN_FORCE_NOTE.format(
+                label=label, date=fact.effective_from.strftime("%d/%m/%Y"), order=order
+            )
+    if not notes:
+        return draft
+    return replace(draft, content=f"{draft.content.rstrip()}\n\n{' '.join(notes.values())}")
 
 
 def _simple_drop_claims(

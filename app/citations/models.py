@@ -28,6 +28,8 @@ class PromptSource:
     keyword_score: float | None = None
     # The text opens with the previous chunk's token overlap, maybe inside a word (excerpt only).
     starts_mid_word: bool = False
+    # DEC-047 version item: code, version, department, dates and status on the reference date.
+    document_note: str | None = None
 
     def __post_init__(self) -> None:
         if _SOURCE_MARKER_RE.fullmatch(self.marker) is None:
