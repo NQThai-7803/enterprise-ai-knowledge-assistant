@@ -1377,7 +1377,9 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
    - **The 6 dev sets:** no change in both rounds for either flag. Not run with both on. They cannot differ:
      - no document of these sets has dates or another version, so the version flag leaves their prompts as base's;
      - the label flag changes no text.
-   - **UAT:** tracked only (DEC-026). The same two reasons hold, and round 1 varied only by the noise between jobs (66-70 correct). Round 2 was still running when this was written; it is recorded in the run file.
+   - **UAT:** tracked only (DEC-026). The same two reasons hold.
+     - False answers + wrong per round: base 11 / 9, label 8 / 9, version 10 / 9.
+     - The two base jobs themselves differ on 6 questions, and on the text of 34.
 4. **Pilot access: Tailscale Funnel**, `https://eaka.<tailnet>.ts.net`.
    - **Public:** unlike option B1 (tailnet only), Funnel publishes the login page on the internet while it is open. Risks: `docs/ops/pilot-access-options.md`.
    - **Name:** in `FRONTEND_SERVER_NAMES` and `TRUSTED_HOSTS` of `eaka-pilot`. It lives in the pilot clone's `.env`, never in the repository, which is public.
