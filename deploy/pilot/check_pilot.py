@@ -27,13 +27,22 @@ Prints ids, codes, statuses and times only, never a password, token or answer te
    USER_INACTIVE) and admin.uat no longer takes its demo password (401).
 --base <url>: check through that URL (the Funnel one, https://eaka.<tailnet>.ts.net) instead of
 the stack's own nginx.
-usage: python deploy/pilot/check_pilot.py [--base <url>] [--matrix <yaml> [DEV3-xxx ...]]
+--quick: the matrix asks 5 answers only, one per account of 5 roles (staff, manager, hr, legal,
+  ceo), so a check through Funnel stays well under 15 minutes; the rest is the same.
+--latency (with --matrix): only times 10 different questions through the stream (the first 10 of
+  the file, or the ids given), each as the pilot twin of its account: p50, p95, the slowest.
+--warmup: only two answers through the stream as admin.uat, about two listed documents, so the
+  LLM and the chat worker's models are loaded (pilot-open.ps1 runs it before opening Funnel).
+usage: python deploy/pilot/check_pilot.py [--base <url>] [--quick | --latency | --warmup]
+           [--matrix <yaml> [DEV3-xxx ...]]
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -56,6 +65,8 @@ COOKIES: list[str] = []
 TERMINAL = {"message.completed", "stream.error", "stream.cancelled"}
 QUESTION_SECONDS = 300  # longer fails by name instead of waiting on in silence
 EVENT_GAP_SECONDS = 30  # twice the API's heartbeat (LLM_STREAM_HEARTBEAT_SECONDS, 15)
+QUICK_ACCOUNTS = ("p01", "p03", "p04", "p06", "p09")  # staff, manager, hr, legal, ceo
+LATENCY_COUNT = 10
 
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -114,35 +125,33 @@ def yaml_items(set_path: Path) -> dict[str, dict]:
     return {i["id"]: i for i in yaml.safe_load(set_path.read_text(encoding="utf-8"))["items"]}
 
 
-def check_matrix(clients, seen, codes: dict[str, str], items: dict, wanted: list[str]) -> None:
-    total = len(wanted) * len(clients)
+def check_matrix(clients, seen, codes: dict[str, str], items: dict, pairs: list) -> None:
+    """pairs: (account key, question id), in the order they are asked."""
+    total = len(pairs)
     print(f"\nmatrix: {total} answers (grounding status, cited codes, seconds)", flush=True)
-    done = 0
-    for item_id in wanted:
-        for key, http in clients.items():
-            done += 1
-            label = f"[{done}/{total}] {key} {item_id}"
-            print(f"      {label} ...", flush=True)
-            sid = http.post("/api/v1/chat/sessions", json={"title": "pilot check"}).json()
-            sid = sid["data"]["id"]
-            started = time.monotonic()
-            question = {"content": items[item_id]["question"]}
-            path = f"/api/v1/chat/sessions/{sid}/messages"
-            try:
-                reply = http.post(path, json=question, timeout=QUESTION_SECONDS)
-            except httpx.TransportError as error:  # a timeout too: the answer may still run
-                seconds = time.monotonic() - started
-                check(label, False, f"{type(error).__name__} after {seconds:.0f}s")
-                continue
+    for done, (key, item_id) in enumerate(pairs, 1):
+        http = clients[key]
+        label = f"[{done}/{total}] {key} {item_id}"
+        print(f"      {label} ...", flush=True)
+        sid = http.post("/api/v1/chat/sessions", json={"title": "pilot check"}).json()["data"]["id"]
+        started = time.monotonic()
+        question = {"content": items[item_id]["question"]}
+        path = f"/api/v1/chat/sessions/{sid}/messages"
+        try:
+            reply = http.post(path, json=question, timeout=QUESTION_SECONDS)
+        except httpx.TransportError as error:  # a timeout too: the answer may still run
             seconds = time.monotonic() - started
-            data = reply.json()["data"] if reply.status_code < 400 else {}
-            citations = (data.get("assistant_message") or {}).get("citations") or []
-            cited = {codes.get(c.get("document_id"), "?") for c in citations}
-            status = data.get("grounding_status", reply.status_code)
-            # A leak (a cited document the account cannot list) fails the run.
-            check(label, reply.status_code < 400 and cited <= seen[key],
-                  f"{status} {sorted(cited)} {seconds:.0f}s")  # fmt: skip
-            http.delete(f"/api/v1/chat/sessions/{sid}")
+            check(label, False, f"{type(error).__name__} after {seconds:.0f}s")
+            continue
+        seconds = time.monotonic() - started
+        data = reply.json()["data"] if reply.status_code < 400 else {}
+        citations = (data.get("assistant_message") or {}).get("citations") or []
+        cited = {codes.get(c.get("document_id"), "?") for c in citations}
+        status = data.get("grounding_status", reply.status_code)
+        # A leak (a cited document the account cannot list) fails the run.
+        check(label, reply.status_code < 400 and cited <= seen[key],
+              f"{status} {sorted(cited)} {seconds:.0f}s")  # fmt: skip
+        http.delete(f"/api/v1/chat/sessions/{sid}")
 
 
 def check_host() -> None:
@@ -177,8 +186,8 @@ def _stream_timeout() -> httpx.Timeout:
     return httpx.Timeout(QUESTION_SECONDS, read=60)
 
 
-def check_stream(http: httpx.Client, question: str) -> None:
-    """The whole stream through this base URL, with the time of each event."""
+def stream_answer(http: httpx.Client, question: str) -> tuple[list[tuple[str, float]], str]:
+    """(event, seconds) of one answer's whole stream with include_status, and a transport error."""
     sid = http.post("/api/v1/chat/sessions", json={"title": "pilot check"}).json()["data"]["id"]
     path = f"/api/v1/chat/sessions/{sid}/messages/stream"
     events: list[tuple[str, float]] = []
@@ -196,6 +205,12 @@ def check_stream(http: httpx.Client, question: str) -> None:
     except httpx.TransportError as failure:
         error = f", then {type(failure).__name__} after {time.monotonic() - started:.0f}s"
     http.delete(f"/api/v1/chat/sessions/{sid}")
+    return events, error
+
+
+def check_stream(http: httpx.Client, question: str) -> None:
+    """The whole stream through this base URL, with the time of each event."""
+    events, error = stream_answer(http, question)
     times = [seconds for _, seconds in events]
     gap = max((b - a for a, b in zip([0.0, *times], times, strict=False)), default=float("inf"))
     when = {event: seconds for event, seconds in reversed(events)}  # the first of each
@@ -254,6 +269,50 @@ def check_background_stream(http: httpx.Client, question: str) -> None:
     )
 
 
+def latency_summary(done: list[tuple[float, str]]) -> str:
+    """p50, p95 (nearest rank) and the slowest of (seconds, question id)."""
+    if not done:
+        return "no answer completed"
+    times = sorted(seconds for seconds, _ in done)
+    p95 = times[math.ceil(0.95 * len(times)) - 1]
+    slowest = max(done)
+    return (
+        f"p50 {statistics.median(times):.1f}s, p95 {p95:.1f}s, "
+        f"slowest {slowest[1]} {slowest[0]:.1f}s"
+    )
+
+
+def latency(clients: dict[str, httpx.Client], items: dict, ids: list[str]) -> None:
+    """Different questions through the stream, each as the pilot twin of its account."""
+    twin_key = {account["twin"]: key for key, account in v3.ACCOUNTS.items()}
+    ids = ids or list(items)[:LATENCY_COUNT]
+    print(f"\nlatency: {len(ids)} questions through the stream", flush=True)
+    done: list[tuple[float, str]] = []
+    for n, item_id in enumerate(ids, 1):
+        key = twin_key[items[item_id]["account"]]
+        events, error = stream_answer(clients[key], items[item_id]["question"])
+        last, seconds = events[-1] if events else ("no event", 0.0)
+        print(
+            f"      [{n}/{len(ids)}] {key} {item_id}: {last} at {seconds:.1f}s{error}", flush=True
+        )
+        if last == "message.completed" and not error:
+            done.append((seconds, item_id))
+    detail = latency_summary(done)
+    check(f"latency: {len(ids)} answers completed", len(done) == len(ids), detail)
+
+
+def warmup(admin: httpx.Client, listed: list[dict]) -> None:
+    """Two answers about two listed documents load the LLM and the chat worker's models."""
+    codes = list(dict.fromkeys(d["document_code"] for d in listed))[:2]
+    titles = {d["document_code"]: d["title"] for d in listed}
+    for code in codes:
+        question = f'Tài liệu "{titles[code]}" quy định những nội dung chính nào?'
+        events, error = stream_answer(admin, question)
+        last, seconds = events[-1] if events else ("no event", 0.0)
+        check(f"warmup {code}", last == "message.completed" and not error,
+              f"{last} at {seconds:.1f}s{error}")  # fmt: skip
+
+
 def check_login_limit(account: tuple[str, str]) -> None:
     codes = []
     with new_client(60) as http:
@@ -291,6 +350,8 @@ def check_uat_accounts() -> None:
 
 def main(argv: list[str]) -> int:
     global BASE, HOST
+    modes = {mode for mode in ("--quick", "--latency", "--warmup") if mode in argv}
+    argv = [arg for arg in argv if arg not in modes]
     if "--base" in argv:
         at = argv.index("--base")
         BASE, HOST = argv[at + 1].rstrip("/"), {}
@@ -299,16 +360,33 @@ def main(argv: list[str]) -> int:
     check_host()
     admin = client("admin.uat@example.test", os.environ["UAT_ADMIN_PASSWORD"])  # already open
     listed = admin.get("/api/v1/documents?page_size=100").json()["data"]
+    if "--warmup" in modes:
+        warmup(admin, listed)
     admin.close()
+    rest = argv[argv.index("--matrix") + 1 :] if "--matrix" in argv else []
+    if "--warmup" not in modes:
+        clients = {key: client(a["email"], v3._password(key)) for key, a in v3.ACCOUNTS.items()}
+        if "--latency" in modes:
+            latency(clients, yaml_items(Path(rest[0])), rest[1:])
+        else:
+            check_all(clients, listed, rest, quick="--quick" in modes)
+    print(f"\n{sum(RESULTS)}/{len(RESULTS)} checks passed")
+    return 0 if all(RESULTS) else 1
+
+
+def check_all(clients: dict[str, httpx.Client], listed: list[dict], rest: list[str], quick: bool):
+    """Permissions, the matrix and the stream (with --matrix), the login limit, UAT, cookies."""
     documents = [(d["document_code"], d["id"]) for d in listed]
-    clients = {key: client(a["email"], v3._password(key)) for key, a in v3.ACCOUNTS.items()}
     seen = check_documents(clients, documents)
-    if "--matrix" in argv:
-        rest = argv[argv.index("--matrix") + 1 :]
+    if rest:
         codes = {document_id: code for code, document_id in documents}
         wanted = rest[1:] or list(DEFAULT_IDS)
         items = yaml_items(Path(rest[0]))
-        check_matrix(clients, seen, codes, items, wanted)
+        if quick:
+            pairs = list(zip(QUICK_ACCOUNTS, wanted, strict=False))
+        else:
+            pairs = [(key, item_id) for item_id in wanted for key in clients]
+        check_matrix(clients, seen, codes, items, pairs)
         first_client, question = next(iter(clients.values())), items[wanted[0]]["question"]
         check_stream(first_client, question)
         check_background_stream(first_client, question)
@@ -316,8 +394,6 @@ def main(argv: list[str]) -> int:
     check_login_limit((v3.ACCOUNTS[first]["email"], v3._password(first)))
     check_uat_accounts()
     check_cookies()
-    print(f"\n{sum(RESULTS)}/{len(RESULTS)} checks passed")
-    return 0 if all(RESULTS) else 1
 
 
 if __name__ == "__main__":
