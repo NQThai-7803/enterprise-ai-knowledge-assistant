@@ -10,6 +10,8 @@
 # all 11. `up` sets them again and locks manager.uat and staff.uat, which the UAT seed of every
 # `up` resets to the demo passwords. Nothing here publishes the stack beyond 127.0.0.1:
 # deploy\pilot\pilot-open.ps1 does, through Tailscale Funnel (DEC-050).
+# Logs: PILOT_LOG_DIR in the clone's .env, a directory outside the repository, gets the nginx
+# and api logs of the pilot week (compose.pilot.yaml, added to every compose call here).
 param([Parameter(Mandatory)][ValidateSet('init', 'up', 'seed', 'check', 'report', 'logs', 'down', 'host', 'rotate', 'lock')]
     [string]$Action,
     [string]$AccountsFile, [string]$Matrix, [string]$Base, [string]$From, [string]$To, [string]$LogDir,
@@ -18,6 +20,7 @@ $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $Root
 $env:EAKA_DEMO_PROJECT = 'eaka-pilot'
+$env:EAKA_DEMO_OVERLAY = "$Root\deploy\pilot\compose.pilot.yaml"  # the logs in PILOT_LOG_DIR
 $Demo = "$Root\deploy\demo\demo.ps1"
 $Emails = [ordered]@{}
 foreach ($n in 1..10) { $Emails['P{0:D2}' -f $n] = 'p{0:D2}.pilot@example.test' -f $n }
@@ -28,7 +31,7 @@ $commit = git -C $Root rev-parse --short HEAD
 if (-not $env:DEMO_BACKEND_IMAGE) { $env:DEMO_BACKEND_IMAGE = "eaka-backend:demo-$commit" }
 if (-not $env:DEMO_FRONTEND_IMAGE) { $env:DEMO_FRONTEND_IMAGE = "eaka-frontend:demo-$commit" }
 $files = @('-p', 'eaka-pilot', '--profile', 'frontend', '-f', 'compose.yaml',
-    '-f', 'compose.uat-corpus-v2.yaml', '-f', "$Root\deploy\demo\compose.demo.yaml")
+    '-f', 'compose.uat-corpus-v2.yaml', '-f', "$Root\deploy\demo\compose.demo.yaml", '-f', $env:EAKA_DEMO_OVERLAY)
 function Invoke-Docker { $ErrorActionPreference = 'Continue'; docker @args; if ($LASTEXITCODE) { throw "docker $($args[0]) failed" } }
 
 function Test-OutsideRepo([string]$Path) {
@@ -141,13 +144,10 @@ switch ($Action) {
     }
     'report' {
         if (-not $From -or -not $To) { throw '-From and -To (YYYY-MM-DD) are required' }
-        # A one-off container reads the database; the api container itself is never recreated
-        # during the pilot. Its access log (uvicorn writes it to stderr) is piped in by cmd,
-        # which passes both streams as plain text.
-        $compose = "docker compose $($files -join ' ') run --rm --no-deps -T -v ${Root}\scripts:/app/scripts:ro api"
-        # Continue: compose writes its container status to stderr, which 5.1 would turn into a stop.
-        & { $ErrorActionPreference = 'Continue'; cmd /c "docker logs --timestamps eaka-pilot-api-1 2>&1 | $compose python scripts/ops/pilot_report.py --from $From --to $To --access-log -" }
-        if ($LASTEXITCODE) { throw 'pilot_report.py failed' }
+        # A one-off container reads the database and the logs of PILOT_LOG_DIR (mounted on
+        # /var/log/eaka by compose.pilot.yaml); the api container itself is never recreated.
+        Invoke-Docker compose @files run --rm --no-deps -T -v "${Root}\scripts:/app/scripts:ro" api `
+            python scripts/ops/pilot_report.py --from $From --to $To --log-dir /var/log/eaka
     }
     'logs' {
         # The evening export: the api log of the day, outside the repository.

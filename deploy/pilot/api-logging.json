@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {
+    "default": {
+      "()": "uvicorn.logging.DefaultFormatter",
+      "fmt": "%(levelprefix)s %(message)s",
+      "use_colors": false
+    },
+    "access": {
+      "()": "uvicorn.logging.AccessFormatter",
+      "fmt": "%(levelprefix)s %(client_addr)s - \"%(request_line)s\" %(status_code)s",
+      "use_colors": false
+    },
+    "file": {
+      "format": "%(asctime)s.%(msecs)03dZ %(levelname)s %(name)s %(message)s",
+      "datefmt": "%Y-%m-%dT%H:%M:%S"
+    }
+  },
+  "handlers": {
+    "default": {"class": "logging.StreamHandler", "formatter": "default", "stream": "ext://sys.stderr"},
+    "access": {"class": "logging.StreamHandler", "formatter": "access", "stream": "ext://sys.stdout"},
+    "file": {
+      "class": "logging.handlers.TimedRotatingFileHandler",
+      "formatter": "file",
+      "filename": "/var/log/eaka/api.log",
+      "when": "midnight",
+      "utc": true,
+      "backupCount": 0,
+      "encoding": "utf-8"
+    }
+  },
+  "loggers": {
+    "uvicorn": {"handlers": ["default", "file"], "level": "INFO", "propagate": false},
+    "uvicorn.error": {"level": "INFO"},
+    "uvicorn.access": {"handlers": ["access", "file"], "level": "INFO", "propagate": false}
+  },
+  "root": {"handlers": ["default", "file"], "level": "WARNING"}
+}

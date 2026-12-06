@@ -1,5 +1,12 @@
 # Project Status
 
+## Pilot week logs and the stream checked through Funnel -- 2026-12-07
+
+- **First check through Funnel** (owner, before the UAT accounts were locked): 20/20 permission checks. The matrix was stopped while it waited, silent, on its first synchronous answer.
+- **`check`:** progress per answer, 300 s per answer, the stream timed through `-Base` and resumed with `Last-Event-ID`.
+- **Bots:** `/robots.txt` `Disallow: /` and `X-Robots-Tag: noindex, nofollow`.
+- **Logs:** nginx and API logs in `PILOT_LOG_DIR`, one file per UTC day, kept to 2026-12-31. `pilot_report.py --log-dir` reads them, with "unusual access" (masked addresses) and failed logins per account (`AUTH_LOGIN_FAILED` now names an existing account).
+
 ## Pilot UAT accounts and Funnel warnings -- 2026-12-07
 
 - **UAT accounts on the pilot (DEC-050):** `manager.uat` and `staff.uat` locked; `admin.uat` active on its own 30-character password. `pilot.ps1 up` applies both after the UAT seed and `check` fails if a demo password works.

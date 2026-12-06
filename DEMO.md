@@ -230,6 +230,11 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 - **Truy cập:** stack chỉ nghe `127.0.0.1:18480`, cùng cổng với demo, nên không chạy cùng lúc với `eaka-demo`.
   - Máy khác vào qua Tailscale Funnel (DEC-050, `docs/ops/pilot-access-options.md`): `https://eaka.<tailnet>.ts.net`.
   - Owner tự mở trước mỗi buổi và tắt sau buổi, bằng PowerShell chạy Administrator.
+  - nginx trả `/robots.txt` với `Disallow: /` và header `X-Robots-Tag: noindex, nofollow`.
+- **Log của tuần chạy thử (DEC-050):** `PILOT_LOG_DIR=<thư mục ngoài repo>` trong `.env` của clone, áp dụng bằng `up` trước 17/12 (`deploy/pilot/compose.pilot.yaml`).
+  - nginx ghi `frontend-<ngày UTC>.log`: mỗi request một dòng JSON, gồm User-Agent, địa chỉ client (X-Forwarded-For) và có token hay không, không ghi token.
+  - api ghi `api.log`, sang ngày UTC mới thì đổi tên thành `api.log.<ngày>`. Log console vẫn như cũ.
+  - Không có gì tự xoá; giữ đến hết 31/12.
 
 ```powershell
 .\deploy\demo\demo.ps1 init                                  # .env của clone pilot
@@ -252,6 +257,9 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
   - mỗi tài khoản thấy đúng tài liệu của tài khoản v3 tương ứng, và nhận 403/404 cho chi tiết và preview của mọi tài liệu khác;
   - `-Matrix`: 5 câu × 10 tài khoản, câu trả lời trích tài liệu ngoài quyền làm hỏng lượt kiểm (chỉ in ID, trạng thái, mã tài liệu);
   - đăng nhập sai lần thứ 6 trong 60 s phải trả 429.
+  - mỗi câu in một dòng trước và một dòng sau (`[3/50] p04 DEV3-011`); quá 300 s hoặc lỗi kết nối là FAIL kèm tên câu.
+  - `-Matrix` cũng kiểm stream (cả qua `-Base`): mọi event phải tới đúng lúc, không có khoảng trống quá 30 s vì api gửi heartbeat mỗi 15 s, và stream kết thúc bằng `message.completed`. Lượt thứ hai đóng stream sau `stream.started` rồi nối lại bằng `Last-Event-ID`.
   - Bản kiểm xoá phiên chat của nó, nên `report` không đếm các câu này.
-- **Trong 17-23/12:** không tạo lại container `api`. Log truy cập của nó là nguồn 403/404 của `report`.
+- **Trong 17-23/12:** không tạo lại container `api`.
+- **`report`** đọc database và thư mục log: 403/404 từ `api.log*`, "truy cập lạ" từ `frontend-*.log` (request không có token theo User-Agent, đường dẫn, mã trạng thái và địa chỉ đã che 2 phần cuối), và số lần đăng nhập sai theo tài khoản từ audit log.
 

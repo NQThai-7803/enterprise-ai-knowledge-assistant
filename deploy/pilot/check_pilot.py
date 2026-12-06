@@ -8,9 +8,16 @@ Prints ids, codes, statuses and times only, never a password, token or answer te
 1. Each account logs in, lists exactly the documents of its corpus v3 twin, and gets 403 or 404
    for the detail and preview of every other document.
 2. --matrix <corpus v3 dev yaml> [ids]: each account asks each question (by id; the text stays
-   in the private file). An answer citing a document the account cannot list fails the run.
-   With --matrix, the first question also checks the background answer: its stream is closed
-   after `stream.started`, and GET /chat/messages/{id}/events must still end in message.completed.
+   in the private file), one line before and one after each ("[3/50] p04 DEV3-011"). An answer
+   citing a document the account cannot list, an error, or no answer within 300 s fails, by name.
+   With --matrix, the first question also checks the stream, through --base too:
+   - POST .../messages/stream?include_status=true read to its end: every event arrives on time
+     (the API sends a heartbeat every 15 s while it works, so a gap of more than 30 s, the first
+     event included, means something on the way held the events back), and it ends in
+     message.completed without the connection being cut;
+   - the background answer: a second stream is closed after `stream.started`, and
+     GET /chat/messages/{id}/events with Last-Event-ID must go on after that event and end in
+     message.completed.
 3. The login limit: 6 wrong logins in a row for one unused address; the 6th must be 429, and a
    pilot account must still log in (the limit is per account: behind Funnel every client has one
    address).
@@ -47,6 +54,8 @@ DEFAULT_IDS = ("DEV3-011", "DEV3-047", "DEV3-049", "DEV3-051", "DEV3-053")
 RESULTS: list[bool] = []
 COOKIES: list[str] = []
 TERMINAL = {"message.completed", "stream.error", "stream.cancelled"}
+QUESTION_SECONDS = 300  # longer fails by name instead of waiting on in silence
+EVENT_GAP_SECONDS = 30  # twice the API's heartbeat (LLM_STREAM_HEARTBEAT_SECONDS, 15)
 
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -105,26 +114,35 @@ def yaml_items(set_path: Path) -> dict[str, dict]:
     return {i["id"]: i for i in yaml.safe_load(set_path.read_text(encoding="utf-8"))["items"]}
 
 
-def check_matrix(clients, seen, codes: dict[str, str], set_path: Path, wanted: list[str]) -> None:
-    items = yaml_items(set_path)
-    print("\nquestion x account (grounding status, cited codes, seconds):")
+def check_matrix(clients, seen, codes: dict[str, str], items: dict, wanted: list[str]) -> None:
+    total = len(wanted) * len(clients)
+    print(f"\nmatrix: {total} answers (grounding status, cited codes, seconds)", flush=True)
+    done = 0
     for item_id in wanted:
-        row = []
         for key, http in clients.items():
-            session = http.post("/api/v1/chat/sessions", json={"title": "pilot check"}).json()
-            sid = session["data"]["id"]
+            done += 1
+            label = f"[{done}/{total}] {key} {item_id}"
+            print(f"      {label} ...", flush=True)
+            sid = http.post("/api/v1/chat/sessions", json={"title": "pilot check"}).json()
+            sid = sid["data"]["id"]
             started = time.monotonic()
             question = {"content": items[item_id]["question"]}
-            reply = http.post(f"/api/v1/chat/sessions/{sid}/messages", json=question)
+            path = f"/api/v1/chat/sessions/{sid}/messages"
+            try:
+                reply = http.post(path, json=question, timeout=QUESTION_SECONDS)
+            except httpx.TransportError as error:  # a timeout too: the answer may still run
+                seconds = time.monotonic() - started
+                check(label, False, f"{type(error).__name__} after {seconds:.0f}s")
+                continue
             seconds = time.monotonic() - started
             data = reply.json()["data"] if reply.status_code < 400 else {}
             citations = (data.get("assistant_message") or {}).get("citations") or []
             cited = {codes.get(c.get("document_id"), "?") for c in citations}
-            RESULTS.append(reply.status_code < 400 and cited <= seen[key])  # a leak fails the run
             status = data.get("grounding_status", reply.status_code)
-            row.append(f"{key}={status}{sorted(cited)} {seconds:.0f}s")
+            # A leak (a cited document the account cannot list) fails the run.
+            check(label, reply.status_code < 400 and cited <= seen[key],
+                  f"{status} {sorted(cited)} {seconds:.0f}s")  # fmt: skip
             http.delete(f"/api/v1/chat/sessions/{sid}")
-        print(f"  {item_id:<8} " + " | ".join(row), flush=True)
 
 
 def check_host() -> None:
@@ -142,31 +160,97 @@ def check_cookies() -> None:
     check("cookies", secure or not https, f"{len(COOKIES)} Set-Cookie, all Secure: {secure}")
 
 
-def check_background_stream(http: httpx.Client, question: str) -> None:
+def sse_events(stream: httpx.Response, started: float):
+    """(event, id, data, seconds since started) of each whole SSE event, as it arrives."""
+    fields: dict[str, str] = {}
+    for line in stream.iter_lines():
+        if line:
+            name, _, value = line.partition(":")
+            fields[name] = value.strip()
+        elif "event" in fields:
+            yield fields["event"], fields.get("id"), fields.get("data"), time.monotonic() - started
+            fields = {}
+
+
+def _stream_timeout() -> httpx.Timeout:
+    # Heartbeats come every 15 s: a read that waits 60 s is a cut or stuck connection.
+    return httpx.Timeout(QUESTION_SECONDS, read=60)
+
+
+def check_stream(http: httpx.Client, question: str) -> None:
+    """The whole stream through this base URL, with the time of each event."""
     sid = http.post("/api/v1/chat/sessions", json={"title": "pilot check"}).json()["data"]["id"]
-    message_id = None
     path = f"/api/v1/chat/sessions/{sid}/messages/stream"
-    with http.stream("POST", path, json={"content": question}) as stream:
-        for line in stream.iter_lines():
-            if line.startswith("data:") and "message_id" in line:
-                message_id = json.loads(line[5:])["message_id"]
-                break  # the stream closes here; the answer goes on in the chat worker
     events: list[tuple[str, float]] = []
+    error = ""
     started = time.monotonic()
-    if message_id:
-        with http.stream("GET", f"/api/v1/chat/messages/{message_id}/events") as stream:
-            for line in stream.iter_lines():
-                if line.startswith("event:"):
-                    events.append((line[6:].strip(), time.monotonic() - started))
-                    if events[-1][0] in TERMINAL:
-                        break
+    try:
+        query = {"include_status": "true"}
+        with http.stream(
+            "POST", path, params=query, json={"content": question}, timeout=_stream_timeout()
+        ) as stream:
+            for event, _, _, seconds in sse_events(stream, started):
+                events.append((event, seconds))
+                if event in TERMINAL or seconds > QUESTION_SECONDS:
+                    break
+    except httpx.TransportError as failure:
+        error = f", then {type(failure).__name__} after {time.monotonic() - started:.0f}s"
     http.delete(f"/api/v1/chat/sessions/{sid}")
-    last = events[-1] if events else ("none", 0.0)
-    detail = f"{len(events)} events resumed, first after {events[0][1] if events else 0:.1f}s"
+    times = [seconds for _, seconds in events]
+    gap = max((b - a for a, b in zip([0.0, *times], times, strict=False)), default=float("inf"))
+    when = {event: seconds for event, seconds in reversed(events)}  # the first of each
+    beats = sum(event == "heartbeat" for event, _ in events)
+    first = f"stream.started at {when.get('stream.started', -1):.1f}s"
     check(
-        "the answer goes on after its stream closes",
-        last[0] == "message.completed",
-        f"{detail}, {last[0]} after {last[1]:.1f}s",
+        f"stream events arrive as they happen (no gap over {EVENT_GAP_SECONDS} s)",
+        gap <= EVENT_GAP_SECONDS,
+        f"{first}, {beats} heartbeats, largest gap {gap:.1f}s",
+    )
+    last = events[-1] if events else ("no event", 0.0)
+    check(
+        "the stream ends in message.completed",
+        last[0] == "message.completed" and not error,
+        f"{len(events)} events, {last[0]} at {last[1]:.1f}s{error}",
+    )
+
+
+def check_background_stream(http: httpx.Client, question: str) -> None:
+    """Close the stream after its first event, then resume it with Last-Event-ID."""
+    sid = http.post("/api/v1/chat/sessions", json={"title": "pilot check"}).json()["data"]["id"]
+    path = f"/api/v1/chat/sessions/{sid}/messages/stream"
+    message_id = seen_id = None
+    events: list[tuple[str, str | None, float]] = []
+    error = ""
+    try:
+        with http.stream("POST", path, json={"content": question}, timeout=_stream_timeout()) as s:
+            for _, event_id, data, _ in sse_events(s, time.monotonic()):
+                message_id, seen_id = json.loads(data or "{}").get("message_id"), event_id
+                break  # the stream closes here; the answer goes on in the chat worker
+    except httpx.TransportError as failure:
+        error = f", the first stream: {type(failure).__name__}"
+    if message_id and seen_id:
+        resume = {"Last-Event-ID": seen_id}
+        try:
+            with http.stream(
+                "GET",
+                f"/api/v1/chat/messages/{message_id}/events",
+                headers=resume,
+                timeout=_stream_timeout(),
+            ) as stream:
+                for event, event_id, _, seconds in sse_events(stream, time.monotonic()):
+                    events.append((event, event_id, seconds))
+                    if event in TERMINAL or seconds > QUESTION_SECONDS:
+                        break
+        except httpx.TransportError as failure:
+            error = f", then {type(failure).__name__}"
+    http.delete(f"/api/v1/chat/sessions/{sid}")
+    last = events[-1] if events else ("no event", None, 0.0)
+    replayed = any(event_id == seen_id for _, event_id, _ in events)
+    check(
+        "the answer goes on after its stream closes; Last-Event-ID resumes after the event read",
+        last[0] == "message.completed" and not replayed and not error,
+        f"{len(events)} events resumed after {seen_id}, replayed: {replayed}, "
+        f"{last[0]} at {last[2]:.1f}s{error}",
     )
 
 
@@ -223,9 +307,11 @@ def main(argv: list[str]) -> int:
         rest = argv[argv.index("--matrix") + 1 :]
         codes = {document_id: code for code, document_id in documents}
         wanted = rest[1:] or list(DEFAULT_IDS)
-        check_matrix(clients, seen, codes, Path(rest[0]), wanted)
         items = yaml_items(Path(rest[0]))
-        check_background_stream(next(iter(clients.values())), items[wanted[0]]["question"])
+        check_matrix(clients, seen, codes, items, wanted)
+        first_client, question = next(iter(clients.values())), items[wanted[0]]["question"]
+        check_stream(first_client, question)
+        check_background_stream(first_client, question)
     first = next(iter(v3.ACCOUNTS))
     check_login_limit((v3.ACCOUNTS[first]["email"], v3._password(first)))
     check_uat_accounts()

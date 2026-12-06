@@ -1042,7 +1042,7 @@ The stable `event_type` values (`app/audit/events.py`, `AuditEventType`). The fi
 | `event_type` | Written when | `target_type` |
 |---|---|---|
 | `AUTH_LOGIN_SUCCEEDED` | a login succeeds | `USER` |
-| `AUTH_LOGIN_FAILED` | a login fails (outcome `FAILURE`, `error_code` set) | none |
+| `AUTH_LOGIN_FAILED` | a login fails (outcome `FAILURE`, `error_code` set) | `USER` when the account exists (DEC-050), none for an unknown address |
 | `USER_CREATED` | an Admin creates a User | `USER` |
 | `USER_UPDATED` | a User's profile fields change | `USER` |
 | `USER_STATUS_CHANGED` | a User is deactivated or reactivated (metadata `status_before`, `status_after`) | `USER` |

@@ -1,6 +1,6 @@
 """Operations report of the pilot (2026-12-17 to 23): counts, rates and latency for a date range,
-read from the database. It never outputs a question, an answer, a feedback reason, a user or an
-address.
+read from the database. It never outputs a question, an answer, a feedback reason or a full
+address; the only users it names are the accounts with failed logins.
 
   docker compose run --rm --no-deps -v ./scripts:/app/scripts:ro api \\
       python scripts/ops/pilot_report.py --from 2026-12-17 --to 2026-12-23
@@ -23,24 +23,31 @@ hours (default 7, Vietnam), --to included.
 
   Each 403 or 404 line inside the range counts once per method and route, with ids as {id}.
   The log goes back only to the API container's creation.
+- --log-dir <dir>: the pilot's log directory (deploy/pilot/compose.pilot.yaml) instead: the 403
+  and 404 from its api.log*, and from its frontend-*.log (nginx, one JSON line per request):
+- unusual access (DEC-050): the requests that came without a bearer token, by user agent, route,
+  status and client address with its last two parts hidden (203.0.x.x, 2405:4803:x), and the
+  failed logins by account, from the audit log (an address that is no account: unknown_account).
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import ipaddress
 import json
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ChatMessage, ChatMessageRole, Feedback
+from app.models import AuditLog, ChatMessage, ChatMessageRole, Feedback, User
 
 DENIED = ("403", "404")
 
@@ -102,7 +109,21 @@ async def collect(session: AsyncSession, start: datetime, end: datetime) -> dict
             .group_by(Feedback.rating)
         )
     )
+    failed = list(
+        await session.execute(
+            select(User.email, func.count())
+            .select_from(AuditLog)
+            .outerjoin(User, and_(AuditLog.entity_type == "USER", AuditLog.entity_id == User.id))
+            .where(AuditLog.action == "AUTH_LOGIN_FAILED", created(AuditLog))
+            .group_by(User.email)
+        )
+    )
     return {
+        "failed_logins": {
+            "total": sum(count for _, count in failed),
+            "by_account": dict(sorted(((e, c) for e, c in failed if e), key=lambda i: -i[1])),
+            "unknown_account": sum(count for email, count in failed if email is None),
+        },
         "questions": questions,
         "answers": {
             "total": sum(by_outcome.values()),
@@ -166,6 +187,48 @@ def denied_requests(lines: Iterable[str], start: datetime, end: datetime) -> dic
     }
 
 
+def mask_address(address: str) -> str:
+    """The first two parts of an address only: 203.0.x.x, 2405:4803:x."""
+    try:
+        ip = ipaddress.ip_address(address.split(",")[0].strip())
+    except ValueError:
+        return "?"
+    if ip.version == 4:
+        return ".".join(str(ip).split(".")[:2]) + ".x.x"
+    return ":".join(ip.exploded.split(":")[:2]) + ":x"
+
+
+def unusual_access(lines: Iterable[str], start: datetime, end: datetime, top: int = 20) -> dict:
+    """nginx's JSON lines inside the range that came without a bearer token."""
+    counters: dict[str, Counter[str]] = {
+        key: Counter() for key in ("by_user_agent", "by_route", "by_status", "by_client_masked")
+    }
+    total = 0
+    for line in lines:
+        try:
+            entry = json.loads(line)
+            when = _when(entry["time"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if when is None or not start <= when < end or entry.get("auth") != "none":
+            continue
+        total += 1
+        counters["by_user_agent"][str(entry.get("ua") or "-")[:120]] += 1
+        counters["by_route"][f"{entry.get('method')} {_route(str(entry.get('path') or '/'))}"] += 1
+        counters["by_status"][str(entry.get("status"))] += 1
+        counters["by_client_masked"][
+            mask_address(entry.get("client") or entry.get("peer") or "")
+        ] += 1
+    return {"requests": total} | {key: dict(c.most_common(top)) for key, c in counters.items()}
+
+
+def log_lines(directory: Path, pattern: str) -> Iterator[str]:
+    """Every line of the files of the directory that match, the rotated ones included."""
+    for path in sorted(directory.glob(pattern)):
+        with path.open(encoding="utf-8", errors="replace") as log:
+            yield from log
+
+
 async def _report(args: argparse.Namespace) -> dict[str, Any]:
     from app.db.session import async_session_factory, dispose_database_engine
 
@@ -175,14 +238,19 @@ async def _report(args: argparse.Namespace) -> dict[str, Any]:
             report = await collect(session, start, end)
     finally:
         await dispose_database_engine()
-    denied: Any = "not read: pass the API access log with --access-log"
-    if args.access_log == "-":
+    denied: Any = "not read: pass the API access log with --access-log or --log-dir"
+    without_login: Any = "not read: pass the pilot's log directory with --log-dir"
+    if args.log_dir:
+        denied = denied_requests(log_lines(args.log_dir, "api.log*"), start, end)
+        without_login = unusual_access(log_lines(args.log_dir, "frontend-*.log"), start, end)
+    elif args.access_log == "-":
         denied = denied_requests(sys.stdin, start, end)
     elif args.access_log:
         with open(args.access_log, encoding="utf-8", errors="replace") as log:
             denied = denied_requests(log, start, end)
     window = {"from": start.isoformat(), "to_exclusive": end.isoformat()}
-    return {"range": window, **report, "denied_requests": denied}
+    unusual = {"without_login": without_login, "failed_logins": report.pop("failed_logins")}
+    return {"range": window, **report, "denied_requests": denied, "unusual_access": unusual}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -191,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--to", dest="last", type=date.fromisoformat)
     parser.add_argument("--utc-offset", type=float, default=7.0)
     parser.add_argument("--access-log", help="a file, or - for stdin")
+    parser.add_argument("--log-dir", type=Path, help="the pilot's log directory")
     args = parser.parse_args(argv)
     args.last = args.last or args.first
     if args.last < args.first:
