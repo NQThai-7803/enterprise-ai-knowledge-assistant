@@ -1,11 +1,14 @@
-"""The 10 pilot accounts (DEC-050), in a one-off api container: pilot.ps1 rotate | lock.
+"""The pilot's accounts (DEC-050), in a one-off api container: pilot.ps1 rotate | up | lock.
 
-  passwords  sets the password of each pNN.pilot@example.test from PILOT_PNN_PASSWORD (at least 20
-             characters). There is no API to set another user's password, so this uses the app's
-             session and hash_password, like app/scripts/seed_admin.py.
-  lock       deactivates the 10 accounts (after the pilot); a login, a refresh and every request of
-             an inactive account are refused.
-Prints e-mails and counts only, never a password.
+  apply  sets the password of each pNN.pilot@example.test from PILOT_PNN_PASSWORD and of
+         admin.uat from PILOT_ADMIN_PASSWORD (at least 20 characters each), and deactivates
+         manager.uat and staff.uat. The UAT seed of every `up` gives those three their demo
+         password back and reactivates them, so pilot.ps1 up runs this right after it.
+         There is no API to set another user's password: this uses the app's session and
+         hash_password, like app/scripts/seed_admin.py.
+  lock   deactivates the 10 pilot accounts (after the pilot); a login, a refresh and every
+         request of an inactive account are refused.
+Prints counts only, never a password.
 """
 
 from __future__ import annotations
@@ -21,12 +24,18 @@ from app.db.session import async_session_factory, dispose_database_engine
 from app.models import User
 
 ACCOUNTS = {f"P{n:02d}": f"p{n:02d}.pilot@example.test" for n in range(1, 11)}
+# Behind Funnel the stack is on the internet: admin.uat gets its own password, the UAT manager
+# and staff accounts are not used by the pilot (DEC-050).
+PASSWORDS = {**ACCOUNTS, "ADMIN": "admin.uat@example.test"}
+LOCKED_UAT = ("manager.uat@example.test", "staff.uat@example.test")
 MIN_LENGTH = 20
 
 
 def new_passwords(environ: dict[str, str]) -> dict[str, str]:
     """The password of each e-mail, refused whole when one is missing or shorter than 20."""
-    passwords = {email: environ.get(f"PILOT_{key}_PASSWORD", "") for key, email in ACCOUNTS.items()}
+    passwords = {
+        email: environ.get(f"PILOT_{key}_PASSWORD", "") for key, email in PASSWORDS.items()
+    }
     short = sorted(email for email, password in passwords.items() if len(password) < MIN_LENGTH)
     if short:
         raise SystemExit(f"missing or shorter than {MIN_LENGTH} characters: {short}")
@@ -34,26 +43,30 @@ def new_passwords(environ: dict[str, str]) -> dict[str, str]:
 
 
 async def run(action: str) -> None:
-    passwords = new_passwords(dict(os.environ)) if action == "passwords" else {}
+    passwords = new_passwords(dict(os.environ)) if action == "apply" else {}
+    # apply: 11 passwords, then 2 locks; lock: the 10 pilot accounts.
+    emails = [*passwords, *LOCKED_UAT] if action == "apply" else list(ACCOUNTS.values())
     try:
         async with async_session_factory() as session:
-            found = await session.scalars(select(User).where(User.email.in_(ACCOUNTS.values())))
+            found = await session.scalars(select(User).where(User.email.in_(emails)))
             users = {user.email: user for user in found}
-            missing = sorted(set(ACCOUNTS.values()) - set(users))
+            missing = sorted(set(emails) - set(users))
             if missing:
                 raise SystemExit(f"not on this stack (run pilot.ps1 seed): {missing}")
             for email, user in users.items():
-                if action == "passwords":
+                if email in passwords:
                     user.hashed_password = hash_password(passwords[email])
                 else:
                     user.is_active = False
             await session.commit()
     finally:
         await dispose_database_engine()
-    print(f"{action}: {len(users)} pilot accounts")
+    print(
+        f"{action}: {len(passwords)} passwords set, {len(users) - len(passwords)} accounts locked"
+    )
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["passwords"], ["lock"]):
-        raise SystemExit("usage: python deploy/pilot/pilot_accounts.py passwords|lock")
+    if sys.argv[1:] not in (["apply"], ["lock"]):
+        raise SystemExit("usage: python deploy/pilot/pilot_accounts.py apply|lock")
     asyncio.run(run(sys.argv[1]))
