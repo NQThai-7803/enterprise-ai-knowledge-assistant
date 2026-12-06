@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Quick pilot check, stream latency, warmup before Funnel -- 2026-12-07
+
+- **Added (ops, DEC-050):** `pilot.ps1 check -Quick` asks 5 matrix answers, one per account of 5 roles, plus the other checks (local: 32/32 in 179 s). `check -Latency` times 10 different questions through the stream (p50, p95, the slowest). `pilot.ps1 warmup` answers two questions through the stream as `admin.uat`.
+- **Changed:** `pilot-open.ps1` runs the warmup before opening Funnel and stops if it fails.
+- **Fixed:** `pilot.ps1 host` read `.env` as ANSI in Windows PowerShell 5.1 and wrote it back garbled, `CHAT_NO_ANSWER_MESSAGE` included; it reads UTF-8 now. The pilot clone's `.env` was restored from `.env.example`.
+- **Docs:** `docs/ops/pilot-latency.md`: warmed up p50 22.1 s, p95 45.5 s; the cold starts of the chat worker (about 55 s) and of Ollama (about 30 s).
+
 ### Pilot week logs and the stream checked through Funnel -- 2026-12-07
 
 - **Changed (ops, DEC-050):** `check_pilot.py` prints each matrix answer before and after (`[3/50] p04 DEV3-011`) and fails it by name after 300 s or a cut connection. With `--matrix` it times the stream (`include_status=true`): no gap over 30 s between events, the first included, and `message.completed` reached. The background check resumes with `Last-Event-ID`.

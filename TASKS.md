@@ -17,7 +17,9 @@
   - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).
   - Access: Tailscale Funnel (DEC-050). `pilot-open.ps1` / `pilot-close.ps1` and `pilot.ps1 host | rotate | lock` DONE (#96).
   - UAT accounts on the pilot: `manager.uat` and `staff.uat` locked, `admin.uat` on its own 30-character password, applied again by `up` and checked by `check` (DEC-050, 2026-12-07). DONE (#98).
-  - Check through Funnel, round 2: matrix progress and 300 s per answer, the stream timed through Funnel with a `Last-Event-ID` resume, `robots.txt` and `X-Robots-Tag`, the pilot week's logs in `PILOT_LOG_DIR` and "unusual access" in `pilot_report.py` (DEC-050). DONE (PR); the owner runs `check -Base` again.
+  - Check through Funnel, round 2: matrix progress and 300 s per answer, the stream timed through Funnel with a `Last-Event-ID` resume, `robots.txt` and `X-Robots-Tag`, the pilot week's logs in `PILOT_LOG_DIR` and "unusual access" in `pilot_report.py` (DEC-050). DONE (#99).
+  - `check -Quick`, `check -Latency`, `pilot.ps1 warmup` run by `pilot-open.ps1` (DEC-050). DONE (PR); the owner runs `pilot-open.ps1` and `check -Base <url> -Matrix <yaml> -Quick`.
+  - Owner to decide: `EMBEDDING_LOCAL_FILES_ONLY=true` on the pilot (a cold start then needs no internet), and whether one chat worker (`--concurrency=1`, answers in turn) is enough for 10 testers (`docs/ops/pilot-latency.md`).
   - Owner: `pilot.ps1 host -Name <Funnel name>` + `up` before 2026-12-17, then open Funnel once for `check -Base <url> -Matrix <yaml>`.
   - After 2026-12-23: `pilot-close.ps1`, `pilot.ps1 lock`.
   - Before 2026-12-16: rebuild the pilot image from main with the approved flags, then `check -Matrix` again.

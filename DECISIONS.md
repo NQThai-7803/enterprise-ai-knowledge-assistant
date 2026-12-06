@@ -1402,6 +1402,12 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
      - nginx sends `/robots.txt` `Disallow: /` and `X-Robots-Tag: noindex, nofollow`.
      - The pilot week's logs go to `PILOT_LOG_DIR` outside the containers, one file per UTC day, kept to 2026-12-31: nginx's JSON access log and the API's log. `pilot_report.py --log-dir` reads them.
      - `pilot_report.py` adds "unusual access": requests without a token by user agent, route and masked address (last two parts hidden), and failed logins per account. For that, `AUTH_LOGIN_FAILED` now names the account when it exists; an unknown address is still not stored.
+   - **Owner, 2026-12-07, before the second check through Funnel:**
+     - `check -Quick`: permissions, 5 matrix answers (one per account of 5 roles), the stream, the `Last-Event-ID` resume, the login limit, the UAT accounts and cookies. Local: 32/32 in 179 s, so Funnel stays open well under 15 minutes.
+     - `pilot-open.ps1` runs `pilot.ps1 warmup` (two answers through the stream) before opening Funnel, and stops if it fails.
+     - **Latency, warmed up:** 10 different questions, p50 22.1 s, p95 45.5 s (`docs/ops/pilot-latency.md`). Under 60 s, so nothing changed.
+     - **The 118.5 s answer of the first local check:** the chat worker's cold start after `up` (about 55 s of imports and e5 loading), not the LLM.
+     - **`.env` garbled:** `pilot.ps1 host` read the clone's `.env` as ANSI in Windows PowerShell 5.1, and so did two manual edits. Writing it back garbled `CHAT_NO_ANSWER_MESSAGE`, the refusal testers see. Restored from `.env.example`; `host` now reads UTF-8.
 5. **Cleanup approved:**
    - the remote branches `feat/repro-hv4-dev` and `measure/label-version`;
    - the old backend images `demo-3cb67d5`, `verify-6ce3c1c`, `demo-137c445`, `smoke-51c1767`, `fix2c`, `fix2d` and `main-bb60566`;
