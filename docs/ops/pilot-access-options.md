@@ -1,6 +1,6 @@
 # Pilot 2026-12-17 to 23: access from other machines (proposal, DEC-048 item 5)
 
-**Status:** for the owner to choose. Until then the pilot stack listens on 127.0.0.1:18480 only, as the demo does.
+**Status:** the owner chose **Tailscale Funnel** on 2026-12-04 (DEC-050), section below. The stack itself still listens on 127.0.0.1:18480 only; Funnel is opened by the owner before each session and closed after.
 
 **What stays the same in both options:**
 
@@ -56,6 +56,41 @@
   - The host name is public. If the Access policy is missing or wrong, the login page is open to the internet. The quick `trycloudflare.com` URL has no Access gate and must not be used.
   - nginx sees every request as coming from `cloudflared`. The login limit then works per account only: wrong passwords typed for one account from anywhere lock that account for 60 s.
   - Depends on the provider and the laptop's internet link.
+
+## Chosen: Tailscale Funnel (DEC-050)
+
+Funnel is not option B1: B1 keeps the pilot inside the tailnet, Funnel publishes it on the internet at `https://eaka.<tailnet>.ts.net`.
+
+**How it runs:**
+
+- The owner runs `deploy\pilot\pilot-open.ps1` as Administrator before a session: `tailscale funnel --bg --yes 18480`, then `tailscale funnel status`.
+  - It refuses when the stack does not answer the machine's Funnel name yet, so a tester never meets nginx's 444 or the API's host check.
+  - `deploy\pilot\pilot-close.ps1` (Administrator) turns HTTPS 443 off after the session and prints the status.
+- **Name:** `deploy\pilot\pilot.ps1 host -Name <name>` writes `FRONTEND_SERVER_NAMES=<name>` and `TRUSTED_HOSTS=localhost,127.0.0.1,<name>` into the pilot clone's `.env`, never into the repository (it is public). `pilot.ps1 up` applies it; it recreates api and frontend, so only before 2026-12-17.
+- **Port:** unchanged, `127.0.0.1:18480`. Funnel connects from the laptop itself: no LAN exposure, no firewall rule.
+- **Tailnet:** Funnel and HTTPS certificates must be enabled for the machine `eaka` (the `funnel` node attribute).
+- **Check while Funnel is open:** `deploy\pilot\pilot.ps1 check -Base https://<name> -Matrix <corpus v3 dev yaml>`, from a container on the laptop through the public name:
+  - nginx answers the name (no 444);
+  - the 10 accounts log in, see only their documents and answer the matrix;
+  - an answer whose stream is closed after `stream.started` still ends in `message.completed`;
+  - the 6th wrong login is 429 and another account still logs in;
+  - no cookie without Secure (the stack sets none: the token stays in the browser's memory).
+
+**Risks:**
+
+- **Public:** while Funnel is open, anyone who has the name reaches the login page.
+  - The name is not secret: the certificate for it is published in Certificate Transparency logs.
+  - Mitigations:
+    - open only during sessions;
+    - passwords of 30 random characters (`pilot.ps1 rotate`);
+    - the 10 accounts locked after 2026-12-23 (`pilot.ps1 lock`).
+- **Other accounts on the stack:** the UAT seed also creates `admin.uat` (ADMIN), `manager.uat` and `staff.uat`, with the demo's random passwords (21 characters). They are reachable through Funnel too.
+- **TLS:** it ends on the laptop (tailscaled holds the certificate). Tailscale's relays carry the encrypted stream only. Inside the laptop it is plain HTTP to nginx.
+- **One client address:** every request reaches nginx from tailscaled on the laptop.
+  - **Login:** the 5 per 60 s limit counts per account only. Wrong passwords typed for one account from anywhere lock that account for 60 s.
+  - **Refresh:** `/auth/refresh` is limited per address (`RATE_LIMIT_REFRESH_REQUESTS`, 10 per 60 s), so all testers share it.
+    - Access tokens last 15 minutes. Ten testers who log in within the same minute all refresh within the same minute 15 minutes later: exactly the limit.
+- **Availability:** the pilot stops when the laptop sleeps, loses its internet link or Tailscale stops.
 
 ## Recommendation
 

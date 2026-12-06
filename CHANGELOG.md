@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot through Tailscale Funnel -- 2026-12-04
+
+- **Added (ops, DEC-050):** `deploy/pilot/pilot-open.ps1` and `pilot-close.ps1` (Administrator) open and close Tailscale Funnel to the pilot's nginx and print `tailscale funnel status`. Opening refuses when the stack does not answer the Funnel name yet.
+- **Added:** `pilot.ps1 host` (the Funnel name in the clone's `.env`, for `FRONTEND_SERVER_NAMES` and `TRUSTED_HOSTS`), `rotate` (10 new passwords of 30 characters) and `lock` (deactivate the 10 accounts), through `deploy/pilot/pilot_accounts.py`.
+- **Added:** `pilot.ps1 check -Base <url>` checks through the Funnel URL. Also new in the check: nginx answers the host, the answer goes on after its stream closes, the login limit is per account, no cookie without Secure.
+- **Changed:** `deploy/demo/compose.demo.yaml` passes `FRONTEND_SERVER_NAMES` to the frontend (empty for the demo).
+
 ### Version-aware answers and the uncited label on by default -- 2026-12-04
 
 - **Changed (DEC-050):**
