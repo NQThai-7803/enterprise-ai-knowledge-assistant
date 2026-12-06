@@ -15,13 +15,15 @@
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
   - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).
-  - Access: Tailscale Funnel (DEC-050). `pilot-open.ps1` / `pilot-close.ps1` and `pilot.ps1 host | rotate | lock` DONE (PR).
+  - Access: Tailscale Funnel (DEC-050). `pilot-open.ps1` / `pilot-close.ps1` and `pilot.ps1 host | rotate | lock` DONE (#96).
+  - UAT accounts on the pilot: `manager.uat` and `staff.uat` locked, `admin.uat` on its own 30-character password, applied again by `up` and checked by `check` (DEC-050, 2026-12-07). DONE (PR).
   - Owner: `pilot.ps1 host -Name <Funnel name>` + `up` before 2026-12-17, then open Funnel once for `check -Base <url> -Matrix <yaml>`.
   - After 2026-12-23: `pilot-close.ps1`, `pilot.ps1 lock`.
   - Before 2026-12-16: rebuild the pilot image from main with the approved flags, then `check -Matrix` again.
   - Do not recreate the `api` container: its access log, which `pilot_report.py` reads for 403/404, starts at its creation.
   - Every evening, export `docker compose logs --timestamps --no-log-prefix api` to a file outside the repository.
 - **Later:**
+  - **[Trung bình]** `/auth/refresh` limited per user or token instead of per IP. Behind Funnel or a NAT every client has the same address. Meanwhile the pilot sets `RATE_LIMIT_REFRESH_REQUESTS=60` in its `.env` (DEC-050).
   - A shared login ceiling per IP against password guessing over many accounts. It sits on top of the per-address + account limit, and has to allow for an office behind one NAT address.
   - After the pilot: items 4, 5, 6 and 7 of the design, and its attribution check.
 ## Pilot operations report -- 2026-12-03

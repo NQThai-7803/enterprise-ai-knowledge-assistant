@@ -4,10 +4,12 @@
 #   deploy\pilot\pilot.ps1 up | seed | check [-Matrix <corpus v3 dev yaml>] [-Base <https url>] | report -From -To | logs -LogDir <dir> | down
 #   deploy\pilot\pilot.ps1 host -Name <Funnel name> | rotate -AccountsFile <path> | lock
 # Run it from the pilot's own clone, after deploy\demo\demo.ps1 init and build there (DEMO.md).
-# Passwords: user environment variables EAKA_PILOT_P01_PASSWORD .. EAKA_PILOT_P10_PASSWORD, made by
-# `init` when missing. They are never printed; `init` writes them, with the e-mails, to
-# -AccountsFile for the owner; `rotate` replaces all 10. Nothing here publishes the stack beyond
-# 127.0.0.1: deploy\pilot\pilot-open.ps1 does, through Tailscale Funnel (DEC-050).
+# Passwords: user environment variables EAKA_PILOT_P01_PASSWORD .. EAKA_PILOT_P10_PASSWORD and
+# EAKA_PILOT_ADMIN_PASSWORD (admin.uat on this stack), made by `init` when missing. They are never
+# printed; `init` writes them, with the e-mails, to -AccountsFile for the owner; `rotate` replaces
+# all 11. `up` sets them again and locks manager.uat and staff.uat, which the UAT seed of every
+# `up` resets to the demo passwords. Nothing here publishes the stack beyond 127.0.0.1:
+# deploy\pilot\pilot-open.ps1 does, through Tailscale Funnel (DEC-050).
 param([Parameter(Mandatory)][ValidateSet('init', 'up', 'seed', 'check', 'report', 'logs', 'down', 'host', 'rotate', 'lock')]
     [string]$Action,
     [string]$AccountsFile, [string]$Matrix, [string]$Base, [string]$From, [string]$To, [string]$LogDir,
@@ -17,7 +19,11 @@ $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $Root
 $env:EAKA_DEMO_PROJECT = 'eaka-pilot'
 $Demo = "$Root\deploy\demo\demo.ps1"
-$Keys = 1..10 | ForEach-Object { 'P{0:D2}' -f $_ }
+$Emails = [ordered]@{}
+foreach ($n in 1..10) { $Emails['P{0:D2}' -f $n] = 'p{0:D2}.pilot@example.test' -f $n }
+$Emails['ADMIN'] = 'admin.uat@example.test'
+$Keys = @($Emails.Keys)
+$PassKeys = $Keys | ForEach-Object { @('-e', "PILOT_${_}_PASSWORD") }
 $commit = git -C $Root rev-parse --short HEAD
 if (-not $env:DEMO_BACKEND_IMAGE) { $env:DEMO_BACKEND_IMAGE = "eaka-backend:demo-$commit" }
 if (-not $env:DEMO_FRONTEND_IMAGE) { $env:DEMO_FRONTEND_IMAGE = "eaka-frontend:demo-$commit" }
@@ -40,7 +46,7 @@ function New-PilotPassword {
 
 function Write-AccountsFile([string]$Target, [hashtable]$Passwords) {
     $lines = @('# EAKA pilot accounts (DEC-048, DEC-050); keep this file private', '')
-    foreach ($key in $Keys) { $lines += "$($key.ToLower()).pilot@example.test`t$($Passwords[$key])" }
+    foreach ($key in $Keys) { $lines += "$($Emails[$key])`t$($Passwords[$key])" }
     New-Item -ItemType Directory -Force (Split-Path $Target) | Out-Null
     [IO.File]::WriteAllLines($Target, $lines, (New-Object Text.UTF8Encoding $false))
 }
@@ -57,13 +63,17 @@ function Use-PilotPasswords {
         if (-not $value) { throw "EAKA_PILOT_${key}_PASSWORD is not set: run deploy\pilot\pilot.ps1 init" }
         Set-Item "env:PILOT_${key}_PASSWORD" $value
     }
-    $env:UAT_ADMIN_PASSWORD = [Environment]::GetEnvironmentVariable('EAKA_DEMO_ADMIN_PASSWORD', 'User')
-    if (-not $env:UAT_ADMIN_PASSWORD) { throw 'EAKA_DEMO_ADMIN_PASSWORD is not set: run deploy\demo\demo.ps1 init' }
+    $env:UAT_ADMIN_PASSWORD = $env:PILOT_ADMIN_PASSWORD  # admin.uat for the seed and the check
+    foreach ($role in 'ADMIN', 'MANAGER', 'STAFF') {  # the check: these no longer log in
+        $value = [Environment]::GetEnvironmentVariable("EAKA_DEMO_${role}_PASSWORD", 'User')
+        if (-not $value) { throw "EAKA_DEMO_${role}_PASSWORD is not set: run deploy\demo\demo.ps1 init" }
+        Set-Item "env:DEMO_${role}_PASSWORD" $value
+    }
 }
 
 function Invoke-InStack([string[]]$Arguments, [string[]]$Mounts = @()) {
     Use-PilotPasswords
-    $pass = @('-e', 'UAT_ADMIN_PASSWORD') + ($Keys | ForEach-Object { @('-e', "PILOT_${_}_PASSWORD") })
+    $pass = @('-e', 'UAT_ADMIN_PASSWORD', '-e', 'DEMO_ADMIN_PASSWORD', '-e', 'DEMO_MANAGER_PASSWORD', '-e', 'DEMO_STAFF_PASSWORD') + $PassKeys
     Invoke-Docker run --rm --memory 512m --network 'container:eaka-pilot-api-1' -v "${Root}:/src:ro" @Mounts `
         -e PYTHONIOENCODING=utf-8 @pass --entrypoint python $env:DEMO_BACKEND_IMAGE @Arguments
 }
@@ -83,19 +93,19 @@ switch ($Action) {
             $passwords[$key] = $value
         }
         Write-AccountsFile $target $passwords
-        "10 pilot passwords in the user environment; e-mails and passwords written to $target (not printed)"
+        "11 passwords (10 pilot, admin.uat) in the user environment; e-mails and passwords written to $target (not printed)"
     }
     'rotate' {
-        # New passwords for the 10 accounts on the running stack: the database first, then the user
+        # New passwords for the 11 accounts on the running stack: the database first, then the user
         # environment and the file, so a failure leaves the old passwords working everywhere.
         if (-not $AccountsFile) { throw '-AccountsFile is required (a path outside the repository)' }
         $target = Test-OutsideRepo $AccountsFile
         $passwords = @{}
         foreach ($key in $Keys) { $passwords[$key] = New-PilotPassword; Set-Item "env:PILOT_${key}_PASSWORD" $passwords[$key] }
-        Invoke-AccountsScript 'passwords' ($Keys | ForEach-Object { @('-e', "PILOT_${_}_PASSWORD") })
+        Invoke-AccountsScript 'apply' $PassKeys
         foreach ($key in $Keys) { [Environment]::SetEnvironmentVariable("EAKA_PILOT_${key}_PASSWORD", $passwords[$key], 'User') }
         Write-AccountsFile $target $passwords
-        "10 new pilot passwords set on the stack, in the user environment and in $target (not printed)"
+        "11 new passwords set on the stack, in the user environment and in $target (not printed)"
     }
     'lock' { Invoke-AccountsScript 'lock' @() }  # after 2026-12-23
     'host' {
@@ -110,7 +120,12 @@ switch ($Action) {
         [IO.File]::WriteAllLines($envFile, $lines, (New-Object Text.UTF8Encoding $false))
         "$Name set in .env; apply it with deploy\pilot\pilot.ps1 up (it recreates api and frontend: never during 2026-12-17..23)"
     }
-    'up' { & $Demo up }
+    'up' {
+        & $Demo up
+        # The UAT seed has just given admin.uat, manager.uat and staff.uat their demo passwords.
+        Use-PilotPasswords
+        Invoke-AccountsScript 'apply' $PassKeys
+    }
     'down' { & $Demo down }  # no -v: the volumes stay
     'seed' { Invoke-InStack @('/src/scripts/eval/bootstrap_corpus_v3.py', '--pilot') }
     'check' {

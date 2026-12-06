@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot UAT accounts and Funnel warnings -- 2026-12-07
+
+- **Changed (ops, DEC-050):** on the pilot, `manager.uat` and `staff.uat` are locked and `admin.uat` gets its own random password of 30 characters (`EAKA_PILOT_ADMIN_PASSWORD`, written with the pilot passwords). `pilot_accounts.py apply` sets them; `pilot.ps1 up` runs it after the UAT seed, which gives the demo passwords back. `init` and `rotate` cover 11 passwords.
+- **Added:** `check_pilot.py` checks that the two locked accounts get 403 and that `admin.uat` refuses its demo password (401).
+- **Changed:** `pilot-open.ps1` warns that Funnel is open to the internet, with the time; `pilot-close.ps1` fails unless `tailscale funnel status` is empty.
+- **Docs:** `docs/ops/docker-images.md` lists the source commit of each deleted image and of the images kept.
+
 ### Pilot through Tailscale Funnel -- 2026-12-04
 
 - **Added (ops, DEC-050):** `deploy/pilot/pilot-open.ps1` and `pilot-close.ps1` (Administrator) open and close Tailscale Funnel to the pilot's nginx and print `tailscale funnel status`. Opening refuses when the stack does not answer the Funnel name yet.

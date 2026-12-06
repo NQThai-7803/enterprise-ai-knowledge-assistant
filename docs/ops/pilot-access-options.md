@@ -59,13 +59,13 @@
 
 ## Chosen: Tailscale Funnel (DEC-050)
 
-Funnel is not option B1: B1 keeps the pilot inside the tailnet, Funnel publishes it on the internet at `https://eaka.<tailnet>.ts.net`.
+Funnel is not option B1: B1 keeps the pilot inside the tailnet, Funnel publishes it on the internet at `https://eaka.<tailnet>.ts.net`. This is intended: the 10 testers do not install Tailscale (owner, 2026-12-07).
 
 **How it runs:**
 
-- The owner runs `deploy\pilot\pilot-open.ps1` as Administrator before a session: `tailscale funnel --bg --yes 18480`, then `tailscale funnel status`.
+- The owner runs `deploy\pilot\pilot-open.ps1` as Administrator before a session: `tailscale funnel --bg --yes 18480`, a warning "Funnel đang mở ra internet" with the opening time, then `tailscale funnel status`.
   - It refuses when the stack does not answer the machine's Funnel name yet, so a tester never meets nginx's 444 or the API's host check.
-  - `deploy\pilot\pilot-close.ps1` (Administrator) turns HTTPS 443 off after the session and prints the status.
+  - `deploy\pilot\pilot-close.ps1` (Administrator) turns HTTPS 443 off after the session, prints the status and fails unless it is empty.
 - **Name:** `deploy\pilot\pilot.ps1 host -Name <name>` writes `FRONTEND_SERVER_NAMES=<name>` and `TRUSTED_HOSTS=localhost,127.0.0.1,<name>` into the pilot clone's `.env`, never into the repository (it is public). `pilot.ps1 up` applies it; it recreates api and frontend, so only before 2026-12-17.
 - **Port:** unchanged, `127.0.0.1:18480`. Funnel connects from the laptop itself: no LAN exposure, no firewall rule.
 - **Tailnet:** Funnel and HTTPS certificates must be enabled for the machine `eaka` (the `funnel` node attribute).
@@ -74,22 +74,27 @@ Funnel is not option B1: B1 keeps the pilot inside the tailnet, Funnel publishes
   - the 10 accounts log in, see only their documents and answer the matrix;
   - an answer whose stream is closed after `stream.started` still ends in `message.completed`;
   - the 6th wrong login is 429 and another account still logs in;
-  - no cookie without Secure (the stack sets none: the token stays in the browser's memory).
+  - no cookie without Secure (the stack sets none: the token stays in the browser's memory);
+  - `manager.uat` and `staff.uat` are locked (403) and `admin.uat` refuses its demo password (401).
 
 **Risks:**
 
 - **Public:** while Funnel is open, anyone who has the name reaches the login page.
   - The name is not secret: the certificate for it is published in Certificate Transparency logs.
+  - Seen on the first opening (2026-12-07): crawlers and unknown browsers loaded the page within minutes.
   - Mitigations:
     - open only during sessions;
     - passwords of 30 random characters (`pilot.ps1 rotate`);
     - the 10 accounts locked after 2026-12-23 (`pilot.ps1 lock`).
-- **Other accounts on the stack:** the UAT seed also creates `admin.uat` (ADMIN), `manager.uat` and `staff.uat`, with the demo's random passwords (21 characters). They are reachable through Funnel too.
+- **Other accounts on the stack:** the UAT seed also creates `admin.uat` (ADMIN), `manager.uat` and `staff.uat`, with the demo's passwords, and gives them back at every `up`.
+  - On the pilot (owner, 2026-12-07): `manager.uat` and `staff.uat` are locked; `admin.uat` stays active with its own random password of 30 characters, in the same file as the 10 pilot passwords.
+  - `pilot.ps1 up` sets them again right after the seed (`pilot_accounts.py apply`); `check` fails if the demo passwords work again.
 - **TLS:** it ends on the laptop (tailscaled holds the certificate). Tailscale's relays carry the encrypted stream only. Inside the laptop it is plain HTTP to nginx.
 - **One client address:** every request reaches nginx from tailscaled on the laptop.
   - **Login:** the 5 per 60 s limit counts per account only. Wrong passwords typed for one account from anywhere lock that account for 60 s.
-  - **Refresh:** `/auth/refresh` is limited per address (`RATE_LIMIT_REFRESH_REQUESTS`, 10 per 60 s), so all testers share it.
-    - Access tokens last 15 minutes. Ten testers who log in within the same minute all refresh within the same minute 15 minutes later: exactly the limit.
+  - **Refresh:** `/auth/refresh` is limited per address (`RATE_LIMIT_REFRESH_REQUESTS`, 10 per 60 s by default), so all testers share it.
+    - Access tokens last 15 minutes. Ten testers who log in within the same minute all refresh within the same minute 15 minutes later: exactly the default limit.
+    - The pilot clone's `.env` sets `RATE_LIMIT_REFRESH_REQUESTS=60` (owner, 2026-12-07). Counting per user or token instead is in `TASKS.md`.
 - **Availability:** the pilot stops when the laptop sleeps, loses its internet link or Tailscale stops.
 
 ## Recommendation

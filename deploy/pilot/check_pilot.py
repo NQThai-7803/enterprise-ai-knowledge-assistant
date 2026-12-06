@@ -1,8 +1,8 @@
 """Pilot checks (DEC-048) for the 10 pilot accounts, through the stack's nginx.
 
 Run in the backend image on the API container's network (deploy/pilot/pilot.ps1 check), with
-the repository at /src, PILOT_P01_PASSWORD .. PILOT_P10_PASSWORD and UAT_ADMIN_PASSWORD (to
-list every document) in the environment.
+the repository at /src, PILOT_P01_PASSWORD .. PILOT_P10_PASSWORD, UAT_ADMIN_PASSWORD (admin.uat's
+pilot password, to list every document) and DEMO_ADMIN/MANAGER/STAFF_PASSWORD in the environment.
 Prints ids, codes, statuses and times only, never a password, token or answer text.
 
 1. Each account logs in, lists exactly the documents of its corpus v3 twin, and gets 403 or 404
@@ -16,6 +16,8 @@ Prints ids, codes, statuses and times only, never a password, token or answer te
    address).
 4. nginx answers the host (no 444), and every cookie the stack sets is Secure on HTTPS (it sets
    none: the token stays in the browser's memory).
+5. The UAT accounts (DEC-050): manager.uat and staff.uat are locked (their demo password gets 403
+   USER_INACTIVE) and admin.uat no longer takes its demo password (401).
 --base <url>: check through that URL (the Funnel one, https://eaka.<tailnet>.ts.net) instead of
 the stack's own nginx.
 usage: python deploy/pilot/check_pilot.py [--base <url>] [--matrix <yaml> [DEV3-xxx ...]]
@@ -183,6 +185,26 @@ def check_login_limit(account: tuple[str, str]) -> None:
     )
 
 
+def check_uat_accounts() -> None:
+    expected = {"manager": 403, "staff": 403, "admin": 401}
+    with new_client(60) as http:
+        codes = {
+            role: http.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": f"{role}.uat@example.test",
+                    "password": os.environ[f"DEMO_{role.upper()}_PASSWORD"],
+                },
+            ).status_code
+            for role in expected
+        }
+    check(
+        "manager.uat, staff.uat locked; admin.uat not on its demo password",
+        codes == expected,
+        str(codes),
+    )
+
+
 def main(argv: list[str]) -> int:
     global BASE, HOST
     if "--base" in argv:
@@ -206,6 +228,7 @@ def main(argv: list[str]) -> int:
         check_background_stream(next(iter(clients.values())), items[wanted[0]]["question"])
     first = next(iter(v3.ACCOUNTS))
     check_login_limit((v3.ACCOUNTS[first]["email"], v3._password(first)))
+    check_uat_accounts()
     check_cookies()
     print(f"\n{sum(RESULTS)}/{len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

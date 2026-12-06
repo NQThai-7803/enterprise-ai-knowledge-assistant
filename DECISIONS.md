@@ -1392,8 +1392,18 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
      - no cookie without Secure on HTTPS;
      - no 444 for the name.
    - **Passwords:** the 10 pilot passwords become random strings of at least 20 characters, written to a file outside the repository. The 10 accounts are locked after 2026-12-23.
+   - **Owner, 2026-12-07:**
+     - Funnel is intended (the 10 testers do not install Tailscale); not `serve`.
+     - `RATE_LIMIT_REFRESH_REQUESTS=60` in the pilot clone's `.env`: `/auth/refresh` counts per address, and behind Funnel every tester has the same one.
+     - On the pilot, `manager.uat` and `staff.uat` are locked. `admin.uat` stays active with its own random password of 30 characters, in the same file as the pilot passwords. `pilot.ps1 up` applies both again after the UAT seed, and `check` fails if a demo password works.
+     - `pilot-open.ps1` warns that Funnel is open to the internet, with the time; `pilot-close.ps1` fails unless `tailscale funnel status` is empty.
 5. **Cleanup approved:**
    - the remote branches `feat/repro-hv4-dev` and `measure/label-version`;
    - the old backend images `demo-3cb67d5`, `verify-6ce3c1c`, `demo-137c445`, `smoke-51c1767`, `fix2c`, `fix2d` and `main-bb60566`;
    - keep the latest main image and the image the pilot runs.
+   - **2026-12-07:**
+     - the stopped containers of `eaka-smoke`, `eaka-rbac-dev`, `eaka-relevance-dev` and `eaka-p3d-uat`, without their volumes;
+     - then `demo-857183b`, `demo-9c6f83e`, `fix1`, `fix2`, `fix2a`, `fix2b`, `prompt3*` and `prompt45`; `demo-857183b` stays while the stopped containers of `eaka-corpusv3` and `eaka-repro` use it;
+     - their source commits are in `docs/ops/docker-images.md`;
+     - `baseline-v2` and `heldout-v1` are kept: they reproduce the figures in the reports.
 

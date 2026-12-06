@@ -224,6 +224,7 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 - **Clone riêng**, project `eaka-pilot`: không dùng chung dữ liệu với `eaka-demo` hay `eaka-corpusv3`.
 - **Dữ liệu:** corpus v3 (14 tài liệu, `scripts/eval/bootstrap_corpus_v3.py --pilot`).
 - **Tài khoản:** `p01.pilot@example.test` ... `p10.pilot@example.test`, quyền giống hệt 10 tài khoản v3 theo thứ tự staff, other, manager, hr, payroll, legal, hiring, investigator, ceo, chro.
+  - Tài khoản UAT trên pilot (DEC-050): `manager.uat` và `staff.uat` bị khoá; `admin.uat` dùng mật khẩu riêng 30 ký tự (`EAKA_PILOT_ADMIN_PASSWORD`), ghi cùng file với 10 mật khẩu pilot. Seed UAT của mỗi lần `up` trả lại mật khẩu demo, nên `pilot.ps1 up` áp lại ngay sau đó; `check` báo FAIL nếu mật khẩu demo còn dùng được.
   - Mật khẩu ở biến User `EAKA_PILOT_P01_PASSWORD` ... `EAKA_PILOT_P10_PASSWORD`.
   - `pilot.ps1 init` tạo các mật khẩu còn thiếu và ghi email + mật khẩu vào một file ngoài repo cho owner. Không in ra log.
 - **Truy cập:** stack chỉ nghe `127.0.0.1:18480`, cùng cổng với demo, nên không chạy cùng lúc với `eaka-demo`.
@@ -240,10 +241,10 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 .\deploy\pilot\pilot.ps1 report -From 2026-12-17 -To 2026-12-23
 .\deploy\pilot\pilot.ps1 logs -LogDir <thư mục ngoài repo>   # mỗi tối
 .\deploy\pilot\pilot.ps1 host -Name eaka.<tailnet>.ts.net     # một lần, rồi up (trước 17/12)
-.\deploy\pilot\pilot.ps1 rotate -AccountsFile <file ngoài repo> # 10 mật khẩu mới, 30 ký tự
-.\deploy\pilot\pilot-open.ps1                                  # Administrator: mở Funnel, in status
+.\deploy\pilot\pilot.ps1 rotate -AccountsFile <file ngoài repo> # 11 mật khẩu mới (10 pilot + admin.uat), 30 ký tự
+.\deploy\pilot\pilot-open.ps1                                  # Administrator: mở Funnel, cảnh báo kèm giờ mở, in status
 .\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Matrix <yaml>   # khi Funnel mở
-.\deploy\pilot\pilot-close.ps1                                 # Administrator: tắt Funnel, in status
+.\deploy\pilot\pilot-close.ps1                                 # Administrator: tắt Funnel, báo lỗi nếu status chưa rỗng
 .\deploy\pilot\pilot.ps1 lock                                  # sau 23/12: khoá 10 tài khoản
 ```
 

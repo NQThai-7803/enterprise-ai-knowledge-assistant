@@ -1,5 +1,12 @@
 # Project Status
 
+## Pilot UAT accounts and Funnel warnings -- 2026-12-07
+
+- **UAT accounts on the pilot (DEC-050):** `manager.uat` and `staff.uat` locked; `admin.uat` active on its own 30-character password. `pilot.ps1 up` applies both after the UAT seed and `check` fails if a demo password works.
+- **Refresh limit:** `RATE_LIMIT_REFRESH_REQUESTS=60` in the pilot clone's `.env`. Counting per user or token is a [Trung bình] task.
+- **Funnel scripts:** `pilot-open.ps1` warns with the opening time; `pilot-close.ps1` checks that the status is empty. Neither has run on the Administrator shell yet.
+- **Cleanup:** stopped containers of 4 old stacks and 21 old images deleted; their commits are in `docs/ops/docker-images.md`. `baseline-v2` and `heldout-v1` kept; `demo-857183b` too, since the stopped `eaka-corpusv3` and `eaka-repro` containers still use it.
+
 ## Pilot through Tailscale Funnel -- 2026-12-04
 
 - **Access (DEC-050):** Tailscale Funnel at `https://eaka.<tailnet>.ts.net`, opened by the owner before each session (`deploy/pilot/pilot-open.ps1`) and closed after (`pilot-close.ps1`). Nothing is open now.
