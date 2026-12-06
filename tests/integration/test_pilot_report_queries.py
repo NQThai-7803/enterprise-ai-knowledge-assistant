@@ -77,6 +77,7 @@ async def seed_and_collect(factory: async_sessionmaker[AsyncSession]) -> dict[st
                          reason=SECRET, created_at=outside, updated_at=outside),
             ]
         )  # fmt: skip
+        await session.flush()  # user.id is given at the insert
         failed = [("USER", user.id, inside), ("USER", user.id, inside), (None, None, inside),
                   ("USER", user.id, outside)]  # fmt: skip
         session.add_all(
