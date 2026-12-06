@@ -6,6 +6,14 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot week logs and the stream checked through Funnel -- 2026-12-07
+
+- **Changed (ops, DEC-050):** `check_pilot.py` prints each matrix answer before and after (`[3/50] p04 DEV3-011`) and fails it by name after 300 s or a cut connection. With `--matrix` it times the stream (`include_status=true`): no gap over 30 s between events, the first included, and `message.completed` reached. The background check resumes with `Last-Event-ID`.
+- **Added:** nginx serves `/robots.txt` (`Disallow: /`) and sends `X-Robots-Tag: noindex, nofollow`. It also writes a JSON access log, one file per UTC day, in `/var/log/eaka`.
+- **Added:** `deploy/pilot/compose.pilot.yaml` mounts `PILOT_LOG_DIR` there for nginx and the API. `deploy/pilot/api-logging.json` adds a file per UTC day to uvicorn's console log. `demo.ps1` takes one more compose file from `EAKA_DEMO_OVERLAY`.
+- **Added:** `pilot_report.py --log-dir` reads both logs. Its "unusual access" counts the requests without a token by user agent, route, status and masked address, and the failed logins by account.
+- **Changed (audit):** `AUTH_LOGIN_FAILED` names the account (`target_type` `USER`) when it exists. An unknown address is still not stored.
+
 ### Pilot UAT accounts and Funnel warnings -- 2026-12-07
 
 - **Changed (ops, DEC-050):** on the pilot, `manager.uat` and `staff.uat` are locked and `admin.uat` gets its own random password of 30 characters (`EAKA_PILOT_ADMIN_PASSWORD`, written with the pilot passwords). `pilot_accounts.py apply` sets them; `pilot.ps1 up` runs it after the UAT seed, which gives the demo passwords back. `init` and `rotate` cover 11 passwords.

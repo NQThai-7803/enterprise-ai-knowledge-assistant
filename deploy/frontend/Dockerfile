@@ -22,7 +22,9 @@ FROM nginx:1.27-alpine
 # nginx.conf is a template; at start the entrypoint writes conf.d/default.conf from it.
 ENV FRONTEND_SERVER_NAMES="" \
     NGINX_ENVSUBST_FILTER="FRONTEND_SERVER_NAMES"
-RUN rm /etc/nginx/conf.d/default.conf
+# /var/log/eaka: the JSON access log, one file per day (nginx.conf); the pilot mounts a host
+# directory over it, the demo keeps it inside the container.
+RUN rm /etc/nginx/conf.d/default.conf && install -d -o nginx -g nginx /var/log/eaka
 COPY deploy/frontend/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

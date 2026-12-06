@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import (
+    AuditLog,
     ChatMessage,
     ChatMessageRole,
     ChatSession,
@@ -76,8 +77,16 @@ async def seed_and_collect(factory: async_sessionmaker[AsyncSession]) -> dict[st
                          reason=SECRET, created_at=outside, updated_at=outside),
             ]
         )  # fmt: skip
+        await session.flush()  # user.id is given at the insert
+        failed = [("USER", user.id, inside), ("USER", user.id, inside), (None, None, inside),
+                  ("USER", user.id, outside)]  # fmt: skip
+        session.add_all(
+            AuditLog(action="AUTH_LOGIN_FAILED", outcome="FAILURE", entity_type=kind,
+                     entity_id=target, error_code="INVALID_CREDENTIALS", created_at=when)
+            for kind, target, when in failed
+        )  # fmt: skip
         await session.commit()
-        return await collect(session, start, end)
+        return {"email": user.email, **await collect(session, start, end)}
 
 
 def test_pilot_report_counts_outcomes_latency_and_feedback_in_range(
@@ -103,6 +112,11 @@ def test_pilot_report_counts_outcomes_latency_and_feedback_in_range(
         },
     }
     assert report["latency_ms"] == {"completed_answers_timed": 3, "p50": 2000, "p95": 2900}
+    assert report["failed_logins"] == {
+        "total": 3,
+        "by_account": {report["email"]: 2},
+        "unknown_account": 1,
+    }
     assert report["feedback"] == {
         "total": 2,
         "by_rating": {"HELPFUL": 1, "NOT_HELPFUL": 1},

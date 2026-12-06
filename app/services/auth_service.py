@@ -89,6 +89,7 @@ class AuthService:
             await self._record_login_failure(
                 audit_context=audit_context,
                 error_code="INVALID_CREDENTIALS",
+                user_id=user.id,
             )
             raise InvalidCredentialsError()
 
@@ -96,6 +97,7 @@ class AuthService:
             await self._record_login_failure(
                 audit_context=audit_context,
                 error_code="ACCOUNT_INACTIVE",
+                user_id=user.id,
             )
             raise UserInactiveError()
 
@@ -208,12 +210,15 @@ class AuthService:
         *,
         audit_context: AuditContext | None,
         error_code: str,
+        user_id: UUID | None = None,
     ) -> None:
+        # The account tried, when it exists, so failed logins count per account (DEC-050); an
+        # unknown address is never stored: it could be a password typed in the wrong field.
         await AuditService(self.session, settings=self.settings).record_failure_best_effort(
             actor_user_id=None,
             event_type=AuditEventType.AUTH_LOGIN_FAILED,
-            target_type=None,
-            target_id=None,
+            target_type=AuditTargetType.USER if user_id else None,
+            target_id=user_id,
             context=audit_context,
             error_code=error_code,
             metadata={},

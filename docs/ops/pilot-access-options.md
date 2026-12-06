@@ -82,6 +82,8 @@ Funnel is not option B1: B1 keeps the pilot inside the tailnet, Funnel publishes
 - **Public:** while Funnel is open, anyone who has the name reaches the login page.
   - The name is not secret: the certificate for it is published in Certificate Transparency logs.
   - Seen on the first opening (2026-12-07): crawlers and unknown browsers loaded the page within minutes.
+    - Since then nginx serves `/robots.txt` with `Disallow: /` and sends `X-Robots-Tag: noindex, nofollow`. Well-behaved crawlers stop; others do not.
+    - Every request is logged with its user agent and client address in `PILOT_LOG_DIR`, and `pilot.ps1 report` sums the ones without a token ("unusual access").
   - Mitigations:
     - open only during sessions;
     - passwords of 30 random characters (`pilot.ps1 rotate`);

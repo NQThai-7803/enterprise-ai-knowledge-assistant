@@ -1397,6 +1397,11 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
      - `RATE_LIMIT_REFRESH_REQUESTS=60` in the pilot clone's `.env`: `/auth/refresh` counts per address, and behind Funnel every tester has the same one.
      - On the pilot, `manager.uat` and `staff.uat` are locked. `admin.uat` stays active with its own random password of 30 characters, in the same file as the pilot passwords. `pilot.ps1 up` applies both again after the UAT seed, and `check` fails if a demo password works.
      - `pilot-open.ps1` warns that Funnel is open to the internet, with the time; `pilot-close.ps1` fails unless `tailscale funnel status` is empty.
+   - **Owner, 2026-12-07, after the first check through Funnel** (20/20 permission checks; the matrix was stopped while it waited, silent, on its first synchronous answer):
+     - `check` prints each matrix answer before and after, fails it by name after 300 s, and checks the stream through the base URL: no event gap over 30 s, `message.completed` reached, and a resume with `Last-Event-ID`.
+     - nginx sends `/robots.txt` `Disallow: /` and `X-Robots-Tag: noindex, nofollow`.
+     - The pilot week's logs go to `PILOT_LOG_DIR` outside the containers, one file per UTC day, kept to 2026-12-31: nginx's JSON access log and the API's log. `pilot_report.py --log-dir` reads them.
+     - `pilot_report.py` adds "unusual access": requests without a token by user agent, route and masked address (last two parts hidden), and failed logins per account. For that, `AUTH_LOGIN_FAILED` now names the account when it exists; an unknown address is still not stored.
 5. **Cleanup approved:**
    - the remote branches `feat/repro-hv4-dev` and `measure/label-version`;
    - the old backend images `demo-3cb67d5`, `verify-6ce3c1c`, `demo-137c445`, `smoke-51c1767`, `fix2c`, `fix2d` and `main-bb60566`;

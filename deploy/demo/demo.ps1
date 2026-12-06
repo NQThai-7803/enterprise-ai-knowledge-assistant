@@ -4,6 +4,7 @@
 # `init` when missing and never printed. `down` keeps the <project>_* volumes.
 # Optional: EAKA_DEMO_PROJECT (default eaka-demo), DEMO_BACKEND_IMAGE and DEMO_FRONTEND_IMAGE
 # (default eaka-backend:demo-<commit> and eaka-frontend:demo-<commit>, made by `build`).
+# EAKA_DEMO_OVERLAY: one more compose file, last (deploy\pilot\compose.pilot.yaml).
 # Every action but init, build and questions refuses a .env without the line EAKA_PROFILE=demo.
 param([ValidateSet('init', 'build', 'up', 'down', 'status', 'seed', 'warmup', 'questions', 'reset')]
     [string]$Action = 'status',
@@ -32,6 +33,7 @@ $WarmupQuestions = 'Q016', 'Q027', 'Q061'
 function Invoke-Docker { $ErrorActionPreference = 'Continue'; docker @args; if ($LASTEXITCODE) { throw "docker $($args[0]) failed" } }
 $files = @('-p', $Project, '--profile', 'frontend', '-f', 'compose.yaml',
     '-f', 'compose.uat-corpus-v2.yaml', '-f', "$PSScriptRoot\compose.demo.yaml")
+if ($env:EAKA_DEMO_OVERLAY) { $files += @('-f', $env:EAKA_DEMO_OVERLAY) }  # the pilot's logs (pilot.ps1)
 
 function Get-DemoPassword($Role) {
     $name = "EAKA_DEMO_${Role}_PASSWORD"
