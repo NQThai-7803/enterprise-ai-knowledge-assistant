@@ -92,6 +92,11 @@ Contract: `docs/ui/BR-17-contract.md`, `API_SPEC.md` section 8 ("BR-17 ..."). Si
 - While an answer runs, in this session or another, the composer still takes text but Gửi is locked, with a short line under it. When the answer is in another session, that line has a button that opens it.
 - A `409 CHAT_GENERATION_IN_PROGRESS` (from another tab, say) puts the question back in the composer and shows "Chưa gửi được câu hỏi" with the code's text, not a generic error.
 - The session list shows "Đang trả lời…" on the session whose answer runs, and its delete button stays disabled until the answer ends.
+- **Question length.** The limit is the backend's `RETRIEVAL_MAX_QUERY_CHARACTERS` (4000, SEC06-F2), the constant `MAX_QUESTION_CHARACTERS` in `ChatPage.tsx`; keep the two in step.
+  - The draft is counted as the backend counts it: code points of the stripped text (`[...text.trim()].length`, like Python's `len()`), so an emoji counts 1, not 2.
+  - Past 3,500 a counter shows under the composer ("3.812 / 4.000").
+  - Past 4,000 the counter turns red (`text-danger`), Gửi and Ctrl + Enter are locked, and the hint line says why. The text stays editable.
+  - A `422 VALIDATION_ERROR` the server still returns (a different limit there, say) is shown as before.
 
 ### Signals off the chat page: polling, not a background SSE
 
