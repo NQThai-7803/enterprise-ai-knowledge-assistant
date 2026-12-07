@@ -75,3 +75,16 @@ Memory with the model loaded, after `check -Quick`:
 | host RAM (7.8 GB) | 60 MB available, 95% committed, 4.4 GB in Memory Compression, with this Claude Code session and its shells running too |
 
 Keeping the model costs VRAM, not RAM. The RAM pressure comes from the Docker VM next to everything else on the host. On the session days, close other programs on the host.
+
+## Check through Funnel, 2026-12-07 03:05-03:07 (owner)
+
+- `check -Base <Funnel URL> -Quick`: 32/32. Funnel closed cleanly afterwards (`pilot-close.ps1`).
+- **Not yet tested through Funnel: heartbeats.** The stream answer finished in 8.8 s, so no heartbeat (every 15 s) went through Funnel. The first session on 2026-12-17 will be the first real test of long answers through Funnel.
+
+## After the host restarted, 2026-12-07
+
+- **What happened:** the host restarted at 11:00 local time, and Docker Desktop was started again only at 13:45. The pilot containers were left `Exited (255)`: their restart policy is `no`.
+- **Restart:** `docker start` on the six long-running containers, without the seed container.
+  - All six became healthy, still on the images `demo-bc1d0fe`; the seed container was not run.
+  - The locks still hold: `manager.uat` and `staff.uat` 403; `admin.uat` 401 on its demo password, 200 on its own.
+- **What `pilot.ps1 up` would have done** (`docker compose --dry-run up`): with the clone on main, the tag `demo-<commit>` differs from the running containers' `demo-bc1d0fe`, so it would recreate api, worker, chat-worker, frontend and the seed. Hence the checklist in DEMO.md ("Trước mỗi buổi chạy thử").

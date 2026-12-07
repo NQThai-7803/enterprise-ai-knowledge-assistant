@@ -269,7 +269,41 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
   - mỗi câu in một dòng trước và một dòng sau (`[3/50] p04 DEV3-011`); quá 300 s hoặc lỗi kết nối là FAIL kèm tên câu.
   - `-Matrix` cũng kiểm stream (cả qua `-Base`): mọi event phải tới đúng lúc, không có khoảng trống quá 30 s vì api gửi heartbeat mỗi 15 s, và stream kết thúc bằng `message.completed`. Lượt thứ hai đóng stream sau `stream.started` rồi nối lại bằng `Last-Event-ID`.
   - Bản kiểm xoá phiên chat của nó, nên `report` không đếm các câu này.
-- **Trong 17-23/12:** không tạo lại container `api`.
+- **Trong 17-23/12:** không tạo lại container `api`. Không chạy `pilot.ps1 up` nữa: clone đã ở main, nên tag image (`demo-<commit>`) khác tag của container đang chạy và `up` sẽ tạo lại api, worker, chat-worker, frontend (đã kiểm bằng `docker compose --dry-run up`).
+- **Từ 07/12 đến 17/12 đóng băng pilot** (owner): chỉ sửa lỗi chặn; mọi thay đổi cần `up` phải báo owner trước.
 - **Độ trễ** (`docs/ops/pilot-latency.md`): khi đã warmup, p50 22 s, p95 46 s. Câu đầu sau `up` mất thêm khoảng 55 s (chat-worker nguội); câu đầu sau 30 phút không ai hỏi mất thêm khoảng 30 s (Ollama nạp lại model).
 - **`report`** đọc database và thư mục log: 403/404 từ `api.log*`, "truy cập lạ" từ `frontend-*.log` (request không có token theo User-Agent, đường dẫn, mã trạng thái và địa chỉ đã che 2 phần cuối), và số lần đăng nhập sai theo tài khoản từ audit log.
 
+
+### Trước mỗi buổi chạy thử
+
+PowerShell thường, chạy trong clone pilot (`C:\dev\eaka-pilot`); chỉ `pilot-open.ps1` và `pilot-close.ps1` cần Administrator.
+
+1. **RAM:**
+   - Đóng các ứng dụng khác: trình duyệt dư, IDE, Claude Code.
+   - Không chạy demo hay stack nào khác song song. Lệnh dưới phải chỉ in tên `eaka-pilot-*`:
+
+     ```powershell
+     docker ps --format '{{.Names}}'
+     ```
+   - RAM trống phải từ 1 GB trở lên; nếu chưa đủ thì đóng thêm ứng dụng rồi đo lại:
+
+     ```powershell
+     '{0:N1} GB RAM free (need >= 1.0)' -f ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)
+     ```
+   - Đo ngày 07/12 khi stack đang chạy:
+     - 0,06 GB trống khi model đã nạp và nhiều ứng dụng khác đang mở;
+     - 1,0 GB trống sau khi máy khởi động lại, khi model chưa nạp.
+     - Phần lớn RAM là máy ảo Docker (giới hạn 3,8 GB) và các ứng dụng khác. Model nằm trên GPU, chỉ tốn khoảng 0,3 GB RAM (`docs/ops/pilot-latency.md`).
+2. **Stack đang chạy:** `docker ps` phải có đủ 6 container `eaka-pilot-*` ở trạng thái `(healthy)`.
+   - Sau khi máy khởi động lại hoặc Docker Desktop khởi động lại, các container này dừng (`Exited (255)`) và không tự chạy lại. Việc này đã xảy ra ngày 07/12.
+   - Khởi động lại đúng 6 container bằng lệnh:
+
+     ```powershell
+     docker start eaka-pilot-postgres-1 eaka-pilot-redis-1 eaka-pilot-api-1 eaka-pilot-worker-1 eaka-pilot-chat-worker-1 eaka-pilot-frontend-1
+     ```
+   - **Không** dùng `pilot.ps1 up`: lệnh này tạo lại api.
+   - **Không** bấm Start cho cả project trong Docker Desktop: thao tác đó có thể chạy lại cả container seed `uat-v2-accounts`, vốn trả `manager.uat` và `staff.uat` về mật khẩu demo và mở khóa hai tài khoản này. Nếu lỡ bấm, chạy `check` (mục UAT phải đạt) trước khi mở Funnel.
+3. **Mở Funnel:** `.\deploy\pilot\pilot-open.ps1` (Administrator). Script chạy warmup 2 câu trước rồi mới mở.
+4. **Kiểm qua Funnel:** `.\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Quick`, khoảng 3 phút, phải đạt 32/32. Nếu lỗi, đóng Funnel bằng `pilot-close.ps1` trước khi tìm nguyên nhân.
+5. **Sau buổi:** `.\deploy\pilot\pilot-close.ps1` (Administrator), rồi `.\deploy\pilot\pilot.ps1 logs -LogDir <thư mục ngoài repo>`.
