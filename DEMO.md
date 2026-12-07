@@ -247,8 +247,10 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 .\deploy\pilot\pilot.ps1 logs -LogDir <thư mục ngoài repo>   # mỗi tối
 .\deploy\pilot\pilot.ps1 host -Name eaka.<tailnet>.ts.net     # một lần, rồi up (trước 17/12)
 .\deploy\pilot\pilot.ps1 rotate -AccountsFile <file ngoài repo> # 11 mật khẩu mới (10 pilot + admin.uat), 30 ký tự
-.\deploy\pilot\pilot-open.ps1                                  # Administrator: mở Funnel, cảnh báo kèm giờ mở, in status
-.\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Matrix <yaml>   # khi Funnel mở
+.\deploy\pilot\pilot.ps1 warmup                                # 2 câu qua stream: nạp model của chat-worker và LLM
+.\deploy\pilot\pilot.ps1 check -Latency -Matrix <yaml>          # 10 câu qua stream: p50, p95, câu chậm nhất
+.\deploy\pilot\pilot-open.ps1                                  # Administrator: warmup, mở Funnel, cảnh báo kèm giờ mở, in status
+.\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Matrix <yaml> -Quick   # khi Funnel mở: 5 câu, khoảng 3-5 phút
 .\deploy\pilot\pilot-close.ps1                                 # Administrator: tắt Funnel, báo lỗi nếu status chưa rỗng
 .\deploy\pilot\pilot.ps1 lock                                  # sau 23/12: khoá 10 tài khoản
 ```
@@ -257,9 +259,11 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
   - mỗi tài khoản thấy đúng tài liệu của tài khoản v3 tương ứng, và nhận 403/404 cho chi tiết và preview của mọi tài liệu khác;
   - `-Matrix`: 5 câu × 10 tài khoản, câu trả lời trích tài liệu ngoài quyền làm hỏng lượt kiểm (chỉ in ID, trạng thái, mã tài liệu);
   - đăng nhập sai lần thứ 6 trong 60 s phải trả 429.
+  - `-Quick`: 5 câu matrix, mỗi câu một tài khoản thuộc 5 vai khác nhau (staff, manager, hr, legal, ceo); các phép kiểm khác giữ nguyên. Chạy local mất 179 s.
   - mỗi câu in một dòng trước và một dòng sau (`[3/50] p04 DEV3-011`); quá 300 s hoặc lỗi kết nối là FAIL kèm tên câu.
   - `-Matrix` cũng kiểm stream (cả qua `-Base`): mọi event phải tới đúng lúc, không có khoảng trống quá 30 s vì api gửi heartbeat mỗi 15 s, và stream kết thúc bằng `message.completed`. Lượt thứ hai đóng stream sau `stream.started` rồi nối lại bằng `Last-Event-ID`.
   - Bản kiểm xoá phiên chat của nó, nên `report` không đếm các câu này.
 - **Trong 17-23/12:** không tạo lại container `api`.
+- **Độ trễ** (`docs/ops/pilot-latency.md`): khi đã warmup, p50 22 s, p95 46 s. Câu đầu sau `up` mất thêm khoảng 55 s (chat-worker nguội); câu đầu sau 30 phút không ai hỏi mất thêm khoảng 30 s (Ollama nạp lại model).
 - **`report`** đọc database và thư mục log: 403/404 từ `api.log*`, "truy cập lạ" từ `frontend-*.log` (request không có token theo User-Agent, đường dẫn, mã trạng thái và địa chỉ đã che 2 phần cuối), và số lần đăng nhập sai theo tài khoản từ audit log.
 

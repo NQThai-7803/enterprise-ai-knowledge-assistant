@@ -1,5 +1,11 @@
 # Project Status
 
+## Quick pilot check, stream latency, warmup before Funnel -- 2026-12-07
+
+- **`check -Quick`:** 32/32 locally in 179 s; for the next check through Funnel.
+- **Latency, warmed up** (10 questions through the stream): p50 22.1 s, p95 45.5 s, slowest DEV3-006. The cold starts are the chat worker after `up` (about 55 s) and Ollama after 30 idle minutes (about 30 s). `pilot-open.ps1` now warms up first.
+- **Fixed:** the pilot's refusal text was garbled since `pilot.ps1 host` rewrote `.env` (Windows PowerShell 5.1 read it as ANSI). Restored and recreated; `host` reads UTF-8 now.
+
 ## Pilot week logs and the stream checked through Funnel -- 2026-12-07
 
 - **First check through Funnel** (owner, before the UAT accounts were locked): 20/20 permission checks. The matrix was stopped while it waited, silent, on its first synchronous answer.

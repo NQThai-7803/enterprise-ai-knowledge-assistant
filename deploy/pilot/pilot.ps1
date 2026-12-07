@@ -1,7 +1,7 @@
 # Pilot stack helper (DEC-048): the demo stack of deploy\demo under the project eaka-pilot, with
 # corpus v3 and the 10 pilot accounts p01..p10.pilot@example.test instead of UAT corpus v2.
 #   deploy\pilot\pilot.ps1 init -AccountsFile <path outside the repository>
-#   deploy\pilot\pilot.ps1 up | seed | check [-Matrix <corpus v3 dev yaml>] [-Base <https url>] | report -From -To | logs -LogDir <dir> | down
+#   deploy\pilot\pilot.ps1 up | seed | check [-Matrix <corpus v3 dev yaml>] [-Base <https url>] [-Quick | -Latency] | warmup | report -From -To | logs -LogDir <dir> | down
 #   deploy\pilot\pilot.ps1 host -Name <Funnel name> | rotate -AccountsFile <path> | lock
 # Run it from the pilot's own clone, after deploy\demo\demo.ps1 init and build there (DEMO.md).
 # Passwords: user environment variables EAKA_PILOT_P01_PASSWORD .. EAKA_PILOT_P10_PASSWORD and
@@ -12,10 +12,10 @@
 # deploy\pilot\pilot-open.ps1 does, through Tailscale Funnel (DEC-050).
 # Logs: PILOT_LOG_DIR in the clone's .env, a directory outside the repository, gets the nginx
 # and api logs of the pilot week (compose.pilot.yaml, added to every compose call here).
-param([Parameter(Mandatory)][ValidateSet('init', 'up', 'seed', 'check', 'report', 'logs', 'down', 'host', 'rotate', 'lock')]
+param([Parameter(Mandatory)][ValidateSet('init', 'up', 'seed', 'check', 'warmup', 'report', 'logs', 'down', 'host', 'rotate', 'lock')]
     [string]$Action,
     [string]$AccountsFile, [string]$Matrix, [string]$Base, [string]$From, [string]$To, [string]$LogDir,
-    [string]$Name)
+    [string]$Name, [switch]$Quick, [switch]$Latency)
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $Root
@@ -118,7 +118,9 @@ switch ($Action) {
             throw '-Name must be a host name such as eaka.<tailnet>.ts.net'
         }
         $envFile = Join-Path $Root '.env'
-        $lines = @(Get-Content $envFile | Where-Object { $_ -notmatch '^(FRONTEND_SERVER_NAMES|TRUSTED_HOSTS)=' })
+        # UTF8: Windows PowerShell 5.1 reads a file without a BOM as ANSI, and writing that back
+        # garbles every Vietnamese value (CHAT_NO_ANSWER_MESSAGE, found on 2026-12-07).
+        $lines = @(Get-Content -Encoding UTF8 $envFile | Where-Object { $_ -notmatch '^(FRONTEND_SERVER_NAMES|TRUSTED_HOSTS)=' })
         $lines += "FRONTEND_SERVER_NAMES=$Name", "TRUSTED_HOSTS=localhost,127.0.0.1,$Name"
         [IO.File]::WriteAllLines($envFile, $lines, (New-Object Text.UTF8Encoding $false))
         "$Name set in .env; apply it with deploy\pilot\pilot.ps1 up (it recreates api and frontend: never during 2026-12-17..23)"
@@ -131,10 +133,14 @@ switch ($Action) {
     }
     'down' { & $Demo down }  # no -v: the volumes stay
     'seed' { Invoke-InStack @('/src/scripts/eval/bootstrap_corpus_v3.py', '--pilot') }
+    'warmup' { Invoke-InStack @('/src/deploy/pilot/check_pilot.py', '--warmup') }  # pilot-open.ps1 runs it
     'check' {
         $arguments = @('/src/deploy/pilot/check_pilot.py')
         $mounts = @()
         if ($Base) { $arguments += @('--base', $Base) }  # e.g. the Funnel URL, while it is open
+        if (($Quick -or $Latency) -and -not $Matrix) { throw '-Quick and -Latency need -Matrix (the question file)' }
+        if ($Quick) { $arguments += '--quick' }  # 5 answers instead of 50: under 15 minutes through Funnel
+        if ($Latency) { $arguments += '--latency' }  # only 10 questions through the stream, timed
         if ($Matrix) {
             # The private question file is mounted read-only on its own; only ids are printed.
             $mounts = @('-v', "$(Test-OutsideRepo $Matrix):/questions.yaml:ro")
