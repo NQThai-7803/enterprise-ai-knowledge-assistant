@@ -24,7 +24,8 @@
   - `check -Quick`, `check -Latency`, `pilot.ps1 warmup` run by `pilot-open.ps1` (DEC-050). DONE (#100).
   - `check -Quick` reads `PILOT_MATRIX_FILE` without `-Matrix`; a failed check while Funnel is open prints a reminder to run `pilot-close.ps1` (DEC-050). DONE (#101).
   - Owner's check through Funnel, 2026-12-07 03:05-03:07: `check -Base -Quick` 32/32, Funnel closed cleanly. Heartbeats through Funnel are still untested; the 2026-12-17 session is the first real test of long answers.
-  - Pre-session checklist (RAM at least 1 GB free, no other stack, restart after a host reboot with `docker start` on six containers, never `up`) in DEMO.md. DONE (PR).
+  - Pre-session checklist (RAM at least 1 GB free, no other stack, restart after a host reboot with `docker start` on six containers, never `up`) in DEMO.md. DONE (#102).
+  - Restart policy `unless-stopped` on the six long-running pilot containers (`docker update`, 2026-12-07). DONE. Owner: turn on "Start Docker Desktop when you sign in" (DEMO.md).
   - Pilot frozen until 2026-12-17 (owner, 2026-12-07): blocking fixes only, and anything that needs `up` is reported to the owner first.
   - Pilot `.env`: `EMBEDDING_LOCAL_FILES_ONLY=true` (warmup checked with the Hub blocked), `LLM_OLLAMA_KEEP_ALIVE=3h`, one chat worker kept; Vietnamese values checked (`docs/ops/pilot-latency.md`). DONE, applied with `up` on 2026-12-07.
   - Owner: `pilot.ps1 host -Name <Funnel name>` + `up` before 2026-12-17, then open Funnel once for `check -Base <url> -Matrix <yaml>`.

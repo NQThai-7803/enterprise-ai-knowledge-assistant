@@ -29,6 +29,13 @@ Unit and component tests cover:
   - **Dừng.** Dừng calls the cancel endpoint without aborting.
   - **First question.** A user's first question, which creates the session, keeps its bubble.
   - **Store.** `runningAnswers.test.ts` covers the store itself.
+- Question length in the composer (`features/chat/ChatPage.composer.test.tsx`):
+  - exactly 4,000 characters can be sent, with surrounding spaces not counted;
+  - 4,001 turns the counter red and locks Gửi and Ctrl + Enter, with the reason;
+  - an emoji and a character outside the BMP count once;
+  - a long pasted text shows the counter only past 3,500, and Gửi comes back once the text is cut to 4,000.
+
+  Each check failed against a mutant: `.length` instead of code points, no strip, Gửi not locked, Ctrl + Enter not guarded.
   - Each of these checks was run against a mutant of the code it guards, and the mutant failed it.
 - Shared loading, empty, and error state components.
 

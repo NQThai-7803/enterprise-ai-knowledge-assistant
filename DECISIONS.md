@@ -1420,6 +1420,10 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
      - **Pilot frozen until 2026-12-17:** blocking fixes only, anything that needs `up` reported to the owner first. No `up` when the image does not change: retag only.
      - **Before each session:** the checklist in DEMO.md (RAM at least 1 GB free, no other stack running).
      - **Host restart the same day:** after it, the containers stay stopped, because their restart policy is `no`. They are started again with `docker start` on the six long-running containers. Not with `pilot.ps1 up`, which would recreate api because the tag follows the clone's commit. Not with Docker Desktop's Start for the whole project, which can run the UAT seed again and unlock `manager.uat` and `staff.uat` (not tested).
+   - **Owner, 2026-12-07, after #102:**
+     - Restart policy `unless-stopped` on the six long-running pilot containers, with `docker update` (no recreation, no seed); `docker inspect` confirms it.
+     - The owner turns on Docker Desktop's "Start Docker Desktop when you sign in". It was off (`AutoStart: false`).
+     - Nothing else applied to the pilot: it stays frozen.
 5. **Cleanup approved:**
    - the remote branches `feat/repro-hv4-dev` and `measure/label-version`;
    - the old backend images `demo-3cb67d5`, `verify-6ce3c1c`, `demo-137c445`, `smoke-51c1767`, `fix2c`, `fix2d` and `main-bb60566`;
