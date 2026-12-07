@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot: default question file, Funnel reminder, offline embeddings -- 2026-12-07
+
+- **Changed (ops, DEC-050):** `pilot.ps1 check -Quick` / `-Latency` read `PILOT_MATRIX_FILE` from the clone's `.env` when `-Matrix` is not given.
+- **Added:** a check that fails while `tailscale funnel status` is not empty ends with a large reminder to run `pilot-close.ps1`.
+- **Pilot `.env` (outside the repository):** `EMBEDDING_LOCAL_FILES_ONLY=true`, checked with the Hub blocked, and `LLM_OLLAMA_KEEP_ALIVE=3h`. `CHAT_NO_ANSWER_MESSAGE`, the only Vietnamese value, was checked in every container and through nginx. `check -Quick` locally: 32/32 in 145 s.
+
 ### Quick pilot check, stream latency, warmup before Funnel -- 2026-12-07
 
 - **Added (ops, DEC-050):** `pilot.ps1 check -Quick` asks 5 matrix answers, one per account of 5 roles, plus the other checks (local: 32/32 in 179 s). `check -Latency` times 10 different questions through the stream (p50, p95, the slowest). `pilot.ps1 warmup` answers two questions through the stream as `admin.uat`.

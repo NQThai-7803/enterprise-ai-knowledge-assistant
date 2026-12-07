@@ -18,8 +18,9 @@
   - Access: Tailscale Funnel (DEC-050). `pilot-open.ps1` / `pilot-close.ps1` and `pilot.ps1 host | rotate | lock` DONE (#96).
   - UAT accounts on the pilot: `manager.uat` and `staff.uat` locked, `admin.uat` on its own 30-character password, applied again by `up` and checked by `check` (DEC-050, 2026-12-07). DONE (#98).
   - Check through Funnel, round 2: matrix progress and 300 s per answer, the stream timed through Funnel with a `Last-Event-ID` resume, `robots.txt` and `X-Robots-Tag`, the pilot week's logs in `PILOT_LOG_DIR` and "unusual access" in `pilot_report.py` (DEC-050). DONE (#99).
-  - `check -Quick`, `check -Latency`, `pilot.ps1 warmup` run by `pilot-open.ps1` (DEC-050). DONE (PR); the owner runs `pilot-open.ps1` and `check -Base <url> -Matrix <yaml> -Quick`.
-  - Owner to decide: `EMBEDDING_LOCAL_FILES_ONLY=true` on the pilot (a cold start then needs no internet), and whether one chat worker (`--concurrency=1`, answers in turn) is enough for 10 testers (`docs/ops/pilot-latency.md`).
+  - `check -Quick`, `check -Latency`, `pilot.ps1 warmup` run by `pilot-open.ps1` (DEC-050). DONE (#100).
+  - `check -Quick` reads `PILOT_MATRIX_FILE` without `-Matrix`; a failed check while Funnel is open prints a reminder to run `pilot-close.ps1` (DEC-050). DONE (PR); the owner runs `pilot-open.ps1` and `check -Base <url> -Quick`.
+  - Pilot `.env`: `EMBEDDING_LOCAL_FILES_ONLY=true` (warmup checked with the Hub blocked), `LLM_OLLAMA_KEEP_ALIVE=3h`, one chat worker kept; Vietnamese values checked (`docs/ops/pilot-latency.md`). DONE, applied with `up` on 2026-12-07.
   - Owner: `pilot.ps1 host -Name <Funnel name>` + `up` before 2026-12-17, then open Funnel once for `check -Base <url> -Matrix <yaml>`.
   - After 2026-12-23: `pilot-close.ps1`, `pilot.ps1 lock`.
   - Before 2026-12-16: rebuild the pilot image from main with the approved flags, then `check -Matrix` again.

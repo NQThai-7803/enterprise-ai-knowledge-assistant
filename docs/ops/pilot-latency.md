@@ -2,7 +2,7 @@
 
 **Setup:** stack `eaka-pilot` on the laptop.
 
-- **LLM:** Ollama `qwen3.5-text:4b`, 100% on the GPU, `LLM_OLLAMA_KEEP_ALIVE=30m`.
+- **LLM:** Ollama `qwen3.5-text:4b`, 100% on the GPU, `LLM_OLLAMA_KEEP_ALIVE=30m` (3h since 2026-12-07, below).
 - **Embeddings:** `multilingual-e5-small` on the CPU.
 - **Chat worker:** one Celery process, `--concurrency=1`, answers the stream.
 - **Timing:** from the stream's POST to `message.completed`.
@@ -48,4 +48,30 @@ What the chat worker does on its first answer:
 - **`pilot-open.ps1` runs `pilot.ps1 warmup` before opening Funnel:** two answers, which load the chat worker's models and the LLM.
 - **Idle time:** after 30 minutes without a question Ollama unloads the model, and the next answer takes about 30 s more.
 - **One answer at a time:** with `--concurrency=1`, questions asked at the same moment wait in turn, at about 20 s each.
-- **Offline cold start:** the e5 load asks the Hugging Face Hub, so a cold start depends on the internet link. `EMBEDDING_LOCAL_FILES_ONLY=true` would avoid that; not changed, the owner decides.
+- **Offline cold start:** the e5 load asked the Hugging Face Hub, so a cold start depended on the internet link. Fixed by the owner's decision below.
+
+## Owner's decisions, 2026-12-07 (applied with `pilot.ps1 up`)
+
+**`EMBEDDING_LOCAL_FILES_ONLY=true`.** e5 loads from the `model_cache` volume only, which api, worker and chat-worker share.
+
+- **Test:** the chat worker was recreated with `huggingface.co`, `hf.co`, `cdn-lfs*.huggingface.co` and `cas-bridge.xethub.hf.co` mapped to 127.0.0.1. Inside it, a request to the Hub was refused.
+- **Warmup on that cold worker:** passed, 64.7 s and 19.6 s, with no Hub request and no error in its log. The first cold answer was 75.4 s before the change.
+- **Afterwards:** the chat worker was recreated without the block. The api made no Hub request in the following `check -Quick` either.
+
+**One chat worker, `--concurrency=1`:** kept. The sessions run one after another, and the GPU has 4 GB.
+
+**The model stays loaded for 3 h** (`LLM_OLLAMA_KEEP_ALIVE=3h` in the clone's `.env`).
+
+- The API sends this value as `keep_alive` with every request, and Ollama lets it win over the server's own `OLLAMA_KEEP_ALIVE`. So the setting belongs in the `.env`; the host's Ollama is not changed.
+- `ollama ps` after a warmup: `3 hours from now`.
+
+Memory with the model loaded, after `check -Quick`:
+
+| | |
+|---|---|
+| VRAM | 2,977 of 4,096 MiB (GTX 1650): the model, 100% on the GPU |
+| Ollama's `llama-server` in RAM | 0.3 GB working set |
+| pilot containers | api 0.89 GB and chat-worker 0.97 GB (each with e5), worker 0.16 GB, the rest under 0.1 GB; Docker's VM limit is 3.8 GB |
+| host RAM (7.8 GB) | 60 MB available, 95% committed, 4.4 GB in Memory Compression, with this Claude Code session and its shells running too |
+
+Keeping the model costs VRAM, not RAM. The RAM pressure comes from the Docker VM next to everything else on the host. On the session days, close other programs on the host.

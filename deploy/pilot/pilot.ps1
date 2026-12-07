@@ -1,4 +1,4 @@
-# Pilot stack helper (DEC-048): the demo stack of deploy\demo under the project eaka-pilot, with
+﻿# Pilot stack helper (DEC-048): the demo stack of deploy\demo under the project eaka-pilot, with
 # corpus v3 and the 10 pilot accounts p01..p10.pilot@example.test instead of UAT corpus v2.
 #   deploy\pilot\pilot.ps1 init -AccountsFile <path outside the repository>
 #   deploy\pilot\pilot.ps1 up | seed | check [-Matrix <corpus v3 dev yaml>] [-Base <https url>] [-Quick | -Latency] | warmup | report -From -To | logs -LogDir <dir> | down
@@ -12,6 +12,10 @@
 # deploy\pilot\pilot-open.ps1 does, through Tailscale Funnel (DEC-050).
 # Logs: PILOT_LOG_DIR in the clone's .env, a directory outside the repository, gets the nginx
 # and api logs of the pilot week (compose.pilot.yaml, added to every compose call here).
+# check -Quick / -Latency without -Matrix read the question file from PILOT_MATRIX_FILE there.
+# A check that fails while Funnel is open ends with a reminder to run pilot-close.ps1.
+# Saved with a UTF-8 BOM: Windows PowerShell 5.1 reads a file without one as ANSI, and the
+# reminder is Vietnamese.
 param([Parameter(Mandatory)][ValidateSet('init', 'up', 'seed', 'check', 'warmup', 'report', 'logs', 'down', 'host', 'rotate', 'lock')]
     [string]$Action,
     [string]$AccountsFile, [string]$Matrix, [string]$Base, [string]$From, [string]$To, [string]$LogDir,
@@ -33,6 +37,29 @@ if (-not $env:DEMO_FRONTEND_IMAGE) { $env:DEMO_FRONTEND_IMAGE = "eaka-frontend:d
 $files = @('-p', 'eaka-pilot', '--profile', 'frontend', '-f', 'compose.yaml',
     '-f', 'compose.uat-corpus-v2.yaml', '-f', "$Root\deploy\demo\compose.demo.yaml", '-f', $env:EAKA_DEMO_OVERLAY)
 function Invoke-Docker { $ErrorActionPreference = 'Continue'; docker @args; if ($LASTEXITCODE) { throw "docker $($args[0]) failed" } }
+
+function Get-DotEnv([string]$Key) {
+    # The last KEY=value line of this clone's .env, read as UTF-8, without surrounding quotes.
+    $line = Get-Content -Encoding UTF8 (Join-Path $Root '.env') | Where-Object { $_ -match "^$Key=" } | Select-Object -Last 1
+    if ($line) { ($line -replace "^$Key=", '').Trim().Trim('"') }
+}
+
+function Test-FunnelOpen {
+    # As pilot-close.ps1: an empty `tailscale funnel status` ('', '{}' or 'null') means closed.
+    $ErrorActionPreference = 'Continue'
+    $tailscale = (Get-Command tailscale -ErrorAction SilentlyContinue).Source
+    if (-not $tailscale) { return $false }
+    $status = (& $tailscale funnel status --json 2>$null | Out-String) -replace '\s', ''
+    $status -notin '', '{}', 'null'
+}
+
+function Write-FunnelReminder {
+    $bar = '#' * 72
+    foreach ($line in $bar, '#', '#   CHECK LỖI TRONG KHI FUNNEL ĐANG MỞ RA INTERNET.',
+        '#   Đóng ngay (PowerShell Administrator): deploy\pilot\pilot-close.ps1', '#', $bar) {
+        Write-Host $line -ForegroundColor White -BackgroundColor DarkRed
+    }
+}
 
 function Test-OutsideRepo([string]$Path) {
     $full = [IO.Path]::GetFullPath($Path)
@@ -135,18 +162,27 @@ switch ($Action) {
     'seed' { Invoke-InStack @('/src/scripts/eval/bootstrap_corpus_v3.py', '--pilot') }
     'warmup' { Invoke-InStack @('/src/deploy/pilot/check_pilot.py', '--warmup') }  # pilot-open.ps1 runs it
     'check' {
-        $arguments = @('/src/deploy/pilot/check_pilot.py')
-        $mounts = @()
-        if ($Base) { $arguments += @('--base', $Base) }  # e.g. the Funnel URL, while it is open
-        if (($Quick -or $Latency) -and -not $Matrix) { throw '-Quick and -Latency need -Matrix (the question file)' }
-        if ($Quick) { $arguments += '--quick' }  # 5 answers instead of 50: under 15 minutes through Funnel
-        if ($Latency) { $arguments += '--latency' }  # only 10 questions through the stream, timed
-        if ($Matrix) {
-            # The private question file is mounted read-only on its own; only ids are printed.
-            $mounts = @('-v', "$(Test-OutsideRepo $Matrix):/questions.yaml:ro")
-            $arguments += @('--matrix', '/questions.yaml')
+        $passed = $false
+        try {
+            $arguments = @('/src/deploy/pilot/check_pilot.py')
+            $mounts = @()
+            if ($Base) { $arguments += @('--base', $Base) }  # e.g. the Funnel URL, while it is open
+            if (($Quick -or $Latency) -and -not $Matrix) {
+                $Matrix = Get-DotEnv 'PILOT_MATRIX_FILE'
+                if (-not $Matrix) { throw '-Quick and -Latency need -Matrix or PILOT_MATRIX_FILE in .env (the question file)' }
+            }
+            if ($Quick) { $arguments += '--quick' }  # 5 answers instead of 50: under 15 minutes through Funnel
+            if ($Latency) { $arguments += '--latency' }  # only 10 questions through the stream, timed
+            if ($Matrix) {
+                # The private question file is mounted read-only on its own; only ids are printed.
+                $mounts = @('-v', "$(Test-OutsideRepo $Matrix):/questions.yaml:ro")
+                $arguments += @('--matrix', '/questions.yaml')
+            }
+            Invoke-InStack $arguments $mounts
+            $passed = $true
+        } finally {
+            if (-not $passed -and (Test-FunnelOpen)) { Write-FunnelReminder }
         }
-        Invoke-InStack $arguments $mounts
     }
     'report' {
         if (-not $From -or -not $To) { throw '-From and -To (YYYY-MM-DD) are required' }

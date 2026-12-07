@@ -1408,6 +1408,13 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
      - **Latency, warmed up:** 10 different questions, p50 22.1 s, p95 45.5 s (`docs/ops/pilot-latency.md`). Under 60 s, so nothing changed.
      - **The 118.5 s answer of the first local check:** the chat worker's cold start after `up` (about 55 s of imports and e5 loading), not the LLM.
      - **`.env` garbled:** `pilot.ps1 host` read the clone's `.env` as ANSI in Windows PowerShell 5.1, and so did two manual edits. Writing it back garbled `CHAT_NO_ANSWER_MESSAGE`, the refusal testers see. Restored from `.env.example`; `host` now reads UTF-8.
+   - **Owner, 2026-12-07, after #100:**
+     - `check -Quick` without `-Matrix` reads `PILOT_MATRIX_FILE` from the clone's `.env`. A check that fails while Funnel is open ends with a reminder to run `pilot-close.ps1`.
+     - **`EMBEDDING_LOCAL_FILES_ONLY=true` on the pilot.** Checked with the Hub blocked: a freshly recreated chat worker still passed the warmup.
+     - **`--concurrency=1` kept.** The sessions run one after another, and the GPU has 4 GB.
+     - **`LLM_OLLAMA_KEEP_ALIVE=3h` for the pilot week.** The API sends it with every request, and it wins over Ollama's `OLLAMA_KEEP_ALIVE`. With the model loaded, VRAM is 2.9 of 4 GB and RAM only about 0.3 GB more.
+     - **Vietnamese values after the encoding incident:** `CHAT_NO_ANSWER_MESSAGE` is the only one in `.env`, the compose files and the containers' environment. It equals `.env.example` in api, worker and chat-worker, and the refusal through nginx matches it byte for byte.
+     - All applied with `up` on 2026-12-07, then `check -Quick` locally: 32/32 in 145 s.
 5. **Cleanup approved:**
    - the remote branches `feat/repro-hv4-dev` and `measure/label-version`;
    - the old backend images `demo-3cb67d5`, `verify-6ce3c1c`, `demo-137c445`, `smoke-51c1767`, `fix2c`, `fix2d` and `main-bb60566`;
