@@ -1,5 +1,11 @@
 # Project Status
 
+## Pilot: Funnel check result, pre-session checklist, freeze -- 2026-12-07
+
+- **Owner's check through Funnel:** `check -Base -Quick` 32/32, Funnel closed cleanly. Long answers (heartbeats) through Funnel are first tested on 2026-12-17.
+- **Host restart:** after the host restarted, the pilot was down (`Exited (255)`, restart policy `no`). It was started again with `docker start` on the six containers: same images, seed not run, locks hold. DEMO.md now has a pre-session checklist covering this and the 1 GB RAM check.
+- **Frozen until 2026-12-17.**
+
 ## Pilot: default question file, Funnel reminder, offline embeddings -- 2026-12-07
 
 - **`check -Quick`** needs no `-Matrix` (it reads `PILOT_MATRIX_FILE`). A failure while Funnel is open prints a reminder to run `pilot-close.ps1`.

@@ -1415,6 +1415,11 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
      - **`LLM_OLLAMA_KEEP_ALIVE=3h` for the pilot week.** The API sends it with every request, and it wins over Ollama's `OLLAMA_KEEP_ALIVE`. With the model loaded, VRAM is 2.9 of 4 GB and RAM only about 0.3 GB more.
      - **Vietnamese values after the encoding incident:** `CHAT_NO_ANSWER_MESSAGE` is the only one in `.env`, the compose files and the containers' environment. It equals `.env.example` in api, worker and chat-worker, and the refusal through nginx matches it byte for byte.
      - All applied with `up` on 2026-12-07, then `check -Quick` locally: 32/32 in 145 s.
+   - **Owner, 2026-12-07, after #101:**
+     - **Check through Funnel, 03:05-03:07:** `check -Base -Quick` 32/32; Funnel closed cleanly. The stream finished in 8.8 s, so no heartbeat went through Funnel; the 2026-12-17 session is the first real test of long answers.
+     - **Pilot frozen until 2026-12-17:** blocking fixes only, anything that needs `up` reported to the owner first. No `up` when the image does not change: retag only.
+     - **Before each session:** the checklist in DEMO.md (RAM at least 1 GB free, no other stack running).
+     - **Host restart the same day:** after it, the containers stay stopped, because their restart policy is `no`. They are started again with `docker start` on the six long-running containers. Not with `pilot.ps1 up`, which would recreate api because the tag follows the clone's commit. Not with Docker Desktop's Start for the whole project, which can run the UAT seed again and unlock `manager.uat` and `staff.uat` (not tested).
 5. **Cleanup approved:**
    - the remote branches `feat/repro-hv4-dev` and `measure/label-version`;
    - the old backend images `demo-3cb67d5`, `verify-6ce3c1c`, `demo-137c445`, `smoke-51c1767`, `fix2c`, `fix2d` and `main-bb60566`;

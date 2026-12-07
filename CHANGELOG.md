@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot: Funnel check result, pre-session checklist, freeze -- 2026-12-07
+
+- **Docs (ops, DEC-050):**
+  - The owner's check through Funnel: `check -Base -Quick` 32/32. Heartbeats through Funnel are still untested.
+  - DEMO.md "Trước mỗi buổi chạy thử": RAM at least 1 GB free (a PowerShell one-liner prints it), no other stack running, `docker start` on six containers after a host restart, never `up`, and not Docker Desktop's Start for the whole project.
+  - The pilot is frozen until 2026-12-17.
+
 ### Pilot: default question file, Funnel reminder, offline embeddings -- 2026-12-07
 
 - **Changed (ops, DEC-050):** `pilot.ps1 check -Quick` / `-Latency` read `PILOT_MATRIX_FILE` from the clone's `.env` when `-Matrix` is not given.
