@@ -88,3 +88,7 @@ Keeping the model costs VRAM, not RAM. The RAM pressure comes from the Docker VM
   - All six became healthy, still on the images `demo-bc1d0fe`; the seed container was not run.
   - The locks still hold: `manager.uat` and `staff.uat` 403; `admin.uat` 401 on its demo password, 200 on its own.
 - **What `pilot.ps1 up` would have done** (`docker compose --dry-run up`): with the clone on main, the tag `demo-<commit>` differs from the running containers' `demo-bc1d0fe`, so it would recreate api, worker, chat-worker, frontend and the seed. Hence the checklist in DEMO.md ("Trước mỗi buổi chạy thử").
+- **Afterwards** (owner):
+  - `docker update --restart unless-stopped` on the six long-running containers. `docker inspect` shows `RestartPolicy=unless-stopped`, and their start times did not change, so they were not recreated or restarted. Seed and migration stay `no`.
+  - Docker Desktop's `AutoStart` was `false`, which is why nothing came back after the restart. The owner turns on "Start Docker Desktop when you sign in" (DEMO.md).
+  - **Not tested:** a real host or Docker restart with the new policy, since the pilot is frozen. The containers come back without compose's `depends_on` order. The checklist still checks that all six are `(healthy)`.
