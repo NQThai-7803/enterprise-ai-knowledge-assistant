@@ -12,6 +12,9 @@
   - Items 1 and 2 are measured in one batch (base / 1 / 2 / 1+2, 2 interleaved rounds).
   - UAT runs one configuration per job (DEC-048).
   - `repro_hv4_dev` is built from section 3 of the testers' 2026-11-28 report and run on its own stack. DONE (PR): 11 items; it reproduces HV4-F3, SEC06-F1 and HV4-F6, not F1, F2, F4, F5. Grader rule DEC-049.
+- **Việc 7, failures by layer (priority 1 until 2026-12-17):**
+  - Analysis DONE (PR): generation 19, retrieval 10, verification 10, grading 1, out of 40 items not correct (`docs/eval/runs/viec7-layer-analysis.md`).
+  - NEXT: the owner chooses among the fix proposals; no fix code before that.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
   - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).

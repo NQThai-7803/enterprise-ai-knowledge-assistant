@@ -6,6 +6,15 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Việc 7: failures by layer (eval only) -- 2026-12-07
+
+- **Diagnostics (eval only; `app/` unchanged):**
+  - `simple_trace` also records the first 20 chunks retrieval returned, before the version filter, with whether each passed it and reached the prompt.
+  - `scripts/diagnostics/layer_analysis.py` gives each item that is not correct the first layer that failed, with the grader's own value test. The detail goes outside the repository; stdout gives IDs and counts.
+- **Result** (`docs/eval/runs/viec7-layer-analysis.md`): 40 items not correct (corpus v3 dev 35, repro_hv4_dev 5).
+  - generation 19, retrieval 10 (6 cut before the prompt, 4 not retrieved), verification 10, grading 1;
+  - both runs equal the earlier results item for item.
+
 ### Pilot: restart policy and Docker Desktop at sign-in -- 2026-12-07
 
 - **Ops (DEC-050):** the six long-running pilot containers have `--restart unless-stopped` (`docker update`, no recreation). DEMO.md tells the owner how to turn on "Start Docker Desktop when you sign in" (it was off) and how to check it.

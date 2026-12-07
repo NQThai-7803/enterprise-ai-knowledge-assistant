@@ -1,5 +1,14 @@
 # Project Status
 
+## Việc 7: failures by layer -- 2026-12-07
+
+- **Scope:** the 35 items of corpus v3 dev and the 5 of repro_hv4_dev that are not correct, on main with both flags on, on the eval stacks one at a time. The pilot was stopped meanwhile and started again with `docker start`.
+- **Counts by layer:** generation 19, retrieval 10 (6 cut before the prompt, 4 not retrieved), verification 10, grading 1 (`docs/eval/runs/viec7-layer-analysis.md`).
+- **Thresholds:**
+  - The 0.78 claim-relevance threshold decides one item.
+  - 0.99 is the token estimate ratio, not a validator threshold.
+- **Next:** at most two fix proposals for the owner; no fix code before approval.
+
 ## Pilot: restart policy -- 2026-12-07
 
 - **Restart policy:** the six long-running pilot containers are `unless-stopped`, set with `docker update` (not recreated; `docker inspect` confirms).

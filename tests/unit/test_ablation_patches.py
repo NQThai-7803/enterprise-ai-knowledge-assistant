@@ -188,6 +188,7 @@ def test_simple_trace_records_every_draft_and_changes_nothing(
                             getattr(gas.GroundedAnswerService, method))  # fmt: skip
     monkeypatch.setattr(gas, "value_bound_to_subject", gas.value_bound_to_subject)
     monkeypatch.setattr(gas, "_simple_select_hits", gas._simple_select_hits)
+    monkeypatch.setattr(gas, "_versions_that_apply", gas._versions_that_apply)
     monkeypatch.setattr(
         gas.GroundedAnswerService, "_simple_no_answer", gas.GroundedAnswerService._simple_no_answer
     )
@@ -219,6 +220,11 @@ def test_simple_trace_records_every_draft_and_changes_nothing(
     assert summary["selected"][0]["hybrid"] is not None
     assert (summary["llm_calls"], summary["outcomes"]) == (2, ["claim_contradicted", "answered"])
     assert summary["no_answer_reason"] is None
+    # Viec 7: the first chunks before the version filter, with their text and fate
+    assert summary["retrieved_before_filter"] == 1
+    top = summary["top"][0]
+    assert (top["rank"], top["code"], top["applies"], top["selected"]) == (1, "DOC-1", True, True)
+    assert "2.500 kg" in top["text"]
 
 
 def test_simple_trace_follows_the_s1_s2_flags(
@@ -354,3 +360,28 @@ def test_retrieval_oracle_records_the_chosen_chunks_and_calls_no_llm(
         ("DOC-1", True, True),
         ("DOC-1", False, False),
     ]
+
+
+def test_question_record_keeps_the_chunks_the_version_filter_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Viec 7: "top" is retrieval's order before the version filter, flagged per chunk."""
+
+    def hit(n: int) -> SimpleNamespace:
+        return SimpleNamespace(chunk_id=n, document_id="d", page_numbers=(n,), text=f"chunk {n}",
+                               hybrid_score=1 / n, semantic_score=None, keyword_score=None,
+                               reranker_score=None)  # fmt: skip
+
+    async def codes(ids: set[Any]) -> dict[Any, str]:
+        return dict.fromkeys(ids, "DOC-1")
+
+    monkeypatch.setattr(patches, "_document_codes", codes)
+    old, new, other = hit(1), hit(2), hit(3)
+    summary = {"all": (old, new, other), "hits": (new, other), "chosen": (new,),
+               "outcomes": [], "prompt_tokens": [], "no_answer": "llm_refused"}  # fmt: skip
+    record = asyncio.run(patches.question_record(summary, {}))
+
+    assert record["retrieved_before_filter"] == 3 and record["retrieved"] == 2
+    fate = [(row["rank"], row["applies"], row["selected"]) for row in record["top"]]
+    assert fate == [(1, False, False), (2, True, True), (3, True, False)]
+    assert record["top"][0]["text"] == "chunk 1"

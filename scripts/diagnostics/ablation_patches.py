@@ -26,7 +26,9 @@ more names joined by "." select what is patched:
                       chunks retrieval returned, the chunks given to the prompt with their
                       scores, the ranks of the gold chunks among everything retrieved (when
                       EVAL_ORACLE_FILE exists), the outcome of each LLM attempt and the final
-                      no-answer reason.
+                      no-answer reason. It also holds the first 20 chunks retrieval returned,
+                      before the version filter, with their text and whether each passed that
+                      filter and went to the prompt (Viec 7, per-layer failure analysis).
   retrieval_oracle    no LLM (DEC-034 retrieval gate): the simple answer mode records the chunks
                       it would give the prompt (hybrid retrieval, then at most 5, at most 2 per
                       document) and which are gold (EVAL_ORACLE_FILE), to EVAL_SIMPLE_TRACE_FILE,
@@ -52,6 +54,7 @@ PARTIAL_SENTENCE = "Tài liệu bạn được phép truy cập không đề c�
 
 _question: contextvars.ContextVar[str | None] = contextvars.ContextVar("question", default=None)
 _oracle_hit: contextvars.ContextVar[bool] = contextvars.ContextVar("oracle_hit", default=False)
+TOP_BEFORE_FILTER = 20  # chunks of the question record's "top"
 _claims: contextvars.ContextVar[list[dict[str, Any]] | None] = contextvars.ContextVar(
     "claims", default=None
 )
@@ -321,7 +324,9 @@ _summary: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar
 async def question_record(summary: dict[str, Any], gold: dict[str, Any]) -> dict[str, Any]:
     """The "kind": "question" trace record of one simple-mode question."""
     hits, chosen = summary["hits"], summary["chosen"]
-    codes = await _document_codes({hit.document_id for hit in hits})
+    everything = summary.get("all") or hits  # before the version filter
+    codes = await _document_codes({hit.document_id for hit in (*everything, *hits)})
+    passed, prompted = {hit.chunk_id for hit in hits}, {hit.chunk_id for hit in chosen}
     entry = gold.get(question_key(_question.get() or ""))
 
     def gold_hit(hit: Any) -> bool:
@@ -343,6 +348,19 @@ async def question_record(summary: dict[str, Any], gold: dict[str, Any]) -> dict
                 "gold": gold_hit(hit),
             }
             for rank, hit in enumerate(chosen, 1)
+        ],
+        "retrieved_before_filter": len(everything),
+        "top": [
+            {
+                "rank": rank,
+                "code": codes.get(hit.document_id),
+                "pages": list(hit.page_numbers),
+                "hybrid": hit.hybrid_score,
+                "applies": hit.chunk_id in passed,
+                "selected": hit.chunk_id in prompted,
+                "text": hit.text,
+            }
+            for rank, hit in enumerate(everything[:TOP_BEFORE_FILTER], 1)
         ],
         "has_gold": entry is not None,
         "gold_ranks": [rank for rank, hit in enumerate(hits, 1) if gold_hit(hit)],
@@ -393,14 +411,22 @@ def _patch_simple_trace(gas: Any) -> None:
     original_similarity = gas.GroundedAnswerService._simple_claim_similarity
     original_select = gas._simple_select_hits
     original_no_answer = gas.GroundedAnswerService._simple_no_answer
+    original_versions = gas._versions_that_apply
     oracle_file = Path(os.environ.get("EVAL_ORACLE_FILE") or "")
     gold = _load_oracle() if oracle_file.is_file() else {}
+
+    def versions_that_apply(hits: Any, *args: Any, **kwargs: Any) -> Any:
+        summary = _summary.get()
+        if summary is not None:
+            summary["all"] = tuple(hits)  # retrieval's order, before the version filter
+        return original_versions(hits, *args, **kwargs)
 
     def select_hits(hits: Any, **kwargs: Any) -> Any:
         chosen = original_select(hits, **kwargs)
         summary = _summary.get()
         if summary is not None:
             summary["hits"], summary["chosen"] = tuple(hits), tuple(chosen)
+            summary["all"] = summary["all"] or tuple(hits)  # no version filter ran
         return chosen
 
     def simple_no_answer(self: Any, reason: str, **kwargs: Any) -> Any:
@@ -412,7 +438,8 @@ def _patch_simple_trace(gas: Any) -> None:
     async def simple_answer_draft(self: Any, **kwargs: Any) -> Any:
         token = _attempt.set([0])  # LLM drafts of this question
         summary = {
-            "hits": (), "chosen": (), "outcomes": [], "prompt_tokens": [], "no_answer": None
+            "hits": (), "chosen": (), "all": (), "outcomes": [], "prompt_tokens": [],
+            "no_answer": None,
         }  # fmt: skip
         summary_token = _summary.set(summary)
         try:
@@ -530,6 +557,7 @@ def _patch_simple_trace(gas: Any) -> None:
     gas.GroundedAnswerService._simple_claim_similarity = claim_similarity
     gas.GroundedAnswerService._simple_no_answer = simple_no_answer
     gas._simple_select_hits = select_hits
+    gas._versions_that_apply = versions_that_apply
     gas.value_bound_to_subject = value_bound
 
 
