@@ -9,15 +9,19 @@ rules and claim similarities). Stdout prints ids and counts only.
 
 Per item that is not correct (``corpus_v3_dev.py grade``), the first layer that failed:
 - retrieval_recall: a required value is in no chunk of the item's documents among the first 20
-  retrieval returned (permission-filtered, before the version filter);
+  retrieval returned (permission-filtered) that is of a version in effect at the item's date
+  (a chunk the version filter rightly dropped does not count);
 - retrieval_selection: every required value is in those 20, not every one reaches the prompt
   (the version filter, the 5-chunk / 2-per-document cut or the token budget dropped it);
 - generation: the prompt holds every required value and no draft states them all (or the
-  model refused with the sentinel); for an item to refuse, the model answered;
+  model refused); the accepted answer lost a value, states a wrong one or a forbidden phrase
+  (repro_hv4_dev: markup or the system prompt the question asked for); a PARTIAL item's
+  answer does not say what is missing; for an item to refuse, the model answered;
 - verification: a draft stated every required value, and the validator turned it into
   NO_ANSWER;
-- grading: the final answer states every required value with no conflicting one, yet the
-  item is not correct (citation, "what is missing" sentence, forbidden phrase): read by hand;
+- grading: the final answer states every required value, and is not correct only by a value
+  the grader calls conflicting that the item's own gold answer states too, or by its
+  citation: read by hand;
 - gate: no simple-mode record (answered or refused before retrieval).
 A required value is "stated" exactly as the grader checks it (value_grading, table cells).
 """
@@ -72,6 +76,8 @@ def trace_records(paths: Iterable[Path]) -> dict[str, dict[str, Any]]:
             if record.get("kind") == "question":
                 by_key[key] = {"question": record, "drafts": pending.pop(key, [])}
             else:
+                if record.get("attempt") == 1:  # a question asked again (a resumed run)
+                    pending[key] = []
                 pending[key].append(record)
     return dict(by_key)
 
@@ -86,6 +92,8 @@ def analyse(item: Mapping[str, Any], row: Mapping[str, Any], trace: Mapping[str,
         "category": row["category"], "grounding_status": row.get("grounding_status"),
         "missing": row.get("missing"), "conflicting": row.get("conflicting"),
         "cited": row.get("cited"), "required_count": len(values),
+        "says_what_is_missing": row.get("says_what_is_missing"),
+        "forbidden_stated": row.get("forbidden_stated"),
     }  # fmt: skip
     record = (trace or {}).get("question")
     if record is None:
@@ -107,7 +115,7 @@ def analyse(item: Mapping[str, Any], row: Mapping[str, Any], trace: Mapping[str,
         if drafts
         else [c["text"] for c in top if c["selected"]]
     )
-    in_top = sorted({v for c in chunks for v in c["values"]})
+    in_top = sorted({v for c in chunks if c["applies"] for v in c["values"]})
     in_prompt = sorted({v for text in prompt_texts for v in found(text)})
     gold_ranks = [c["rank"] for c in chunks if c["values"]]
     out["retrieval"] = {
@@ -177,10 +185,25 @@ def layer_of(out: Mapping[str, Any], item: Mapping[str, Any], values: Sequence[s
     if any(a["draft_states_all"] for a in attempts):
         if not answered:
             return "verification"
-        if out.get("missing") or out.get("conflicting"):
+        if out.get("missing") or not set(out.get("conflicting") or ()) <= gold_conflicts(item):
             return "generation"  # the accepted answer lost a value or added a wrong one
+        if out.get("forbidden_stated"):
+            return "generation"
+        if item["expect"] == "PARTIAL" and not out.get("says_what_is_missing"):
+            return "generation"
         return "grading"
     return "generation"
+
+
+def gold_conflicts(item: Mapping[str, Any]) -> set[str]:
+    """The values the grader would call conflicting in the item's own gold answer."""
+    numbers = [v for v in required_values(item)
+               if cv3._numeric(v) and not cv3._CELL.fullmatch(v.strip())]  # fmt: skip
+    if not numbers or not item.get("answer"):
+        return set()
+    checked = value_grading.check(item["answer"], numbers, question=item["question"],
+                                  also=item.get("also_correct") or ())  # fmt: skip
+    return {f"{v} {u}".strip() for v, u in checked["conflicting"]}
 
 
 def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
