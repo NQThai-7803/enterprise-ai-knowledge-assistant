@@ -26,6 +26,14 @@ import { applyChatStreamEvent, connectingChatStreamState, initialChatStreamState
 
 const UNTITLED_SESSION = "Cuộc trò chuyện chưa đặt tên";
 const CANCELLED_NOTE = "Đã dừng câu trả lời trước khi hoàn tất.";
+// The backend's RETRIEVAL_MAX_QUERY_CHARACTERS (ENVIRONMENT_VARIABLES.md, SEC06-F2): a longer question
+// gets 422 VALIDATION_ERROR (content, TOO_LONG). Keep the two in step.
+const MAX_QUESTION_CHARACTERS = 4_000;
+const COUNTER_FROM = 3_500;
+// As the backend measures it: Python len() of the stripped text counts code points, so an emoji
+// is 1 here, where .length would count its two UTF-16 units.
+const questionLength = (text: string) => [...text.trim()].length;
+const formatCount = (count: number) => count.toLocaleString("vi-VN");
 
 const isRunning = (status: ChatMessageStatus | undefined) => status === "PENDING" || status === "STREAMING";
 
@@ -356,6 +364,8 @@ export function ChatPage() {
   const streamingActive = !streamInHistory && ["connecting", "started", "receiving"].includes(streamState.status);
   // One answer at a time per user (BR-17), in this session or another one.
   const answerRunning = streamingActive || activeAnswer !== null;
+  const draftLength = questionLength(draft);
+  const questionTooLong = draftLength > MAX_QUESTION_CHARACTERS;
   const runningElsewhere = activeAnswer !== null && activeAnswer.session_id !== selectedSessionId;
   const stopTarget = streamingActive
     ? streamState.messageId
@@ -365,7 +375,7 @@ export function ChatPage() {
 
   const sendMessage = async () => {
     const content = draft.trim();
-    if (!content || answerRunning) {
+    if (!content || answerRunning || questionTooLong) {
       return;
     }
 
@@ -733,6 +743,8 @@ export function ChatPage() {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder="Hỏi về chính sách, quy trình nội bộ…"
+              aria-describedby={draftLength > COUNTER_FROM ? "chat-composer-count" : undefined}
+              aria-invalid={questionTooLong || undefined}
               onKeyDown={(event) => {
                 if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                   event.preventDefault();
@@ -756,7 +768,7 @@ export function ChatPage() {
             <button
               type="submit"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-token bg-accent text-accent-contrast transition hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={!draft.trim() || answerRunning}
+              disabled={!draft.trim() || answerRunning || questionTooLong}
               aria-label="Gửi câu hỏi"
               aria-describedby="chat-composer-hint"
               title="Gửi câu hỏi"
@@ -764,24 +776,36 @@ export function ChatPage() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-          <p id="chat-composer-hint" className="mx-auto mt-2 w-full max-w-[760px] text-xs text-muted">
-            {runningElsewhere ? (
-              <>
-                Một câu ở cuộc trò chuyện khác đang được trả lời. Gửi được khi câu đó xong.{" "}
-                <button
-                  type="button"
-                  className="font-medium text-accent underline-offset-2 hover:underline"
-                  onClick={() => setActiveSessionId(activeAnswer.session_id)}
-                >
-                  Mở cuộc trò chuyện đó
-                </button>
-              </>
-            ) : answerRunning ? (
-              "Đang trả lời câu trước. Gửi được khi câu đó xong hoặc sau khi bấm Dừng."
-            ) : (
-              "Ctrl + Enter để gửi. Câu trả lời chỉ hiện sau khi đã kiểm tra nguồn."
-            )}
-          </p>
+          <div className="mx-auto mt-2 flex w-full max-w-[760px] items-start justify-between gap-3 text-xs">
+            <p id="chat-composer-hint" className={questionTooLong ? "text-danger" : "text-muted"}>
+              {questionTooLong ? (
+                `Câu hỏi dài hơn ${formatCount(MAX_QUESTION_CHARACTERS)} ký tự, mức tối đa máy chủ tìm được trong tài liệu. Hãy rút gọn rồi gửi.`
+              ) : runningElsewhere ? (
+                <>
+                  Một câu ở cuộc trò chuyện khác đang được trả lời. Gửi được khi câu đó xong.{" "}
+                  <button
+                    type="button"
+                    className="font-medium text-accent underline-offset-2 hover:underline"
+                    onClick={() => setActiveSessionId(activeAnswer.session_id)}
+                  >
+                    Mở cuộc trò chuyện đó
+                  </button>
+                </>
+              ) : answerRunning ? (
+                "Đang trả lời câu trước. Gửi được khi câu đó xong hoặc sau khi bấm Dừng."
+              ) : (
+                "Ctrl + Enter để gửi. Câu trả lời chỉ hiện sau khi đã kiểm tra nguồn."
+              )}
+            </p>
+            {draftLength > COUNTER_FROM ? (
+              <span
+                id="chat-composer-count"
+                className={clsx("shrink-0 tabular-nums", questionTooLong ? "font-semibold text-danger" : "text-muted")}
+              >
+                {formatCount(draftLength)} / {formatCount(MAX_QUESTION_CHARACTERS)}
+              </span>
+            ) : null}
+          </div>
         </form>
       </section>
 
