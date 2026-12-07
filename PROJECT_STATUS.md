@@ -1,5 +1,20 @@
 # Project Status
 
+## Việc 8: accuracy step 1 -- 2026-12-07
+
+- **Code (branch `feat/viec8-accuracy`):**
+  - proposal 1 `RAG_ANSWER_PER_PART_ENABLED`, off by default;
+  - proposal 2b `RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED`, off by default;
+  - output rule L6, no flag;
+  - DEV3-014 gold corrected (DEC-051).
+- **Checks:**
+  - unit suite green;
+  - the 2b replay on recorded drafts: 3 right drafts accepted (DEV3-003, 034, 043), and 2 that are not right (DEV3-005 incomplete, DEV3-077 a value of another table row);
+  - the output rule acts on RH-005 and RH-006 only, out of 2,343 saved answers.
+- **Next:**
+  - DEC-026 measurement: base / 1 / 2b / 1+2b, 2 interleaved rounds, on corpus v3 dev, repro_hv4_dev, the 6 dev sets and UAT. Done by 2026-12-15.
+  - The owner decides on 2026-12-16; no flag turned on by default before that.
+
 ## Việc 7: failures by layer -- 2026-12-07
 
 - **Scope:** the 35 items of corpus v3 dev and the 5 of repro_hv4_dev that are not correct, on main with both flags on, on the eval stacks one at a time. The pilot was stopped meanwhile and started again with `docker start`.

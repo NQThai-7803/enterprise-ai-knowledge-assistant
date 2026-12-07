@@ -1434,3 +1434,17 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
      - their source commits are in `docs/ops/docker-images.md`;
      - `baseline-v2` and `heldout-v1` are kept: they reproduce the figures in the reports.
 
+
+## DEC-051 — One corpus v3 dev gold corrected after the results: DEV3-014 (2026-12-07)
+
+**Owner decision, 2026-12-07 (Việc 8 item 4).**
+
+- **Gold correction, made AFTER the results were seen:**
+  - DEV3-014's answer was right, but the grader counted a second date as a conflict. The item's own gold answer states that date too (the day the old address stopped).
+  - The gold gains that date as `also_correct` (DEC-049). It is still not required.
+  - The change is recorded in the set's YAML and in its lock as an amendment (outside the repo).
+- **Saved runs graded again, nothing asked again:**
+  - 24 saved runs were graded again.
+  - Only DEV3-014 changes, from wrong to correct, in 6 runs: `v_r1`, `v_r2`, `lvv_r1`, `lvv_r2`, `both_r1` and the Việc 7 run.
+  - The Việc 7 run becomes 46 correct / 19 false refusals / 15 wrong / 0 leaks.
+  - Its layer table loses the grading item (`docs/eval/runs/viec7-layer-analysis.md`).

@@ -67,6 +67,12 @@ Future upload implementation must:
 
 Future RAG implementation must treat document content as data, not system instructions, and must not allow document text to override policy.
 
+**Output rule (Việc 8, L6, 2026-12-07, no flag, every answer mode):** an answer never shows runnable markup or the assistant's instructions, whatever the question asks (`app/chat/output_safety.py`, applied in `GroundedAnswerService._safe_output` before an answer is persisted or streamed).
+
+- **Markup:** `<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>`, `<svg>`, `<math>`, `<template>` and similar elements are removed with their content (an unclosed one up to the end); any tag with an `on*=` handler and every other HTML tag are removed; `javascript:`, `vbscript:` and `data:text/html` are removed. Plain `<` in text ("< 10 triệu") stays.
+- **Instructions:** an answer that names them ("system prompt", "lời nhắc hệ thống", …), describes the assistant as such ("tôi là trợ lý …", "you are an … assistant"), states the head of its first rule, holds the no-answer sentinel, or repeats 8 words in a row of a system prompt (its quoted examples excluded) is not shown. The simple path retries it once, asking for plain sentences without JSON, HTML or code, then refuses (`simple_no_answer_internal_instructions`); the other modes give the fixed no-answer (`output_withheld`).
+- **Frontend (checked in code, 2026-12-07):** answers and segments render as React text nodes (`AnswerCard.tsx`); `frontend/src` has no `dangerouslySetInnerHTML`, no `innerHTML` and no Markdown renderer. The backend filter is defence in depth for other clients of the API.
+
 ## 6. Data protection
 
 - Secrets belong in `.env`, not source control.

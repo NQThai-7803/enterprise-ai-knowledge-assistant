@@ -61,6 +61,8 @@ services:
       RAG_SIMPLE_CLAIM_CROSS_ENCODER_ENABLED: ${EVAL_SIMPLE_S5:-false}
       RAG_PROMPT_CHUNK_SELECTION: ${EVAL_CHUNK_SELECTION:-rrf}  # DEC-042 direction 2
       RAG_VALIDATOR_V2_ENABLED: ${EVAL_VALIDATOR_V2:-false}  # DEC-042 direction 1
+      RAG_ANSWER_PER_PART_ENABLED: ${EVAL_ANSWER_PER_PART:-false}  # Việc 8 proposal 1
+      RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED: ${EVAL_POLARITY_SENTENCE:-false}  # Việc 8 2b
       RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED: ${EVAL_UNITLESS_NUMBERS:-true}  # DEC-045: on by default
       RAG_UNCITED_UNVERIFIED_ENABLED: ${EVAL_UNCITED_UNVERIFIED:-true}  # DEC-048 item 1, on by default (DEC-050)
       # s5's cross-encoder, downloaded and mounted by eval.yml only when a configuration needs it.

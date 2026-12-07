@@ -2596,7 +2596,7 @@ def _contains_folded_term(text: str, term: str) -> bool:
 def _polarity_is_contradicted(answer: str, evidence: str) -> bool:
     if _passive_action_polarity_is_contradicted(answer=answer, evidence=evidence):
         return True
-    if _VALIDATOR_V2.get():
+    if _VALIDATOR_V2.get() or _POLARITY_EVIDENCE_SENTENCE.get():
         # A cue elsewhere in a wide chunk ("khong the" about another step) says nothing about
         # the sentence the claim rests on.
         evidence = supporting_sentence(answer=answer, evidence=evidence) or evidence
@@ -2935,6 +2935,9 @@ _RELAXED_RULES: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "relaxed_rules", default=False
 )
 _VALIDATOR_V2: contextvars.ContextVar[bool] = contextvars.ContextVar("validator_v2", default=False)
+_POLARITY_EVIDENCE_SENTENCE: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "polarity_evidence_sentence", default=False
+)
 # s3: a whole question-list chunk counts by its answer segments too.
 _QUESTION_LIST_SEGMENTS: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "question_list_segments", default=False
@@ -2947,6 +2950,7 @@ def simple_validation(
     relaxed_rules: bool = False,
     question_list_segments: bool = False,
     validator_v2: bool = False,
+    polarity_evidence_sentence: bool = False,
 ) -> Iterator[None]:
     """Simple answer mode: normalized numbers, and a whole chunk that classifies as reference
     (document control, related documents, ...) counts as evidence by its answer segments.
@@ -2954,17 +2958,20 @@ def simple_validation(
     bereavement rules; the number, polarity and evidence checks stay. `question_list_segments`
     (s3) lets a question-list chunk count by its segments that are not questions.
     `validator_v2` (DEC-042) corrects the rules that rejected right drafts and checks every
-    amount, number of days and rate of a claim against its source."""
+    amount, number of days and rate of a claim against its source.
+    `polarity_evidence_sentence` (Việc 8, 2b) is v2's polarity scope alone."""
     tokens = (
         _REFERENCE_SEGMENTS.set(True),
         _RELAXED_RULES.set(relaxed_rules),
         _QUESTION_LIST_SEGMENTS.set(question_list_segments),
         _VALIDATOR_V2.set(validator_v2),
+        _POLARITY_EVIDENCE_SENTENCE.set(polarity_evidence_sentence),
     )
     try:
         with number_normalization():
             yield
     finally:
+        _POLARITY_EVIDENCE_SENTENCE.reset(tokens[4])
         _VALIDATOR_V2.reset(tokens[3])
         _QUESTION_LIST_SEGMENTS.reset(tokens[2])
         _RELAXED_RULES.reset(tokens[1])

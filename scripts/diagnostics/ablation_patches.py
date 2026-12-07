@@ -390,6 +390,7 @@ def _patch_simple_trace(gas: Any) -> None:
             "relaxed_rules": self.settings.rag_simple_relaxed_rules_enabled,
             "question_list_segments": self.settings.rag_simple_question_list_segments_enabled,
             "validator_v2": self.settings.rag_validator_v2_enabled,
+            "polarity_evidence_sentence": self.settings.rag_polarity_evidence_sentence_enabled,
         }
 
     async def judged(self: Any, *, question: str, answer: str, registry: Any, labels: Any) -> dict:

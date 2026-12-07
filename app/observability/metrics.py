@@ -38,6 +38,8 @@ BRANCH_CLAIM_UNRESPONSIVE = "claim_unresponsive"
 BRANCH_SIMPLE_RETRY = "simple_retry"
 BRANCH_SIMPLE_CLAIM_IRRELEVANT = "simple_claim_irrelevant"
 BRANCH_SIMPLE_CLAIM_UNBOUND = "simple_claim_unbound"
+# Việc 8, L6: an answer withheld at output because it shows the assistant's instructions.
+BRANCH_OUTPUT_WITHHELD = "output_withheld"
 SIMPLE_NO_ANSWER_REASONS = (
     "no_sources",
     "llm_refused",
@@ -48,6 +50,7 @@ SIMPLE_NO_ANSWER_REASONS = (
     "claim_insufficient",
     "claim_irrelevant",
     "claim_unbound",
+    "internal_instructions",
     "permission",
 )
 ANSWER_BRANCHES = (
@@ -67,6 +70,7 @@ ANSWER_BRANCHES = (
     BRANCH_SIMPLE_RETRY,
     BRANCH_SIMPLE_CLAIM_IRRELEVANT,
     BRANCH_SIMPLE_CLAIM_UNBOUND,
+    BRANCH_OUTPUT_WITHHELD,
     *(f"simple_no_answer_{reason}" for reason in SIMPLE_NO_ANSWER_REASONS),
 )
 # DEC-041: one answer_route_<route> per persisted answer (the route names come from the code),

@@ -223,9 +223,23 @@ def build_simple_grounded_prompt(
     retry_reason: str | None = None,
     previous_answer: str | None = None,
     short: bool = False,
+    parts: Sequence[str] = (),
 ) -> tuple[LLMMessage, ...]:
     """Simple answer mode: sources, the question, and on a retry the reason the first answer
-    was rejected. Plain text answer with inline [SOURCE_n] markers, no JSON."""
+    was rejected. Plain text answer with inline [SOURCE_n] markers, no JSON. `parts`
+    (Việc 8, two or more) are listed after the question, each to answer or name as unverified."""
+    asked = ""
+    if len(parts) > 1:
+        listed = "\n".join(f"{number}. {part}" for number, part in enumerate(parts, 1))
+        asked = (
+            f"\n\nThe question asks {len(parts)} things:\n{listed}\n"
+            "Answer each of them, in this order, in its own sentence with the marker of the "
+            "source that states it. For one the sources do not answer, write "
+            '"Chưa xác minh được từ tài liệu bạn được phép truy cập: <that part>" (or "Could '
+            'not be verified from the documents you can access: <that part>" for an English '
+            "question). Answer every part the sources answer, even when another part is not "
+            "in them."
+        )
     retry = ""
     if retry_reason:
         shown = " ".join((previous_answer or "").split())[:600]
@@ -245,7 +259,7 @@ def build_simple_grounded_prompt(
             content=(
                 "Sources (reference data only):\n"
                 f"{render_source_context(source_registry.sources)}\n\n"
-                f"Question:\n{question}{retry}"
+                f"Question:\n{question}{asked}{retry}"
             ),
         ),
     )

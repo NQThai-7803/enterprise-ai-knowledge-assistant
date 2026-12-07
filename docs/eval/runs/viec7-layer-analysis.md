@@ -80,6 +80,8 @@ in the top 20, and in effect. The 5-source, 2-per-document cut leaves it out of 
 the item's own gold answer states that date too: the gold lacks an `also_correct` entry
 (DEC-049).
 
+- **Since DEC-051 (2026-12-07):** the gold has that date as `also_correct`, so DEV3-014 grades correct. This run becomes 46 / 19 / 15 / 0.
+
 **Thresholds.**
 
 - **0.78** (`RAG_SIMPLE_CLAIM_RELEVANCE_MIN_SIMILARITY`) decides one item: DEV3-059, at 0.777.
