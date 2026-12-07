@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot: restart policy and Docker Desktop at sign-in -- 2026-12-07
+
+- **Ops (DEC-050):** the six long-running pilot containers have `--restart unless-stopped` (`docker update`, no recreation). DEMO.md tells the owner how to turn on "Start Docker Desktop when you sign in" (it was off) and how to check it.
+
 ### Pilot: Funnel check result, pre-session checklist, freeze -- 2026-12-07
 
 - **Docs (ops, DEC-050):**

@@ -1,5 +1,11 @@
 # Project Status
 
+## Pilot: restart policy -- 2026-12-07
+
+- **Restart policy:** the six long-running pilot containers are `unless-stopped`, set with `docker update` (not recreated; `docker inspect` confirms).
+- **Docker Desktop at sign-in:** it does not start at sign-in yet (`AutoStart: false`); the owner turns it on (DEMO.md).
+- **Not tested:** a real restart.
+
 ## Pilot: Funnel check result, pre-session checklist, freeze -- 2026-12-07
 
 - **Owner's check through Funnel:** `check -Base -Quick` 32/32, Funnel closed cleanly. Long answers (heartbeats) through Funnel are first tested on 2026-12-17.

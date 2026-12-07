@@ -296,13 +296,23 @@ PowerShell thường, chạy trong clone pilot (`C:\dev\eaka-pilot`); chỉ `pil
      - 1,0 GB trống sau khi máy khởi động lại, khi model chưa nạp.
      - Phần lớn RAM là máy ảo Docker (giới hạn 3,8 GB) và các ứng dụng khác. Model nằm trên GPU, chỉ tốn khoảng 0,3 GB RAM (`docs/ops/pilot-latency.md`).
 2. **Stack đang chạy:** `docker ps` phải có đủ 6 container `eaka-pilot-*` ở trạng thái `(healthy)`.
-   - Sau khi máy khởi động lại hoặc Docker Desktop khởi động lại, các container này dừng (`Exited (255)`) và không tự chạy lại. Việc này đã xảy ra ngày 07/12.
-   - Khởi động lại đúng 6 container bằng lệnh:
+   - **Tự chạy lại sau khi máy khởi động lại** (từ 07/12):
+     - 6 container chạy lâu dài có restart policy `unless-stopped`, đặt bằng `docker update --restart unless-stopped`, không tạo lại container. Seed và migration vẫn là `no`.
+     - Policy này chỉ có tác dụng khi Docker Desktop tự bật lúc đăng nhập. Trước 07/12 thiết lập đó tắt (`AutoStart: false`), nên ngày 07/12 stack nằm ở `Exited (255)` cho đến khi Docker Desktop được mở tay.
+   - **Bật Docker Desktop khi đăng nhập** (owner, một lần):
+     - Docker Desktop → Settings (bánh răng) → General → tick "Start Docker Desktop when you sign in to your computer" → Apply.
+     - Kiểm tra: lệnh dưới phải in `"AutoStart": true`. Sau đó `docker ps` vẫn phải có 6 container `(healthy)`.
+
+       ```powershell
+       Select-String '"AutoStart"' "$env:APPDATA\Docker\settings-store.json"
+       ```
+   - **Nếu vẫn có container dừng** (ví dụ đã `docker stop`: với `unless-stopped`, container đã dừng tay sẽ không tự chạy lại), khởi động lại đúng 6 container bằng lệnh:
 
      ```powershell
      docker start eaka-pilot-postgres-1 eaka-pilot-redis-1 eaka-pilot-api-1 eaka-pilot-worker-1 eaka-pilot-chat-worker-1 eaka-pilot-frontend-1
      ```
-   - **Không** dùng `pilot.ps1 up`: lệnh này tạo lại api.
+   - **Không** dùng `pilot.ps1 up`: lệnh này tạo lại api, và container tạo lại sẽ lấy lại restart policy `no` từ file compose.
+   - Sau 2 phút mà một container chưa `(healthy)`: `docker restart <tên container>` (không tạo lại container).
    - **Không** bấm Start cho cả project trong Docker Desktop: thao tác đó có thể chạy lại cả container seed `uat-v2-accounts`, vốn trả `manager.uat` và `staff.uat` về mật khẩu demo và mở khóa hai tài khoản này. Nếu lỡ bấm, chạy `check` (mục UAT phải đạt) trước khi mở Funnel.
 3. **Mở Funnel:** `.\deploy\pilot\pilot-open.ps1` (Administrator). Script chạy warmup 2 câu trước rồi mới mở.
 4. **Kiểm qua Funnel:** `.\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Quick`, khoảng 3 phút, phải đạt 32/32. Nếu lỗi, đóng Funnel bằng `pilot-close.ps1` trước khi tìm nguyên nhân.
