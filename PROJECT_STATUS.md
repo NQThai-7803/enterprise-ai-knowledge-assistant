@@ -1,5 +1,15 @@
 # Project Status
 
+## Pilot: default question file, Funnel reminder, offline embeddings -- 2026-12-07
+
+- **`check -Quick`** needs no `-Matrix` (it reads `PILOT_MATRIX_FILE`). A failure while Funnel is open prints a reminder to run `pilot-close.ps1`.
+- **Pilot `.env`:**
+  - `EMBEDDING_LOCAL_FILES_ONLY=true`: the warmup passed on a recreated chat worker with the Hub blocked.
+  - `LLM_OLLAMA_KEEP_ALIVE=3h`: VRAM 2.9 of 4 GB with the model loaded.
+  - The refusal text is correct in every container and through nginx.
+- **Applied** with `up` on 2026-12-07, before the 17/12 cut-off. `check -Quick` locally: 32/32 in 145 s.
+- **Risk:** host RAM is at 60 MB available while the stack runs.
+
 ## Quick pilot check, stream latency, warmup before Funnel -- 2026-12-07
 
 - **`check -Quick`:** 32/32 locally in 179 s; for the next check through Funnel.

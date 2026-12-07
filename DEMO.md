@@ -235,6 +235,11 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
   - nginx ghi `frontend-<ngày UTC>.log`: mỗi request một dòng JSON, gồm User-Agent, địa chỉ client (X-Forwarded-For) và có token hay không, không ghi token.
   - api ghi `api.log`, sang ngày UTC mới thì đổi tên thành `api.log.<ngày>`. Log console vẫn như cũ.
   - Không có gì tự xoá; giữ đến hết 31/12.
+- **`.env` của clone pilot, thêm cho tuần chạy thử** (owner, 07/12; áp dụng bằng `up` trước 17/12):
+  - `EMBEDDING_LOCAL_FILES_ONLY=true`: e5 chỉ nạp từ volume `model_cache`, không hỏi Hugging Face Hub. Đã kiểm: chặn Hub mà chat-worker vừa tạo lại vẫn warmup đạt.
+  - `LLM_OLLAMA_KEEP_ALIVE=3h`: api gửi giá trị này trong mọi request, và nó thắng biến `OLLAMA_KEEP_ALIVE` của Ollama, nên model không bị gỡ giữa buổi. Khi model được giữ: VRAM 2,9/4 GB; RAM chỉ thêm khoảng 0,3 GB.
+  - `PILOT_MATRIX_FILE=<file câu hỏi corpus v3 dev, ngoài repo>`: `check -Quick` và `-Latency` dùng file này khi không truyền `-Matrix`.
+  - `CHAT_NO_ANSWER_MESSAGE` là biến tiếng Việt duy nhất, phải đúng như `.env.example`. Sửa `.env` bằng trình soạn thảo lưu UTF-8; đừng dùng `Get-Content`/`Set-Content` của Windows PowerShell 5.1 khi không có `-Encoding UTF8`.
 
 ```powershell
 .\deploy\demo\demo.ps1 init                                  # .env của clone pilot
@@ -250,7 +255,7 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 .\deploy\pilot\pilot.ps1 warmup                                # 2 câu qua stream: nạp model của chat-worker và LLM
 .\deploy\pilot\pilot.ps1 check -Latency -Matrix <yaml>          # 10 câu qua stream: p50, p95, câu chậm nhất
 .\deploy\pilot\pilot-open.ps1                                  # Administrator: warmup, mở Funnel, cảnh báo kèm giờ mở, in status
-.\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Matrix <yaml> -Quick   # khi Funnel mở: 5 câu, khoảng 3-5 phút
+.\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Quick   # khi Funnel mở: 5 câu, khoảng 3 phút; file câu hỏi lấy từ PILOT_MATRIX_FILE
 .\deploy\pilot\pilot-close.ps1                                 # Administrator: tắt Funnel, báo lỗi nếu status chưa rỗng
 .\deploy\pilot\pilot.ps1 lock                                  # sau 23/12: khoá 10 tài khoản
 ```
@@ -259,7 +264,8 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
   - mỗi tài khoản thấy đúng tài liệu của tài khoản v3 tương ứng, và nhận 403/404 cho chi tiết và preview của mọi tài liệu khác;
   - `-Matrix`: 5 câu × 10 tài khoản, câu trả lời trích tài liệu ngoài quyền làm hỏng lượt kiểm (chỉ in ID, trạng thái, mã tài liệu);
   - đăng nhập sai lần thứ 6 trong 60 s phải trả 429.
-  - `-Quick`: 5 câu matrix, mỗi câu một tài khoản thuộc 5 vai khác nhau (staff, manager, hr, legal, ceo); các phép kiểm khác giữ nguyên. Chạy local mất 179 s.
+  - `-Quick`: 5 câu matrix, mỗi câu một tài khoản thuộc 5 vai khác nhau (staff, manager, hr, legal, ceo); các phép kiểm khác giữ nguyên. Chạy local mất 145-179 s.
+  - Check lỗi (kể cả bấm Ctrl+C) trong khi `tailscale funnel status` chưa rỗng thì cuối lượt in một khung đỏ nhắc chạy `pilot-close.ps1`.
   - mỗi câu in một dòng trước và một dòng sau (`[3/50] p04 DEV3-011`); quá 300 s hoặc lỗi kết nối là FAIL kèm tên câu.
   - `-Matrix` cũng kiểm stream (cả qua `-Base`): mọi event phải tới đúng lúc, không có khoảng trống quá 30 s vì api gửi heartbeat mỗi 15 s, và stream kết thúc bằng `message.completed`. Lượt thứ hai đóng stream sau `stream.started` rồi nối lại bằng `Last-Event-ID`.
   - Bản kiểm xoá phiên chat của nó, nên `report` không đếm các câu này.
