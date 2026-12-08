@@ -34,6 +34,14 @@
 - **Eval on a rented GPU** (plan and scripts only, nothing rented): `scripts/cloud/`, `docs/ops/cloud-eval.md`.
   - (a) base with the current model, to see whether 46 / 19 / 15 is reproduced;
   - (b) 1-2 larger Qwen models (7B-14B), same pipeline, measured by DEC-026.
+  - Plan and scripts DONE (2026-12-08). The candidates are `qwen3.5-text:9b` and `qwen3:14b`.
+  - The machine is EzyCloudX "DEV – AI" (RTX 5080 16 GB, 28 GB RAM, Ubuntu 24.04, 16,000 CP per hour).
+  - All three models fit in 16 GB at Q4_K_M with the 8192-token context.
+  - Estimate, billed per started hour:
+    - rental 1, (a) only: 2-3 h, 32,000-48,000 CP;
+    - (a)+(b): 4-6 h, 64,000-96,000 CP;
+    - the second job of (b) (DEC-027): 2-3 h, 32,000-48,000 CP more.
+  - NEXT: the owner rents the VM for (a) only. Nothing is rented yet.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
   - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).

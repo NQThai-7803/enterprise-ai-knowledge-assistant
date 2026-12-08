@@ -6,6 +6,19 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Eval on a rented GPU: plan and scripts -- 2026-12-08
+
+- **Added:** `scripts/cloud/vm.sh` (setup, models, key, stack, batch, seal, wipe), `scripts/cloud/cloud-eval.ps1` (push, pull) and `scripts/cloud/compose.cloud-eval.yaml`.
+  - The plan is `docs/ops/cloud-eval.md`.
+  - (a) checks whether base is reproduced on a GPU VM.
+  - (b) measures `qwen3.5-text:9b` and `qwen3:14b` by DEC-026.
+  - The machine is EzyCloudX "DEV – AI" (RTX 5080 16 GB).
+  - `setup` checks the GPU driver first and stops if it is missing or older than 570.
+  - `models` checks that each model runs fully on the GPU.
+  - Every step prints the VM's hours and cost.
+  - The runbook ends with a checklist for deleting the VM and its disk.
+  - Nothing is rented, and no app code changed.
+
 ### Việc 8: answers per part, polarity on the supporting sentence, output rule -- 2026-12-07
 
 - **Added (flags, off by default, simple path):**

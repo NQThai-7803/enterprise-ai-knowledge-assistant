@@ -1,0 +1,37 @@
+# Eval on a rented GPU VM, the owner's side (docs/ops/cloud-eval.md). Needs age, tar, scp on PATH.
+#   push -Vm root@<ip> -Recipient <age1 key printed by `vm.sh key` on the VM>
+#        the corpus v3 dev set and its lock, encrypted to the VM's own key, to its tmpfs
+#   pull -Vm root@<ip> -Identity <the owner's age key file>
+#        the results `vm.sh seal` encrypted to the owner, decrypted into -Out
+param(
+    [Parameter(Mandatory)][ValidateSet('push', 'pull')][string]$Action,
+    [Parameter(Mandatory)][string]$Vm,
+    [string]$Recipient,
+    [string]$Identity,
+    [string]$Private = 'C:\dev\eaka-private\corpus-v3-dev',
+    [string]$Out = "C:\dev\eaka-private\cloud-eval\$(Get-Date -Format yyyy-MM-dd)"
+)
+$ErrorActionPreference = 'Stop'
+function Invoke-Native { $exe, $rest = $args; & $exe @rest; if ($LASTEXITCODE) { throw "$exe failed ($LASTEXITCODE)" } }
+
+if ($Action -eq 'push') {
+    if ($Recipient -notmatch '^age1[0-9a-z]{58}$') { throw '-Recipient: the age1 key that vm.sh key printed on the VM' }
+    $tar = Join-Path $Private 'cloud-push.tar'
+    try {
+        Invoke-Native tar -cf $tar -C $Private corpus_v3_dev.yaml corpus_v3_dev.lock
+        Invoke-Native age -r $Recipient -o "$tar.age" $tar
+        Invoke-Native scp "$tar.age" "${Vm}:/dev/shm/eaka/private.tar.age"
+    } finally {
+        Remove-Item $tar, "$tar.age" -ErrorAction SilentlyContinue
+    }
+    'pushed: the dev set, readable only with the VM key'
+} else {
+    if (-not $Identity -or -not (Test-Path $Identity)) { throw '-Identity: the owner''s age key file' }
+    New-Item -ItemType Directory -Force $Out | Out-Null
+    $sealed = Join-Path $Out 'results.tar.gz.age'
+    Invoke-Native scp "${Vm}:/dev/shm/eaka/results.tar.gz.age" $sealed
+    Invoke-Native age -d -i $Identity -o "$Out\results.tar.gz" $sealed
+    Invoke-Native tar -xzf "$Out\results.tar.gz" -C $Out
+    Remove-Item "$Out\results.tar.gz", $sealed
+    "results in $Out\out (age checks integrity on decryption)"
+}

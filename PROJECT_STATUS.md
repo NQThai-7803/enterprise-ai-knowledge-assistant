@@ -1,5 +1,28 @@
 # Project Status
 
+## Eval on a rented GPU: plan and scripts -- 2026-12-08
+
+- **Scripts:** `scripts/cloud/vm.sh` runs on a fresh Ubuntu GPU VM; `scripts/cloud/cloud-eval.ps1` runs on the owner's machine. The plan is `docs/ops/cloud-eval.md`. Nothing is rented.
+- **The stack:** the local eval stack rebuilt, with Ollama 0.40.15 on the GPU and the same compose files and `.env` settings.
+- **Secrets and gold:** only in tmpfs.
+  - The dev set is encrypted to a key made on the VM.
+  - The results go back encrypted to the owner's key.
+  - `wipe`, then the VM and its disks are deleted at the provider.
+- **Checked locally:**
+  - the bash and PowerShell syntax;
+  - the compose overlay with `docker compose config`;
+  - `.env` generation (13 passwords, no placeholder left, unchanged when run again) and the batch order, with stubs;
+  - `wipe` refuses a machine without the VM marker.
+  - Not run on a VM yet.
+- **The machine:** EzyCloudX "DEV – AI": RTX 5080 16 GB, 28 GB RAM, Ubuntu 24.04, 16,000 CP per hour.
+  - `vm.sh setup` checks the NVIDIA driver first (570 or newer) and stops without installing anything.
+  - `vm.sh models` checks that each model loads 100% on the GPU.
+  - Every step prints the hours the VM has been up and their cost.
+- **Estimate:**
+  - rental 1, (a) only: 32,000-48,000 CP;
+  - (a)+(b): 64,000-96,000 CP;
+  - the second job of (b): 32,000-48,000 CP more.
+
 ## Việc 8: accuracy step 1 -- 2026-12-07
 
 - **Code (branch `feat/viec8-accuracy`):**

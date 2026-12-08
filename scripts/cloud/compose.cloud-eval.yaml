@@ -1,0 +1,16 @@
+# Eval on a rented GPU VM (scripts/cloud/vm.sh, docs/ops/cloud-eval.md). The same settings as the
+# local Việc 8 eval stack (compose.uat-corpus-v2.yaml + deploy/demo/compose.demo.yaml), plus the
+# reference date, the two Việc 8 flags and the model of each configuration. The trace goes to tmpfs.
+services:
+  api:
+    environment:
+      EVAL_AS_OF_DATE: ${EVAL_AS_OF_DATE:?}
+      RAG_ANSWER_PER_PART_ENABLED: ${V8_PER_PART:?}
+      RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED: ${V8_POLARITY:?}
+      LLM_OLLAMA_MODEL: ${EVAL_LLM_MODEL:?}
+      PYTHONPATH: /app/scripts/diagnostics/ablation_site:/app
+      EVAL_ABLATION: simple_trace
+      EVAL_SIMPLE_TRACE_FILE: /trace/simple_trace-${V8_NAME:?}-${EVAL_AS_OF_DATE}.jsonl
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ${TRACE_DIR:?}:/trace
