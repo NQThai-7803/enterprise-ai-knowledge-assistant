@@ -17,7 +17,19 @@ Format follows a simplified Keep a Changelog style.
 - **Result so far** (`docs/eval/runs/viec8-accuracy.md`):
   - Replay of 2b: 3 right drafts accepted, 2 drafts that are not right accepted as well.
   - Output rule: on 2,343 saved answers it acts only on RH-005 and RH-006.
-  - The DEC-026 measurement is pending.
+  - DEC-026 measurement (2026-12-08), corpus v3 dev, correct / false refusal / wrong, the same in both rounds:
+    - base 46 / 19 / 15;
+    - 1: 44 / 20 / 16;
+    - 2b: 49 / 14 / 17;
+    - 1+2b: 47 / 14 / 19.
+  - 6 dev sets: each configuration is a tie by DEC-027. Leaks 0.
+  - repro_hv4_dev: the output rule fixes RH-005 and RH-006 (8 / 2 / 1 with base and with 2b). With 1, RH-010 becomes a wrong answer.
+  - No configuration passes rule 2. Owner's decision (DEC-052): no flag is turned on, and the pilot keeps base.
+  - Report by the owner's groups L1-L13. Of the 2 new wrong answers of 2b, DEV3-005 is retrieval (L9) and DEV3-077 is generation (L2).
+- **Pilot (2026-12-08):** the output rule is on the pilot.
+  - Base with L6 equals the earlier base item for item, apart from RH-005 and RH-006.
+  - The frontend shows answers as text.
+  - The pilot runs `demo-6d3e1f5` after `pilot.ps1 up`, with `unless-stopped` set again; `check -Quick` 32/32.
 
 ### Việc 7: failures by layer (eval only) -- 2026-12-07
 

@@ -11,9 +11,29 @@
   - unit suite green;
   - the 2b replay on recorded drafts: 3 right drafts accepted (DEV3-003, 034, 043), and 2 that are not right (DEV3-005 incomplete, DEV3-077 a value of another table row);
   - the output rule acts on RH-005 and RH-006 only, out of 2,343 saved answers.
-- **Next:**
-  - DEC-026 measurement: base / 1 / 2b / 1+2b, 2 interleaved rounds, on corpus v3 dev, repro_hv4_dev, the 6 dev sets and UAT. Done by 2026-12-15.
-  - The owner decides on 2026-12-16; no flag turned on by default before that.
+- **DEC-026 measurement (2026-12-08, `docs/eval/runs/viec8-accuracy.md`):** base / 1 / 2b / 1+2b, 2 interleaved rounds.
+  - **Corpus v3 dev** (correct / false refusal / wrong, the same in both rounds):
+    - base 46 / 19 / 15;
+    - 1: 44 / 20 / 16;
+    - 2b: 49 / 14 / 17;
+    - 1+2b: 47 / 14 / 19.
+  - **6 dev sets** (false answers + wrong, round 1 / round 2): base 14 / 15, 1 13 / 17, 2b 14 / 16, 1+2b 14 / 17. Each is a tie by DEC-027.
+  - **Leaks:** 0 everywhere.
+  - **repro_hv4_dev:**
+    - base and 2b: 8 / 2 / 1;
+    - 1 and 1+2b: 8 / 1 / 2 (RH-010 false refusal → wrong);
+    - the output rule fixes RH-005 and RH-006 in every configuration.
+  - **Against the rule:** none of the three configurations passes rule 2, because false answers + wrong go up on corpus v3 dev.
+  - The report is also by the owner's groups L1-L13.
+- **Owner's decision (DEC-052, 2026-12-08):** no flag is turned on, and the pilot keeps base.
+- **Output rule (L6) on the pilot, 2026-12-08:**
+  - **Condition 1:** base with L6 equals the earlier base on corpus v3 dev, 80 of 80 items. On `repro_hv4_dev` it differs only in RH-005 and RH-006.
+  - **Condition 2:** the frontend shows answers as text (code read only).
+  - **Rollout:**
+    - PR #106 merged (`6d3e1f5`);
+    - `demo.ps1 build` and `pilot.ps1 up` in the pilot clone;
+    - `unless-stopped` set again on the six containers;
+    - local `check -Quick` 32/32.
 
 ## Việc 7: failures by layer -- 2026-12-07
 

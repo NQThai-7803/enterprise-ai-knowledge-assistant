@@ -1448,3 +1448,16 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - Only DEV3-014 changes, from wrong to correct, in 6 runs: `v_r1`, `v_r2`, `lvv_r1`, `lvv_r2`, `both_r1` and the Việc 7 run.
   - The Việc 7 run becomes 46 correct / 19 false refusals / 15 wrong / 0 leaks.
   - Its layer table loses the grading item (`docs/eval/runs/viec7-layer-analysis.md`).
+
+## DEC-052 — Việc 8: no flag turned on; the output rule goes to the pilot (2026-12-08)
+
+**Owner decision, 2026-12-08, after the DEC-026 measurement (`docs/eval/runs/viec8-accuracy.md`).**
+
+- **No Việc 8 flag is turned on.** 1, 2b and 1+2b each fail rule 2: false answers + wrong go up on corpus v3 dev (15 → 16 / 17 / 19). `RAG_ANSWER_PER_PART_ENABLED` and `RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED` stay off, and the pilot keeps base.
+- **The output rule (L6, a security fix, no flag) goes to the pilot before 2026-12-17.** The conditions, both met before the merge:
+  - base with L6 equals the earlier base on corpus v3 dev item for item, and differs on `repro_hv4_dev` only in RH-005 and RH-006;
+  - the frontend shows answers as text, not as HTML or Markdown.
+- **The 2 new wrong answers of 2b:**
+  - **DEV3-005** is a draft without the second document; its root is retrieval (L9).
+  - **DEV3-077** is not L9. Its one document and both gold values are in the prompt, and the draft gives the amount of another row of the same table (generation, L2; the gap DEC-042 noted).
+- **The report is by the owner's groups L1-L13,** the item codes of Việc 7.

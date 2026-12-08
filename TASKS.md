@@ -21,10 +21,19 @@
     - the L6 output rule, no flag;
     - the 2b replay script;
     - DEC-051.
-  - NEXT: DEC-026 batch base / 1 / 2b / 1+2b, 2 interleaved rounds:
-    - corpus v3 dev (both dates) and repro_hv4_dev on the eval stacks, one at a time, with at least 1 GB RAM free before each run;
-    - the 6 dev sets and UAT on CI, one configuration per job.
-  - Then the report by the owner's L1-L13 groups; no default flip.
+  - DEC-026 batch base / 1 / 2b / 1+2b, 2 interleaved rounds (`docs/eval/runs/viec8-accuracy.md`):
+    - corpus v3 dev (both dates): DONE 2026-12-08. None of the three passes rule 2: false answers + wrong are 15 → 16 / 17 / 19.
+    - the 6 dev sets and UAT on CI: DONE. Leaks 0; the dev sets are a tie by DEC-027.
+    - repro_hv4_dev: DONE 2026-12-08. The output rule fixes RH-005 and RH-006; 1 turns RH-010 into a wrong answer.
+  - Report by the owner's L1-L13 groups: DONE.
+  - Owner's decision (DEC-052): no flag turned on; the pilot keeps base.
+  - Output rule L6 on the pilot: DONE 2026-12-08.
+    - PR #106 merged; `pilot.ps1 up` on `demo-6d3e1f5`;
+    - `unless-stopped` set again;
+    - `check -Quick` 32/32.
+- **Eval on a rented GPU** (plan and scripts only, nothing rented): `scripts/cloud/`, `docs/ops/cloud-eval.md`.
+  - (a) base with the current model, to see whether 46 / 19 / 15 is reproduced;
+  - (b) 1-2 larger Qwen models (7B-14B), same pipeline, measured by DEC-026.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
   - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).
