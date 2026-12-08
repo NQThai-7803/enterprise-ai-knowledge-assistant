@@ -1,5 +1,21 @@
 # Project Status
 
+## Eval on a rented GPU: plan and scripts -- 2026-12-08
+
+- **Scripts:** `scripts/cloud/vm.sh` runs on a fresh Ubuntu GPU VM; `scripts/cloud/cloud-eval.ps1` runs on the owner's machine. The plan is `docs/ops/cloud-eval.md`. Nothing is rented.
+- **The stack:** the local eval stack rebuilt, with Ollama 0.40.15 on the GPU and the same compose files and `.env` settings.
+- **Secrets and gold:** only in tmpfs.
+  - The dev set is encrypted to a key made on the VM.
+  - The results go back encrypted to the owner's key.
+  - `wipe`, then the VM and its disks are deleted at the provider.
+- **Checked locally:**
+  - the bash and PowerShell syntax;
+  - the compose overlay with `docker compose config`;
+  - `.env` generation (13 passwords, no placeholder left, unchanged when run again) and the batch order, with stubs;
+  - `wipe` refuses a machine without the VM marker.
+  - Not run on a VM yet.
+- **Estimate:** (a) about 2 GPU hours; (a)+(b) 4.5-6.5 GPU hours.
+
 ## Việc 8: accuracy step 1 -- 2026-12-07
 
 - **Code (branch `feat/viec8-accuracy`):**

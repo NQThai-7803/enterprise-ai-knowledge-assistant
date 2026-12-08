@@ -34,6 +34,9 @@
 - **Eval on a rented GPU** (plan and scripts only, nothing rented): `scripts/cloud/`, `docs/ops/cloud-eval.md`.
   - (a) base with the current model, to see whether 46 / 19 / 15 is reproduced;
   - (b) 1-2 larger Qwen models (7B-14B), same pipeline, measured by DEC-026.
+  - Plan and scripts DONE (2026-12-08). The candidates are `qwen3.5-text:9b` and `qwen3:14b`.
+    Estimate: (a) about 2 GPU hours; (a)+(b) 4.5-6.5 GPU hours on one VM, and 4-5.5 hours more for a second VM (DEC-027).
+  - NEXT: the owner rents a VM. Nothing is rented yet.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
   - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).
