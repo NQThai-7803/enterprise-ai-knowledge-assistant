@@ -214,6 +214,13 @@ class Settings(BaseSettings):
     # DEC-042 direction 1, simple path only: validator rules corrected where they rejected right
     # drafts, and every amount, number of days and rate of a claim checked against its source.
     rag_validator_v2_enabled: bool = False
+    # Việc 8 proposal 1, simple path: a question of two or more parts gets them listed in the
+    # prompt, each answered in its own sentence or named as unverified; an absence sentence
+    # that holds a number the question does not is a claim, so it is not read as a refusal.
+    rag_answer_per_part_enabled: bool = False
+    # Việc 8 proposal 2b, simple path: the polarity rule reads the cited sentence that supports
+    # the claim, not the whole chunk (the DEC-042 v2 piece on its own).
+    rag_polarity_evidence_sentence_enabled: bool = False
     # DEC-047 version item (DEC-044), simple path: a source with dates or another version
     # shows its code, version, department, dates and status on the reference date; of two
     # retrieved versions of one document only the one that applies stays; an answer citing

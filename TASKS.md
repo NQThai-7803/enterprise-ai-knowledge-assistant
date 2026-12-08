@@ -14,7 +14,17 @@
   - `repro_hv4_dev` is built from section 3 of the testers' 2026-11-28 report and run on its own stack. DONE (PR): 11 items; it reproduces HV4-F3, SEC06-F1 and HV4-F6, not F1, F2, F4, F5. Grader rule DEC-049.
 - **Việc 7, failures by layer (priority 1 until 2026-12-17):**
   - Analysis DONE (PR): generation 19, retrieval 10, verification 10, grading 1, out of 40 items not correct (`docs/eval/runs/viec7-layer-analysis.md`).
-  - NEXT: the owner chooses among the fix proposals; no fix code before that.
+  - The owner chose proposals 1 and 2b, the L6 output rule and the DEV3-014 gold fix (Việc 8).
+- **Việc 8, accuracy step 1 (measured by 2026-12-15, owner decides 2026-12-16, freeze 2026-12-17):**
+  - Code DONE (PR):
+    - `RAG_ANSWER_PER_PART_ENABLED` and `RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED`, both off;
+    - the L6 output rule, no flag;
+    - the 2b replay script;
+    - DEC-051.
+  - NEXT: DEC-026 batch base / 1 / 2b / 1+2b, 2 interleaved rounds:
+    - corpus v3 dev (both dates) and repro_hv4_dev on the eval stacks, one at a time, with at least 1 GB RAM free before each run;
+    - the 6 dev sets and UAT on CI, one configuration per job.
+  - Then the report by the owner's L1-L13 groups; no default flip.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
   - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).

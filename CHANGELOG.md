@@ -6,6 +6,19 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Việc 8: answers per part, polarity on the supporting sentence, output rule -- 2026-12-07
+
+- **Added (flags, off by default, simple path):**
+  - `RAG_ANSWER_PER_PART_ENABLED` (proposal 1): the parts of a multi-part question are listed in both prompts, each answered or named as unverified. With it, a kept absence sentence with a number is a claim, so the draft is not read as a refusal.
+  - `RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED` (proposal 2b): the polarity rule reads the supporting sentence, not the whole chunk.
+- **Security (L6, no flag, every answer mode):** answers lose runnable HTML (`<script>`, `on*=`, `javascript:` …). An answer that shows the assistant's instructions is retried once in simple mode, otherwise not shown (`app/chat/output_safety.py`, SECURITY.md §5).
+- **Diagnostics:** `scripts/diagnostics/replay_claims.py` replays the whole claim validator on recorded drafts with 2b off and on.
+- **Gold (outside the repo, DEC-051):** DEV3-014 gains `also_correct`; 24 saved runs graded again.
+- **Result so far** (`docs/eval/runs/viec8-accuracy.md`):
+  - Replay of 2b: 3 right drafts accepted, 2 drafts that are not right accepted as well.
+  - Output rule: on 2,343 saved answers it acts only on RH-005 and RH-006.
+  - The DEC-026 measurement is pending.
+
 ### Việc 7: failures by layer (eval only) -- 2026-12-07
 
 - **Diagnostics (eval only; `app/` unchanged):**
