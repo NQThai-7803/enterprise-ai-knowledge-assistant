@@ -14,7 +14,14 @@
   - `.env` generation (13 passwords, no placeholder left, unchanged when run again) and the batch order, with stubs;
   - `wipe` refuses a machine without the VM marker.
   - Not run on a VM yet.
-- **Estimate:** (a) about 2 GPU hours; (a)+(b) 4.5-6.5 GPU hours.
+- **The machine:** EzyCloudX "DEV – AI": RTX 5080 16 GB, 28 GB RAM, Ubuntu 24.04, 16,000 CP per hour.
+  - `vm.sh setup` checks the NVIDIA driver first (570 or newer) and stops without installing anything.
+  - `vm.sh models` checks that each model loads 100% on the GPU.
+  - Every step prints the hours the VM has been up and their cost.
+- **Estimate:**
+  - rental 1, (a) only: 32,000-48,000 CP;
+  - (a)+(b): 64,000-96,000 CP;
+  - the second job of (b): 32,000-48,000 CP more.
 
 ## Việc 8: accuracy step 1 -- 2026-12-07
 
