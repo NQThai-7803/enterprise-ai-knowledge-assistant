@@ -1461,3 +1461,22 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - **DEV3-005** is a draft without the second document; its root is retrieval (L9).
   - **DEV3-077** is not L9. Its one document and both gold values are in the prompt, and the draft gives the amount of another row of the same table (generation, L2; the gap DEC-042 noted).
 - **The report is by the owner's groups L1-L13,** the item codes of Việc 7.
+
+## DEC-053 — pgvector pinned to 0.8.6 by digest; 1.0 is a phase B measurement (2026-12-10)
+
+**Owner decision, 2026-12-10.**
+
+- **Pinned:** `pgvector/pgvector:0.8.6-pg17@sha256:cf134a767f474095eeba57e0117be8e568e011a63f33fbf252f14c9b760f8e6f`. That is the image the pilot runs, and the digest was read from it (`docker image inspect`, no new pull).
+  - Pinned in: `compose.yaml`, `compose.prod.yaml`, `.github/workflows/ci.yml`, `scripts/test/compose.integration.yaml`, and the two release overlays in `scripts/release/`.
+  - The cloud eval stack builds from `compose.yaml`, so it uses the same image.
+  - The pilot is not restarted for this: it already runs this image.
+- **Why:**
+  - The floating tag `pgvector/pgvector:pg17` moved from 0.8.7 to 1.0.0 on 2026-12-08 at 10:10 UTC (Docker Hub).
+  - It turned CI red on 2026-12-10. The two strict-xfail tests in `tests/integration/test_semantic_retrieval_hnsw_recall.py` passed on all four runs (PR #109), against xfail on `main` on 2026-12-08.
+  - The cloud base of rental 1 differs from the local base on 4 items and on 21 of 75 prompts (`docs/ops/cloud-eval.md`), and that VM almost certainly pulled 1.0.0. The local stack and the pilot run 0.8.6.
+- **What 1.0.0 changes (its changelog):**
+  - "Enabled iterative index scans by default for HNSW". This explains why the two tests now pass: the scan goes on past the first `hnsw.ef_search` candidates when the filter drops them.
+  - "Switched to compiling for portability by default", and "Improved performance of `vector` distance functions with AVX-512F when compiled for portability". Whether this moves cosine distances, and so ties in exact KNN, is not stated.
+- **Moving to 1.0 is phase B work.** It is measured on one VM, base on 0.8.6 against base on 1.0.0, by DEC-026, and pinned again by digest if chosen.
+- **Defect catalog:** pgvector 1.0 may fix the HNSW post-filter recall defect (`TASKS.md`, "HNSW post-filter recall"), where unauthorized chunks hide a permitted one. That path is used only with `RAG_SEMANTIC_EXACT_PERMITTED_KNN_ENABLED` off; the default, on, uses exact KNN.
+

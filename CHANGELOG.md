@@ -6,6 +6,15 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### pgvector pinned (DEC-053) -- 2026-12-10
+
+- **Changed:** `pgvector/pgvector:pg17` is replaced by `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f` in:
+  - `compose.yaml`, `compose.prod.yaml`;
+  - `.github/workflows/ci.yml`;
+  - `scripts/test/compose.integration.yaml`;
+  - `scripts/release/compose.task0353a.yaml`, `compose.task0353b.yaml`.
+- **Why:** the floating tag moved to pgvector 1.0.0 on 2026-12-08, which made two strict-xfail HNSW recall tests pass in CI and changed what the stacks run.
+
 ### Eval on a rented GPU: plan and scripts -- 2026-12-08
 
 - **Added:** `scripts/cloud/vm.sh` (setup, models, key, stack, batch, seal, wipe), `scripts/cloud/cloud-eval.ps1` (push, pull) and `scripts/cloud/compose.cloud-eval.yaml`.
