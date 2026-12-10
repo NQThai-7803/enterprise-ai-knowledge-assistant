@@ -6,6 +6,14 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Eval on a rented GPU: rental 2 -- 2026-12-10
+
+- **Measured:** (b) on the RTX 5080 with pgvector 0.8.6. Against the VM's base, `qwen3.5-text:9b` has fewer false answers + wrong (12 against 14) but one false refusal more, and `qwen3:14b` has more false answers + wrong (19 against 14). Neither wins by DEC-026.
+- **Found:** pgvector does not explain rental 1. Rental 2's base differs from the local base on the same 4 items, and agrees with rental 1's base on all 80 corpus v3 items.
+- **Changed:**
+  - `vm.sh seal` refuses while `out/` holds no result.
+  - `docs/ops/cloud-eval.md`: the rental 2 result, the measured time per model, `OLLAMA_HOST` for `ollama` typed by hand, and the cost of a rental 3.
+
 ### Eval on a rented GPU: rental 1 -- 2026-12-10
 
 - **Measured:** (a) on an RTX 5080, base 48 / 18 / 14 / 0 against the local 46 / 19 / 15 / 0, with 4 items differing. `repro_hv4_dev` matches locally. The rounds are identical.
