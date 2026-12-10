@@ -16,7 +16,11 @@ Format follows a simplified Keep a Changelog style.
     - the rental 1 result;
     - the measured time and the new cost;
     - login as the default user with `sudo -i` and a key for root;
-    - SSH aliases for the port.
+    - SSH aliases for the port;
+    - the commands for rental 2, with the pinned pgvector.
+  - `vm.sh seal` writes the image digests into `vm.txt`.
+- **Added:** `scripts/diagnostics/compare_runs.py`. It compares two runs item by item: category, and whether the prompt was the same, the same chunks reordered, or other chunks. It prints ids and counts only.
+
 ### pgvector pinned (DEC-053) -- 2026-12-10
 
 - **Changed:** `pgvector/pgvector:pg17` is replaced by `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f` in:

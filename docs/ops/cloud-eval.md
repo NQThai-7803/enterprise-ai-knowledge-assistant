@@ -122,17 +122,17 @@ Host eaka-gpu-root
   - Of the 75 distinct questions, 54 got the same prompt as locally.
   - 11 got the same chunks in another order, and 10 got a different chunk that holds no required value.
   - The required values' chunks have the same retrieval ranks on all 75.
-- **The 4 items:**
-  - DEV3-040, DEV3-061 and DEV3-077 had a different prompt.
-  - DEV3-076 had the same prompt and another draft, which is GPU numerics.
+- **The 4 items** (`scripts/diagnostics/compare_runs.py`):
+  - DEV3-040, DEV3-061 and DEV3-077 got the same chunks as locally, in another order, and another draft.
+  - DEV3-076 got the same prompt and another draft, which is GPU numerics.
 - **Causes of the prompt differences:**
-  - **pgvector differs.** The stacks use the floating tag `pgvector/pgvector:pg17`, which moved from pgvector 0.8.7 to 1.0.0 on 2026-12-08 at 10:10 UTC (Docker Hub).
+  - **pgvector differs.** The stacks used the floating tag `pgvector/pgvector:pg17`, which moved from pgvector 0.8.7 to 1.0.0 on 2026-12-08 at 10:10 UTC (Docker Hub).
     - The VM pulled it on 2026-12-10, so it almost certainly ran 1.0.0. The VM did not record it; `seal` now writes the image digests into `vm.txt`.
     - The local eval stack and the pilot run 0.8.6.
-    - The same move turned CI red on 2026-12-10: two strict-xfail HNSW recall tests now pass.
-  - **Per-stack differences, not verified as causes:**
-    - ties in the fusion order are broken by document id, a random `uuid4` per stack (`app/retrieval/fusion.py`, `_hybrid_sort_key`);
-    - the HNSW index is built per stack.
+    - The same move turned CI red on 2026-12-10: two strict-xfail HNSW recall tests passed. DEC-053 pins 0.8.6 by digest.
+    - 1.0.0's headline change, iterative HNSW scans, does not touch the default retrieval: `RAG_SEMANTIC_EXACT_PERMITTED_KNN_ENABLED` is on, and that path does not use the HNSW index.
+    - 1.0.0 also compiles its distance functions differently ("compiling for portability", AVX-512F). That could move near-ties, which fits chunks that only changed order. Not verified.
+  - **Per-stack differences, not verified as causes:** ties in the fusion order are broken by document id, a random `uuid4` per stack (`app/retrieval/fusion.py`, `_hybrid_sort_key`).
 
 **Reading:**
 
@@ -142,11 +142,78 @@ Host eaka-gpu-root
 ## Rental 2: (b), and rental 3: its second job
 
 - **DEC-027:** a default change rests on two separate jobs, each with its own base, and one run per configuration per job is enough. So (b) is one round on a VM, and its second job is the same round on a new VM.
-- **Rental 2:** the same steps, with two changes:
-  - step 6: `models qwen3.5-text:4b qwen3.5-text:9b qwen3:14b`;
-  - step 10: `bash scripts/cloud/vm.sh batch 1 base=qwen3.5-text:4b,false,false q9=qwen3.5-text:9b,false,false q14=qwen3:14b,false,false`.
+- **pgvector:** rentals 2 and 3 use the pinned `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f` (DEC-053), the local base's version.
+- **The pgvector hypothesis:** rental 2's base is compared item by item with the local base, as a diagnostic, not a decision (DEC-016).
+  - Same items and same prompts: pgvector 1.0 explains rental 1.
+  - Still different: the stack itself changes prompts (fusion ties on random document ids), and rental 3 measures that.
 - **Rental 3:** rental 2 again on a new VM.
-- **Pull each rental into its own folder** (`-Out` at step 12): rentals 2 and 3 both name their files `_r1`.
+
+### Rental 2: commands
+
+`<commit>` is `main` after #110 (the pin) and #109 (this runbook) are merged. `<IP>` is the new machine's, in both aliases of `~/.ssh/config`.
+
+On the VM (`ssh eaka-gpu`):
+
+```bash
+sudo -i
+install -d -m 700 /root/.ssh && cat /home/$SUDO_USER/.ssh/authorized_keys >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
+git clone https://github.com/NQThai-7803/enterprise-ai-knowledge-assistant eaka && cd eaka && git checkout <commit>
+grep -c 'pgvector/pgvector:0.8.6-pg17@sha256:cf134a76' compose.yaml   # 1: the pin is in this commit
+bash scripts/cloud/vm.sh setup
+bash scripts/cloud/vm.sh models qwen3.5-text:4b qwen3.5-text:9b qwen3:14b   # each must show 100% GPU
+bash scripts/cloud/vm.sh key                                                 # prints age1…
+```
+
+On the owner's machine (`ssh eaka-gpu-root true` must work first):
+
+```powershell
+.\scripts\cloud\cloud-eval.ps1 push -Vm eaka-gpu-root -Recipient age1…
+```
+
+On the VM:
+
+```bash
+bash scripts/cloud/vm.sh stack cv3
+bash scripts/cloud/vm.sh stack repro
+for p in eaka-cv3 eaka-repro; do
+  docker inspect --format '{{.Config.Image}}' $p-postgres-1      # …0.8.6-pg17@sha256:cf134a76…
+  docker exec $p-postgres-1 sh -c 'ls /usr/share/postgresql/17/extension | grep -E "^vector--[0-9.]+\.sql$" | sort -V | tail -1'  # vector--0.8.6.sql
+done
+tmux new -s eval
+bash scripts/cloud/vm.sh batch 1 base=qwen3.5-text:4b,false,false q9=qwen3.5-text:9b,false,false q14=qwen3:14b,false,false
+bash scripts/cloud/vm.sh seal <HELDOUT_AGE_RECIPIENT>
+```
+
+On the owner's machine:
+
+```powershell
+.\scripts\cloud\cloud-eval.ps1 pull -Vm eaka-gpu-root -Identity <owner's age key file> -Out C:\dev\eaka-private\cloud-eval\thue2
+```
+
+On the VM: `bash scripts/cloud/vm.sh wipe`. Then do the checklist at the end of this page.
+
+Grading on the owner's machine. `P=C:/dev/eaka-private`, `L=$P/corpus-v3-dev/runs`, `V=$P/corpus-v3-dev/viec8`, `T2=$P/cloud-eval/thue2/out`:
+
+```bash
+python scripts/eval/corpus_v3_dev.py grade $P/corpus-v3-dev/corpus_v3_dev.yaml \
+  local=$L/v8base_r1-2026-12-15.json,$L/v8base_r1-2027-01-15.json \
+  base=$T2/cv3-base_r1-2026-12-15.json,$T2/cv3-base_r1-2027-01-15.json \
+  q9=$T2/cv3-q9_r1-2026-12-15.json,$T2/cv3-q9_r1-2027-01-15.json \
+  q14=$T2/cv3-q14_r1-2026-12-15.json,$T2/cv3-q14_r1-2027-01-15.json \
+  --out $P/cloud-eval/thue2/graded-cv3.json
+python scripts/eval/corpus_v3_dev.py grade tests/acceptance/repro_hv4_dev_v1.yaml \
+  local=$P/repro-hv4/viec8/v8base_r1-2026-12-15.json base=$T2/repro-base_r1-2026-12-15.json \
+  q9=$T2/repro-q9_r1-2026-12-15.json q14=$T2/repro-q14_r1-2026-12-15.json \
+  --out $P/cloud-eval/thue2/graded-repro.json
+# the pgvector hypothesis: the local base against rental 2's base, item by item and prompt by prompt
+python scripts/diagnostics/compare_runs.py --set $P/corpus-v3-dev/corpus_v3_dev.yaml \
+  --graded $P/cloud-eval/thue2/graded-cv3.json --a local --b base \
+  --trace-a $V/simple_trace-base_r1-2026-12-15.jsonl,$V/simple_trace-base_r1-2027-01-15.jsonl \
+  --trace-b $T2/trace/simple_trace-cv3-base_r1-2026-12-15.jsonl,$T2/trace/simple_trace-cv3-base_r1-2027-01-15.jsonl
+```
+
+- **Paths:** in Git Bash, write them as `C:/…`. A `/c/…` path after `name=` or after a comma is not converted.
+- **(b):** `q9` and `q14` are read against `base` from the same file by DEC-026. Rental 3 gives the second job for DEC-027.
 
 ## What the stack is
 

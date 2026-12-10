@@ -13,7 +13,7 @@
 - **Cause:**
   - 21 of 75 prompts differ from the local ones, while the chunks holding the required values keep the same ranks.
   - The VM almost certainly ran pgvector 1.0.0: the floating tag `pgvector/pgvector:pg17` moved there on 2026-12-08. The local stack and the pilot run 0.8.6.
-  - Per-stack random document ids (fusion tie-break) and the per-stack HNSW build may add to it; not verified.
+  - DEV3-040, 061 and 077 got the same chunks in another order. Exact KNN, the default, does not use HNSW, so 1.0's iterative scans are not the cause. A change in distance numerics or a per-stack document-id tie-break may be; not verified.
   - The same tag move turned CI red on 2026-12-10: two strict-xfail HNSW recall tests now pass.
   - DEV3-076 had the same prompt and another draft.
 - **Reading:** DEC-016 holds, and each VM's base is its own baseline. The variation a new stack brings is what DEC-027's second job measures.
@@ -23,6 +23,7 @@
   - SSH on its own port, through aliases in `~/.ssh/config`;
   - the hours line counts from `setup`, not from boot;
   - Postgres and Redis run on tmpfs.
+
 ## pgvector pinned to 0.8.6 (DEC-053) -- 2026-12-10
 
 - **What:** `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f`, the pilot's image, is pinned in `compose.yaml`, `compose.prod.yaml`, CI, `scripts/test/compose.integration.yaml` and the release overlays. No stack was restarted.
