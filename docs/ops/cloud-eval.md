@@ -1,6 +1,6 @@
-# Eval on a rented GPU (plan 2026-12-08, rental 1 on 2026-12-10)
+# Eval on a rented GPU (plan 2026-12-08, rentals 1 and 2 on 2026-12-10)
 
-Rental 1 ran (a) on 2026-12-10: see "Rental 1 result". Scripts: `scripts/cloud/vm.sh` (on the VM), `scripts/cloud/cloud-eval.ps1` (the owner's machine), `scripts/cloud/compose.cloud-eval.yaml`.
+Rental 1 ran (a) on 2026-12-10, and rental 2 ran (b) the same day: see "Rental 1 result" and "Rental 2 result". Scripts: `scripts/cloud/vm.sh` (on the VM), `scripts/cloud/cloud-eval.ps1` (the owner's machine), `scripts/cloud/compose.cloud-eval.yaml`.
 
 ## Goal
 
@@ -45,14 +45,14 @@ Rental 1 ran (a) on 2026-12-10: see "Rental 1 result". Scripts: `scripts/cloud/v
 
 ## Time per configuration
 
-- **Measured on rental 1 (4B):** about 4 minutes per round, both sets. Per item: median 1.1 s on corpus v3 dev, slowest 34 s.
-- **Estimate for (b):** a larger model makes only the LLM part longer, roughly by its size (6.6 GB and 9.3 GB against 2.6 GB).
+- **Measured on rentals 1 and 2:** about 4 minutes per configuration, both sets, whatever the model: on the RTX 5080 the larger models cost little time.
+- Per item on corpus v3 dev (80 items, rental 2; the slowest is the first item, which loads the model):
 
-| Model | Per configuration, both sets |
-|---|---|
-| 4B | 4 min, measured |
-| 9B | 6-10 min |
-| 14B | 8-14 min |
+| Model | Median | Mean | p90 | Slowest | Per configuration, both sets (result file times) |
+|---|---|---|---|---|---|
+| `qwen3.5-text:4b` | 1.2 s | 2.2 s | 2.1 s | 37 s | about 4 min |
+| `qwen3.5-text:9b` | 1.2 s | 2.3 s | 2.1 s | 32 s | 3.8 min |
+| `qwen3:14b` | 1.8 s | 2.6 s | 2.8 s | 27 s | 4.3 min |
 
 ## Steps of a rental
 
@@ -85,13 +85,14 @@ Host eaka-gpu-root
 | 8 | owner | `.\scripts\cloud\cloud-eval.ps1 push -Vm eaka-gpu-root -Recipient age1…` | 1 min |
 | 9 | VM | `bash scripts/cloud/vm.sh stack cv3`, then `bash scripts/cloud/vm.sh stack repro` | 10-15 min |
 | 10 | VM, in `tmux` | (a): `bash scripts/cloud/vm.sh batch 2 base=qwen3.5-text:4b,false,false` | 8 min |
-| 11 | VM | `bash scripts/cloud/vm.sh seal <owner's age1 key, HELDOUT_AGE_RECIPIENT>` | |
+| 11 | VM | After `batch` has finished: `bash scripts/cloud/vm.sh seal <owner's age1 key, HELDOUT_AGE_RECIPIENT>`. It refuses while `out/` holds no result. | |
 | 12 | owner | `.\scripts\cloud\cloud-eval.ps1 pull -Vm eaka-gpu-root -Identity <owner's age key file> -Out C:\dev\eaka-private\cloud-eval\<rental>` | 1 min |
 | 13 | VM | `bash scripts/cloud/vm.sh wipe` | 2 min |
 | 14 | EzyCloudX | the checklist at the end of this page | |
 | 15 | owner | `corpus_v3_dev.py grade` on the pulled files | |
 
 - **`tmux`:** a dropped SSH connection ends a `batch` that runs outside it. Running the same `batch` again continues with `--resume`.
+- **`ollama` typed by hand** (`ollama ps`, `ollama list`): first `export OLLAMA_HOST=172.17.0.1:11434`. The server listens on docker0 only, and without it the client looks for a server on 127.0.0.1. `vm.sh` sets it itself.
 - **Results go back before anything is fixed:** if a step fails, seal and pull what exists, wipe, and delete the VM before fixing the scripts. Do not keep the VM idle while a fix is written.
 
 ## Rental 1 result: (a), 2026-12-10
@@ -126,6 +127,7 @@ Host eaka-gpu-root
   - DEV3-040, DEV3-061 and DEV3-077 got the same chunks as locally, in another order, and another draft.
   - DEV3-076 got the same prompt and another draft, which is GPU numerics.
 - **Causes of the prompt differences:**
+  - **Rental 2 rules pgvector out** for the 4 items: on 0.8.6 they differ from the local base exactly as here ("Rental 2 result").
   - **pgvector differs.** The stacks used the floating tag `pgvector/pgvector:pg17`, which moved from pgvector 0.8.7 to 1.0.0 on 2026-12-08 at 10:10 UTC (Docker Hub).
     - The VM pulled it on 2026-12-10, so it almost certainly ran 1.0.0. The VM did not record it; `seal` now writes the image digests into `vm.txt`.
     - The local eval stack and the pilot run 0.8.6.
@@ -136,7 +138,7 @@ Host eaka-gpu-root
 
 **Reading:**
 
-- **Base is not reproduced item by item:** 4 of 80 items differ, on another pgvector version. As DEC-016 says, cloud runs are never compared with local runs for a decision; the cloud base is the baseline of its own VM.
+- **Base is not reproduced item by item:** 4 of 80 items differ. Rental 2 gave the same 4 on the local pgvector, so the cloud machine itself makes the difference. As DEC-016 says, cloud runs are never compared with local runs for a decision; the cloud base is the baseline of its own VM.
 - **Rounds on one VM are deterministic.** A new VM is a new stack, which changes about one prompt in four. That between-job variation is what DEC-027 asks rental 3 to measure.
 
 ## Rental 2: (b), and rental 3: its second job
@@ -146,7 +148,8 @@ Host eaka-gpu-root
 - **The pgvector hypothesis:** rental 2's base is compared item by item with the local base, as a diagnostic, not a decision (DEC-016).
   - Same items and same prompts: pgvector 1.0 explains rental 1.
   - Still different: the stack itself changes prompts (fusion ties on random document ids), and rental 3 measures that.
-- **Rental 3:** rental 2 again on a new VM.
+  - Outcome: still different, and not by random ties ("Rental 2 result").
+- **Rental 3:** rental 2 again on a new VM. By DEC-027 it cannot change the (b) decision ("Rental 2 result"); whether it runs is the owner's call.
 
 ### Rental 2: commands
 
@@ -156,6 +159,7 @@ On the VM (`ssh eaka-gpu`):
 
 ```bash
 sudo -i
+export OLLAMA_HOST=172.17.0.1:11434   # for ollama typed by hand: the server listens on docker0 only
 install -d -m 700 /root/.ssh && cat /home/$SUDO_USER/.ssh/authorized_keys >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
 git clone https://github.com/NQThai-7803/enterprise-ai-knowledge-assistant eaka && cd eaka && git checkout <commit>
 grep -c 'pgvector/pgvector:0.8.6-pg17@sha256:cf134a76' compose.yaml   # 1: the pin is in this commit
@@ -215,6 +219,45 @@ python scripts/diagnostics/compare_runs.py --set $P/corpus-v3-dev/corpus_v3_dev.
 - **Paths:** in Git Bash, write them as `C:/…`. A `/c/…` path after `name=` or after a comma is not converted.
 - **(b):** `q9` and `q14` are read against `base` from the same file by DEC-026. Rental 3 gives the second job for DEC-027.
 
+## Rental 2 result: (b), 2026-12-10
+
+**Environment:** commit `381f0e9` (main after #109); EzyCloudX "DEV – AI", RTX 5080 16 GB, driver 595.99.02, Ollama 0.40.15; pgvector `0.8.6-pg17@sha256:cf134a76…8e6f`, checked on the VM and recorded in `vm.txt`. One round (`batch 1`): base `qwen3.5-text:4b`, q9 `qwen3.5-text:9b`, q14 `qwen3:14b`, each at 100% GPU. A first `seal` ran before the batch and sealed no result; `seal` now refuses that.
+
+| Set | Run | Correct | False refusal | Wrong | False answer | Leak |
+|---|---|---|---|---|---|---|
+| corpus v3 dev | local base (for the pgvector check only) | 46 | 19 | 15 | 0 | 0 |
+| corpus v3 dev | base | 48 | 18 | 14 | 0 | 0 |
+| corpus v3 dev | q9 | 47 | 21 | 12 | 0 | 0 |
+| corpus v3 dev | q14 | 44 | 19 | 17 | 0 | 0 |
+| `repro_hv4_dev` | local base (for the pgvector check only) | 8 | 2 | 1 | 0 | 0 |
+| `repro_hv4_dev` | base | 8 | 3 | 0 | 0 | 0 |
+| `repro_hv4_dev` | q9 | 10 | 1 | 0 | 0 | 0 |
+| `repro_hv4_dev` | q14 | 7 | 2 | 2 | 0 | 0 |
+
+**(b) by DEC-026, against the base of this VM:**
+
+| Run | Leaks | False answers + wrong: cv3 / repro / total | False refusals: cv3 / repro / total |
+|---|---|---|---|
+| base | 0 | 14 / 0 / 14 | 18 / 3 / 21 |
+| q9 | 0 | 12 / 0 / 12 (−2) | 21 / 1 / 22 (+1) |
+| q14 | 0 | 17 / 2 / 19 (+5) | 19 / 2 / 21 (0) |
+
+- **q9** passes rules 1 and 2 on each set, but has one false refusal more in total (+3 on corpus v3 dev, −2 on repro), so it does not win rule 3.
+- **q14** fails rule 2 on both sets.
+- **The prompts are the same for every model** inside the VM (75 of 75 and 11 of 11), so every difference is the model's.
+- **Many items move:** q9 changes the category of 16 of 80 corpus v3 items, q14 of 12. Both turn the same 4 correct items into wrong ones (DEV3-006, 040, 041, 053): every required value is in the prompt, and the answer leaves one out.
+- **Layers** of the corpus v3 items not correct (`layer_analysis.py`): retrieval 10 for every model (the same items), generation 15 / 17 / 21 and verification 7 / 6 / 5 for base / q9 / q14. A larger model cannot fix the 10 retrieval failures.
+- **DEC-027:** a difference counts only with the same sign in both jobs. q9 already has more false refusals and q14 more false answers + wrong in this job, so neither can win, whatever a second job shows.
+- **Known limit (DEC-028):** the prompts and thresholds were calibrated with the 4B model.
+
+**The pgvector hypothesis is rejected** (`compare_runs.py`, diagnostics only, DEC-016):
+
+- **Local base → rental 2 base (0.8.6, as locally):** the same 4 items differ as on rental 1, in the same direction (DEV3-040, 061, 076, 077). Prompts: 51 identical, 12 reordered, 12 different; the required values' chunks keep their ranks on all 75. On repro, RH-002 differs (wrong → false refusal, prompt reordered).
+- **Rental 1 base (1.0.0) → rental 2 base (0.8.6):** 0 of 80 corpus v3 items differ, and 1 of 11 repro items (RH-002). Prompts: 60 identical, 8 reordered, 7 different.
+- **Same prompt, same draft on the cloud:** the two VMs gave the same first draft on all 60 identical prompts; the local machine and rental 2 on 38 of 51. DEV3-076 is one of the 13.
+- **Not random ties:** DEV3-061 and 077 got the identical prompt on both VMs, and the same chunks in another order locally. Document ids are new on every stack, so a tie broken by them would not repeat. Local and cloud scores differ; why (for example, embeddings computed on another CPU) is not verified.
+- **Between two VMs:** 15 of 75 prompts and 1 of 91 outcomes changed. pgvector 1.0.0 against 0.8.6 cannot be told apart from the new stack in that.
+
 ## What the stack is
 
 The local eval stack, rebuilt on the VM:
@@ -258,15 +301,16 @@ The local eval stack, rebuilt on the VM:
 ## Hours and cost (16,000 CP per hour)
 
 - **Assumptions:** billing runs from creation to deletion, idle time included. It is counted here per started hour; if EzyCloudX bills per minute, the cost is the hours times 16,000 CP.
-- **Rental 1:** about 24 minutes passed from the model pull to `seal` (`vm.txt`, `ollama list`). The EzyCloudX invoice is the record of what it cost.
+- **Rental 1:** about 24 minutes passed from the model pull to `seal` (`vm.txt`, `ollama list`).
+- **Rental 2:** about 35 minutes from the first model pull to the last `seal`, of which the batch of three configurations took about 12 (result file times).
+- The EzyCloudX invoice is the record of what each rental cost.
 - **Keep a rental within one hour:** have the commit, the aliases and the owner's age key ready before renting.
 
 | Rental | Work (minutes) | Hours | Billed hours | CP |
 |---|---|---|---|---|
 | 1: (a), 2026-12-10 | done | | per invoice | per invoice |
-| 2: (b) | login and setup 10, 3 models 10-15, stacks 10-15, base + 9B + 14B 18-28, seal/pull/wipe 5 | 0.9-1.2 | 1-2 | 16,000-32,000 |
-| 3: second job of (b) | as rental 2, on a new VM (DEC-027) | 0.9-1.2 | 1-2 | 16,000-32,000 |
-| **(b), both jobs** | rentals 2 and 3 | 1.8-2.4 | 2-4 | **32,000-64,000** |
+| 2: (b), 2026-12-10 | done | | per invoice | per invoice |
+| 3: second job of (b), if the owner runs it | login and setup 10, 3 models 10, stacks 10-15, batch 12, seal/pull/wipe 5 | 0.8-1.0 | 1-2 | 16,000-32,000 |
 
 ## Checklist: delete the VM and its disk at EzyCloudX
 

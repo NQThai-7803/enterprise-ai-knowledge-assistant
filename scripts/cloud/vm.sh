@@ -184,6 +184,7 @@ batch() {  # batch <rounds> <name=model,per_part,polarity>...: base first, each 
 
 seal() {
   [[ "$1" =~ ^age1[0-9a-z]{58}$ ]] || { echo "give the owner's age public key"; exit 1; }
+  compgen -G "$W/out/*.json" > /dev/null || { echo "no results in $W/out: run batch first"; exit 1; }
   { ollama --version; nvidia-smi --query-gpu=name,driver_version --format=csv,noheader; ollama list
     git -C "$REPO" rev-parse HEAD; docker image ls --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}'
   } > "$W/out/vm.txt"  # the digests: floating tags such as pgvector:pg17 move (2026-12-08: 0.8.7 -> 1.0.0)

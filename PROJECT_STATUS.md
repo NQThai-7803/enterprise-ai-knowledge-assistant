@@ -1,5 +1,20 @@
 # Project Status
 
+## Eval on a rented GPU: rental 2, (b) -- 2026-12-10
+
+- **Environment:** as rental 1, commit `381f0e9`, pgvector 0.8.6 pinned (checked on the VM). One round: base `qwen3.5-text:4b`, q9 `qwen3.5-text:9b`, q14 `qwen3:14b`.
+- **Result** (correct / false refusal / wrong / false answer, leaks 0 everywhere):
+  - corpus v3 dev: base 48 / 18 / 14 / 0, q9 47 / 21 / 12 / 0, q14 44 / 19 / 17 / 0;
+  - `repro_hv4_dev`: base 8 / 3 / 0 / 0, q9 10 / 1 / 0 / 0, q14 7 / 2 / 2 / 0.
+- **By DEC-026 against this VM's base:**
+  - q9: false answers + wrong 12 against 14, but false refusals 22 against 21 in total: no win;
+  - q14: false answers + wrong up on both sets (+5): fails.
+  - By DEC-027 neither can win in a second job, because each already loses in this one.
+- **pgvector hypothesis rejected:** on 0.8.6 the same 4 items differ from the local base as on rental 1 (DEV3-040, 061, 076, 077). Rental 1 (1.0.0) and rental 2 (0.8.6) agree on all 80 corpus v3 items, and on 10 of 11 repro items.
+- **Time:** about 4 minutes per configuration for every model; median 1.2 s (4B, 9B) and 1.8 s (14B) per item.
+- **Changed:** `vm.sh seal` refuses while `out/` holds no result. The runbook says to export `OLLAMA_HOST` before typing `ollama` by hand.
+- **Next:** the owner decides whether rental 3 runs.
+
 ## Eval on a rented GPU: rental 1, (a) -- 2026-12-10
 
 - **Environment:** EzyCloudX "DEV – AI", RTX 5080 16 GB, driver 595.99.02, Ollama 0.40.15, `qwen3.5-text:4b` at 100% GPU, commit `daea471`.
