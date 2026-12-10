@@ -299,6 +299,22 @@ async def test_pipeline_embeds_all_chunk_texts(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.anyio
+async def test_context_headers_change_only_the_embedded_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """RAG_CHUNK_CONTEXT_HEADER_ENABLED: the stored chunk text is unchanged."""
+    document = make_document()
+    document.document_code = "PU-01"
+    pipeline, _, _, _, _, provider = make_pipeline(document, monkeypatch=monkeypatch)
+    pipeline.context_headers = True
+
+    await pipeline.process(document.id)
+
+    assert provider.passages == (f"PU-01 | Pipeline Unit\n{CHUNK_TEXT}",)
+    assert [row.text for row in FakeRepository.rows] == [CHUNK_TEXT]
+
+
+@pytest.mark.anyio
 async def test_pipeline_persists_all_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
     document = make_document()
     pipeline, _, _, _, _, _ = make_pipeline(document, monkeypatch=monkeypatch)

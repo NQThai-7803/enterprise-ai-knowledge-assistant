@@ -7,6 +7,10 @@
 #   vm.sh batch <rounds> <name=model[,KEY=VALUE]...>...   interleaved rounds, both sets, both dates;
 #                                   KEY: a setting compose.cloud-eval.yaml lists without a value
 #   vm.sh restack                   DEC-027 job 2 in the same rental: stacks and Ollama rebuilt
+#   vm.sh headers                   phase C, no LLM: retrieval on cv3 and on cv3 ingested again with
+#                                   chunk headers (stack eaka-cv3h, removed after), retrieval_metrics
+#   vm.sh heldout <workbook.age> <sha256> <items> <age1 team key> <name=model[,KEY=VALUE]...>
+#                                   held-out v5, once, on a VM of its own (docs/ops/heldout-v5.md)
 #   vm.sh seal <age1 owner key>     results + traces, encrypted to the owner, for pull
 #   vm.sh wipe                      stacks, volumes, images and tmpfs gone; then delete the VM
 # Every step after setup ends with the hours since setup and their cost (RATE CP per started hour).
@@ -141,7 +145,9 @@ in_stack() {  # in_stack <project> <command>...: the backend image on the API's 
 
 stack() {
   local p=eaka-$1 boot
-  case $1 in cv3) boot=bootstrap_corpus_v3.py ;; repro) boot=bootstrap_repro_hv4.py ;; *) echo "cv3 or repro"; exit 1 ;; esac
+  case $1 in cv3 | cv3h) boot=bootstrap_corpus_v3.py ;; repro) boot=bootstrap_repro_hv4.py ;; *) echo "cv3 or repro"; exit 1 ;; esac
+  export EVAL_CHUNK_HEADERS=false
+  [ "$1" = cv3h ] && EVAL_CHUNK_HEADERS=true  # the worker embeds the chunks under their headers
   secrets
   install -d -m 700 "$W/private"
   docker image inspect "$IMAGE" > /dev/null 2>&1 ||
@@ -151,6 +157,8 @@ stack() {
   compose "${c[@]}" run --rm --no-deps migration
   compose "${c[@]}" run --rm --no-deps uat-v2-accounts
   compose "${c[@]}" up -d --wait --no-build --no-deps api worker
+  [ "$(docker exec "$p-worker-1" printenv RAG_CHUNK_CONTEXT_HEADER_ENABLED)" = "$EVAL_CHUNK_HEADERS" ] ||
+    { echo "$p worker: RAG_CHUNK_CONTEXT_HEADER_ENABLED is not $EVAL_CHUNK_HEADERS"; exit 1; }
   docker exec "$p-api-1" python -c "import urllib.request as u; print(u.urlopen('http://host.docker.internal:11434/api/version').read().decode())"
   in_stack "$p" "/src/scripts/eval/$boot"
 }
@@ -174,7 +182,7 @@ print(snapshot_download(sys.argv[1], cache_dir="/crossenc", ignore_patterns=skip
 }
 
 run_one() {  # run_one <cv3|repro> <as-of> <run name> <model> [KEY=VALUE...]
-  local p=eaka-$1 set=/private/corpus_v3_dev.yaml kv
+  local p=eaka-$1 set=${SET:-/private/corpus_v3_dev.yaml} kv  # SET: held-out v5
   [ "$1" = repro ] && set=/src/tests/acceptance/repro_hv4_dev_v1.yaml
   (  # the configuration's settings reach only this compose call
     for kv in "${@:5}"; do export "$kv"; done
@@ -221,7 +229,7 @@ batch() {  # batch <rounds> <name=model[,KEY=VALUE]...>...: base first, each rou
 
 restack() {  # DEC-027 job 2 in the same rental (docs/ops/cloud-eval.md, "Rental 3")
   compgen -G "$W/out/*.json" > /dev/null || { echo "no job 1 results in $W/out: run batch first"; exit 1; }
-  for p in eaka-cv3 eaka-repro; do  # throwaway VM, tmpfs databases: job 1's chats, ids and index go
+  for p in eaka-cv3 eaka-repro eaka-cv3h; do  # throwaway VM, tmpfs databases: job 1's chats, ids and index go
     compose "$p" 2026-12-15 none restack down -v --remove-orphans
   done
   pkill -f "ollama serve" || true
@@ -232,19 +240,87 @@ restack() {  # DEC-027 job 2 in the same rental (docs/ops/cloud-eval.md, "Rental
   stack repro
 }
 
+headers() {  # phase C (docs/ops/cloud-eval.md, "Rental 3"): retrieval only, the LLM is not called
+  docker inspect eaka-cv3-api-1 > /dev/null 2>&1 || { echo "run stack cv3 first"; exit 1; }
+  unpack
+  stack cv3h
+  local p d
+  for p in cv3 cv3h; do  # the api runs until the prompt, writes the trace record, answers NO_ANSWER
+    for d in 2026-12-15 2027-01-15; do
+      run_one "$p" "$d" retrieval qwen3.5-text:4b EVAL_ABLATION=simple_trace.retrieval_only
+    done
+  done
+  compose eaka-cv3h 2026-12-15 none headers down -v --remove-orphans  # throwaway VM, tmpfs database
+  for p in cv3 cv3h; do  # item IDs and counts on screen; the detail stays in out/ for seal
+    echo "== $p"
+    in_stack eaka-cv3 /src/scripts/diagnostics/retrieval_metrics.py --set /private/corpus_v3_dev.yaml \
+      --trace "/out/trace/simple_trace-$p-retrieval-2026-12-15.jsonl,/out/trace/simple_trace-$p-retrieval-2027-01-15.jsonl" \
+      --out "/out/retrieval-$p.json"
+  done
+}
+
+hardware() {  # what a report names; the digests: floating tags such as pgvector:pg17 move
+  hostname
+  nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
+  lscpu | sed -n 's/^Model name: *//p'
+  free -g | awk '/^Mem:/ {print $2 " GiB RAM"}'
+  ollama --version; ollama list
+  git -C "$REPO" rev-parse HEAD; docker image ls --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}'
+}
+
+heldout() {  # held-out v5 (docs/ops/heldout-v5.md): the owner never sees a question, an answer or gold
+  local book=$W/private/heldout_v5.xlsx set=/out/heldout/heldout_v5.yaml spec=${5:-} name kv d f
+  local settings files=()
+  [ ! -e "$W/heldout.done" ] || { echo "held-out v5 ran on this VM already: it runs once"; exit 1; }
+  [ -f "${1:-}" ] || [ -f "$book" ] || { echo "give the workbook the test team encrypted to this VM's key"; exit 1; }
+  [[ "${2:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "give the workbook's sha256, as the test team sent it"; exit 1; }
+  [[ "${3:-}" =~ ^[1-9][0-9]*$ ]] || { echo "give the number of items, as the test team sent it"; exit 1; }
+  [[ "${4:-}" =~ ^age1[0-9a-z]{58}$ ]] || { echo "give the test team's age public key"; exit 1; }
+  [[ "$spec" == *=* ]] || { echo "give the final configuration: <name>=<model>[,KEY=VALUE]..."; exit 1; }
+  for f in "$W"/out/*.json; do  # seal would hand another run's results to the test team
+    if [ -e "$f" ] && [[ "$f" != */cv3-heldout-* ]]; then echo "out/ holds $f: held-out v5 runs on a VM of its own"; exit 1; fi
+  done
+  name=${spec%%=*}
+  IFS=, read -ra settings <<< "${spec#*=}"
+  for kv in "${settings[@]:1}"; do
+    grep -qx "${kv%%=*}" <<< "$FLAGS" || { echo "$spec: ${kv%%=*} is not a setting of $OVERLAY"; exit 1; }
+  done
+  docker inspect eaka-cv3-api-1 > /dev/null 2>&1 || { echo "run stack cv3 first"; exit 1; }
+  install -d -m 700 "$W/private" "$W/out/heldout"
+  if [ ! -f "$book" ]; then  # a run the infrastructure stopped resumes: --resume asks only the rest
+    age -d -i "$W/vm.key" -o "$book" "$1"
+    rm -f "$1"
+    echo "$2  $book" | sha256sum -c --quiet - || { rm -f "$book"; echo "not the workbook the test team named"; exit 1; }
+    in_stack eaka-cv3 /src/scripts/eval/corpus_v3_dev.py import /private/heldout_v5.xlsx "$set" --id-prefix HO5- --count "$3"
+    in_stack eaka-cv3 -c 'import sys, yaml
+dates = {i["as_of"] for i in yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["items"]}
+sys.exit(f"reference dates {sorted(dates)}: only 2026-12-15 and 2027-01-15 run" if dates - {"2026-12-15", "2027-01-15"} else 0)' "$set"
+  fi
+  for d in 2026-12-15 2027-01-15; do
+    SET=$set run_one cv3 "$d" "heldout-$name" "${settings[@]}"
+    files+=("/out/cv3-heldout-$name-$d.json")
+  done
+  {
+    echo "held-out v5, $(date -u '+%F %H:%M UTC'), configuration $spec, workbook sha256 $2"
+    hardware
+    in_stack eaka-cv3 /src/scripts/eval/corpus_v3_dev.py grade "$set" "$name=$(IFS=,; echo "${files[*]}")" \
+      --out /out/heldout/graded.json
+  } | tee "$W/heldout-public.txt"  # ids and counts only: for the owner's report
+  touch "$W/heldout.done"
+  echo "now: vm.sh seal $4 (to the test team), then copy $W/heldout-public.txt and the sealed file"
+}
+
 seal() {
   [[ "$1" =~ ^age1[0-9a-z]{58}$ ]] || { echo "give the owner's age public key"; exit 1; }
   compgen -G "$W/out/*.json" > /dev/null || { echo "no results in $W/out: run batch first"; exit 1; }
-  { hostname; ollama --version; nvidia-smi --query-gpu=name,driver_version --format=csv,noheader; ollama list
-    git -C "$REPO" rev-parse HEAD; docker image ls --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}'
-  } > "$W/out/vm.txt"  # the digests: floating tags such as pgvector:pg17 move (2026-12-08: 0.8.7 -> 1.0.0)
+  hardware > "$W/out/vm.txt"
   tar -czf - -C "$W" out | age -r "$1" -o "$W/results.tar.gz.age"
   sha256sum "$W/results.tar.gz.age"
 }
 
 wipe() {
   [ -f "$MARK" ] || { echo "not a cloud eval VM ($MARK missing): nothing done"; exit 1; }
-  for p in eaka-cv3 eaka-repro; do  # down -v is the point here: a throwaway VM, its database holds the questions
+  for p in eaka-cv3 eaka-repro eaka-cv3h; do  # down -v is the point here: a throwaway VM, its database holds the questions
     compose "$p" 2026-12-15 none wipe down -v --remove-orphans || true
   done
   docker system prune -af --volumes
@@ -255,6 +331,6 @@ wipe() {
 }
 
 case ${1:-} in
-  setup | models | key | stack | batch | restack | seal | wipe) "$@" ;;
-  *) sed -n '2,14p' "$0"; exit 1 ;;
+  setup | models | key | stack | batch | restack | headers | heldout | seal | wipe) "$@" ;;
+  *) sed -n '2,18p' "$0"; exit 1 ;;
 esac

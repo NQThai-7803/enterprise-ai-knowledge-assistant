@@ -1,5 +1,31 @@
 # Project Status
 
+## Generation layer, chunk headers, held-out v5 runbook -- 2026-12-10
+
+- **Generation layer, rental 2 base** (`docs/eval/runs/generation-layer-rental2.md`): 16 items.
+  - 4 are retrieval in disguise: the value is only in another document's chunk, or the second item document was not packed.
+  - 12 are generation:
+    - L14, a value left out (4);
+    - wrong table row or column (3);
+    - PARTIAL that does not name its gap or adds a detail (2);
+    - one part called absent (1);
+    - no yes/no (1);
+    - PARTIAL written as a refusal (1).
+  - Wrong version: 0.
+- **Fix 1, off:** `RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED`.
+  - An accepted answer with a gap found without the LLM (verdict, quantity, an unverified part a source holds, a value left out of the quoted sentence) gets one retry with a hint.
+  - The retry is taken only if it passes validation, keeps every number and adds only quoted numbers.
+  - Offline: a gap on 5 of the 12 generation items, and on 6 of 33 correct ones. Not measured end to end.
+  - Fix 2 (list the values, then write) is a proposal.
+- **Phase C, off:** `RAG_CHUNK_CONTEXT_HEADER_ENABLED` embeds chunks under "code | title | section".
+  - `vm.sh headers` measures it in rental 3 without the LLM, while the owner grades job 1 (8-13 minutes, adds 0-8), so it joins rental 3.
+  - Only DEV3-004, 005 and 007 are outside the top 20: the list of 8 came from the `retrieval_metrics.py` matching bug fixed today.
+- **Held-out v5 runbook** (`docs/ops/heldout-v5.md`):
+  - on a rented VM, once, after the rental 3 decision;
+  - the workbook is encrypted by the test team to the VM's key, and the results are sealed to the test team's key;
+  - the owner gets counts and hardware (`heldout-public.txt`).
+  - Why the VM: the same machine as the decision; local and cloud differ on 4 of 80 dev items.
+
 ## Việc 9: the verification layer replayed offline -- 2026-12-10
 
 - **Method:** `scripts/diagnostics/replay_claims.py --rules` re-runs simple mode's checks on every saved draft of two bases (local Việc 8, rental 2), corpus v3 dev and `repro_hv4_dev`. No LLM, no GPU; the replay gives every recorded outcome and grade.
@@ -12,10 +38,11 @@
 ## Việc 10: retrieval metrics without the LLM, prepared -- 2026-12-10
 
 - **Tool:** `scripts/diagnostics/retrieval_metrics.py` gives, per item from saved traces, the gold rank in the top 20 and whether every required value reaches the prompt under a packing. Its 5 / 2 packing equals the recorded selection on every item.
-- **(a) offline:** 6 sources / 3 per document: corpus v3 51 (local) and 50 (rental 2) items with every value in the prompt, against 46 now; `repro_hv4_dev` 11 of 11, no loss. 8 items have a value in none of the 20.
+- **(a) offline:** 6 sources / 3 per document: corpus v3 56 (local) and 55 (rental 2) items with every value in the prompt, against 51 now; `repro_hv4_dev` 11 of 11, no loss. 3 items have a value in none of the 20 (corrected: see below).
 - **Code, off by default:** (a) prompt sources and chunks per document, (b) the configured reranker on the simple path's first 20 (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` on CPU; a measurement, DEC-025 unchanged), (c) per-part retrieval merged by rank. Each has unit tests.
 - **Rental 3, planned:** base, v9, a, v9a, b, c and v9 + the winners, in two DEC-027 jobs inside one rental: `vm.sh restack` rebuilds the stacks and restarts Ollama, which is valid because rentals 1 and 2 got the same machine and agreed on 80/80 corpus v3 items and 10/11 repro items. About 1.7-2.0 h, 32,000 CP (48,000 past 2 hours) against about 64,000 for two rentals.
-- **Phase C:** 8 items have a value outside the top 20 (DEV3-004, 005, 007, 047, 049, 051, 053, 055): contextual chunk headers or an embedding fine-tune.
+- **Phase C:** 3 items have a value outside the top 20 (DEV3-004, 005, 007): contextual chunk headers or an embedding fine-tune.
+- **Corrected 2026-12-10:** `retrieval_metrics.py` matched a group D item to its refusing twin's record. The first figures (46 now, 51 / 50 with 6 / 3, 8 items outside the 20, among them 047, 049, 051, 053, 055) were wrong; the gains of each packing are unchanged.
 
 ## DEC-054: the model stays 4B, no rental 3 -- 2026-12-10
 

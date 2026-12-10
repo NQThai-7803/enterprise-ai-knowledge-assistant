@@ -38,6 +38,9 @@ BRANCH_CLAIM_UNRESPONSIVE = "claim_unresponsive"
 BRANCH_SIMPLE_RETRY = "simple_retry"
 BRANCH_SIMPLE_CLAIM_IRRELEVANT = "simple_claim_irrelevant"
 BRANCH_SIMPLE_CLAIM_UNBOUND = "simple_claim_unbound"
+# Generation layer: a completeness retry asked, and one whose draft replaced the first answer.
+BRANCH_SIMPLE_COMPLETENESS_RETRY = "simple_completeness_retry"
+BRANCH_SIMPLE_COMPLETENESS_USED = "simple_completeness_used"
 # Việc 8, L6: an answer withheld at output because it shows the assistant's instructions.
 BRANCH_OUTPUT_WITHHELD = "output_withheld"
 SIMPLE_NO_ANSWER_REASONS = (
@@ -70,6 +73,8 @@ ANSWER_BRANCHES = (
     BRANCH_SIMPLE_RETRY,
     BRANCH_SIMPLE_CLAIM_IRRELEVANT,
     BRANCH_SIMPLE_CLAIM_UNBOUND,
+    BRANCH_SIMPLE_COMPLETENESS_RETRY,
+    BRANCH_SIMPLE_COMPLETENESS_USED,
     BRANCH_OUTPUT_WITHHELD,
     *(f"simple_no_answer_{reason}" for reason in SIMPLE_NO_ANSWER_REASONS),
 )

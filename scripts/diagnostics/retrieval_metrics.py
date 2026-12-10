@@ -126,6 +126,7 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     for key in keys:
         summary[key] = sum(bool(r[key]) for r in rows)
     summary["gold_rank_none"] = [r["id"] for r in rows if r["gold_rank"] is None]
+    summary["not_all_top20"] = [r["id"] for r in rows if not r["all_top20"]]
     summary["run_not_5x2"] = [r["id"] for r in rows if not r["run_is_5x2"]]
     for key in keys:
         if key not in ("5x2", "all_top20", "run_is_5x2"):
@@ -148,8 +149,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.out.resolve().is_relative_to(ROOT):
         raise SystemExit("--out must be outside the repository: the detail holds gold ranks")
-    items = [i for i in cv3.load_set(args.set) if required_values(i)]
-    traces = by_item(items, load_traces(args.trace))
+    every = cv3.load_set(args.set)
+    # matched on every item: a group D pair asks one question twice, from two accounts, and the
+    # n-th record of a question is the n-th item with it, the refusing twin included
+    traces = by_item(every, load_traces(args.trace))
+    items = [i for i in every if required_values(i)]
     order = cross_encoder(args.rerank, args.cache_dir) if args.rerank else None
     rows = [measure(i, traces[i["id"]], order) for i in items if i["id"] in traces]
     args.out.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")

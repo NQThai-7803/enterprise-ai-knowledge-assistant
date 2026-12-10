@@ -29,6 +29,11 @@ more names joined by "." select what is patched:
                       no-answer reason. It also holds the first 20 chunks retrieval returned,
                       before the version filter, with their text and whether each passed that
                       filter and went to the prompt (Viec 7, per-layer failure analysis).
+  retrieval_only      no LLM, with simple_trace ("simple_trace.retrieval_only"): the simple answer
+                      mode runs as it would (retrieval, version filter, packing, sources) and
+                      stops where it would build the prompt; the question record is written as
+                      in simple_trace, then it answers NO_ANSWER. For retrieval_metrics on a
+                      stack ingested another way (phase C chunk headers, vm.sh headers).
   retrieval_oracle    no LLM (DEC-034 retrieval gate): the simple answer mode records the chunks
                       it would give the prompt (hybrid retrieval, then at most 5, at most 2 per
                       document) and which are gold (EVAL_ORACLE_FILE), to EVAL_SIMPLE_TRACE_FILE,
@@ -60,6 +65,11 @@ _claims: contextvars.ContextVar[list[dict[str, Any]] | None] = contextvars.Conte
 )
 
 
+class _RetrievalOnly(BaseException):
+    """retrieval_only: raised where the simple answer mode would build its first prompt. Not an
+    Exception, so no handler on the way swallows it."""
+
+
 class _WideCut(tuple):
     """A tuple whose [:2] reads as [:5], so the fixed cut in _prepare_answer_draft widens."""
 
@@ -81,10 +91,12 @@ def apply(names: frozenset[str]) -> None:
     import app.services.grounded_answer_service as gas
 
     known = {"low_alignment_off", "excerpt_off", "group5", "partial_compound", "oracle"}
-    known.update({"simple_trace", "retrieval_oracle"})
+    known.update({"simple_trace", "retrieval_oracle", "retrieval_only"})
     unknown = names - known - {"deterministic_off"}
     if unknown:
         raise RuntimeError(f"unknown ablation(s): {sorted(unknown)}")
+    if "retrieval_only" in names and "simple_trace" not in names:
+        raise RuntimeError("retrieval_only records through simple_trace: use both")
     service = gas.GroundedAnswerService
     original_prepare_draft = service._prepare_answer_draft
 
@@ -116,6 +128,12 @@ def apply(names: frozenset[str]) -> None:
         _patch_partial_compound(gas)
     if "simple_trace" in names:
         _patch_simple_trace(gas)
+    if "retrieval_only" in names:
+
+        def no_prompt(**_: Any) -> Any:
+            raise _RetrievalOnly
+
+        gas.build_simple_grounded_prompt = no_prompt
     if "retrieval_oracle" in names:
         _patch_retrieval_oracle(gas)
     logger.warning("ABLATION applied %s", ",".join(sorted(names)))
@@ -446,6 +464,8 @@ def _patch_simple_trace(gas: Any) -> None:
         summary_token = _summary.set(summary)
         try:
             draft = await original_draft(self, **kwargs)
+        except _RetrievalOnly:  # the record is written as for an answer; no LLM was called
+            draft = self._simple_no_answer("retrieval_only")
         finally:
             _attempt.reset(token)
             _summary.reset(summary_token)

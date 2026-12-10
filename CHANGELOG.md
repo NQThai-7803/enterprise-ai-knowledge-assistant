@@ -6,6 +6,16 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Generation layer, chunk headers, held-out v5 runbook -- 2026-12-10
+
+- **Added:**
+  - `RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED` (off): `app/chat/answer_completeness.py`, `GroundedAnswerService._simple_complete`, the `incomplete` retry text of `build_simple_grounded_prompt`, branch counters `simple_completeness_retry` / `simple_completeness_used`, `tests/unit/test_generation_completeness.py`.
+  - `RAG_CHUNK_CONTEXT_HEADER_ENABLED` (off, worker): `app/document_processing/chunk_headers.py`, the pipeline embeds under the header, `tests/unit/test_chunk_context_headers.py`.
+  - `EVAL_ABLATION=simple_trace.retrieval_only`; `vm.sh headers` (a third stack `eaka-cv3h`); `vm.sh heldout`; `vm.sh` `hardware` lines (CPU, RAM, VRAM) in `vm.txt`; `RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED` accepted by `vm.sh batch`.
+  - `corpus_v3_dev.py import --id-prefix --count`, which also checks reference dates and document codes.
+  - `docs/eval/runs/generation-layer-rental2.md`, `docs/ops/heldout-v5.md`.
+- **Fixed:** `retrieval_metrics.py` matched a group D item to its refusing twin's trace record. It now matches on every item, with a regression test, and lists `not_all_top20`. The corrected figures are in the Việc 10 plan.
+
 ### Việc 9: the verification layer replayed offline -- 2026-12-10
 
 - **Added:**
