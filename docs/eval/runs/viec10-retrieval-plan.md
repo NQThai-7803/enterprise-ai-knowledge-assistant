@@ -1,6 +1,7 @@
 # Việc 10: retrieval metrics without the LLM, and the rental plan -- 2026-12-10
 
-Prepared, not run end-to-end.
+Prepared, not run end-to-end. The code of (a), (b) and (c) is in, behind settings that keep today's
+behaviour (`ENVIRONMENT_VARIABLES.md`); the rental is planned in `docs/ops/cloud-eval.md`, "Rental 3".
 
 ## The tool
 
@@ -14,10 +15,14 @@ each chunk marked whether its version applies at the item's date). Per item it g
 - whether every required value reaches the prompt under each packing: 5 sources / 2 per
   document (now), 5 / 3 (`RAG_PROMPT_CHUNK_SELECTION=per_document_3`), 6 / 3 (variant a);
 - with `--rerank`: the same after a cross-encoder orders the 20 (variant b), plus the seconds
-  per question.
+  per question;
+- `as_run`: every required value in the chunks the run put in the prompt. The trace records
+  their text from rental 3 on, so a run with the (a), (b) or (c) settings is measured on its own
+  traces; on the rental 2 base `as_run` is 46, the 5 / 2 figure.
 
 Checks:
-- the simulated 5 / 2 packing equals the recorded selection on every item of all four runs;
+- the simulated 5 / 2 packing equals the recorded selection on every item of all four runs
+  (`run_is_5x2`);
 - `tests/unit/test_retrieval_metrics.py` checks that the packing is `_simple_select_hits`.
 
 Only an item document's chunk counts, because the grader wants an item document cited. A value
@@ -40,14 +45,17 @@ Items with required values: corpus v3 dev 64, `repro_hv4_dev` 11.
   - For 047, 049, 051, 053 and 055 (group D), no item-document chunk is in the 20 at all.
 - **The token budget is not simulated:** prompts were at most 2,816 of 8,192 tokens (Việc 7),
   so one more chunk fits.
-- **No setting gives 6 sources yet:** `_SIMPLE_TOP_K` is 5. Needed: an int setting, default 5.
+- **Settings:** `RAG_SIMPLE_PROMPT_SOURCES=6`, `RAG_SIMPLE_CHUNKS_PER_DOCUMENT=3` (defaults 5
+  and 2).
 
 ## Variant (b), a cross-encoder on CPU over the top 20
 
 - **DEC-025:** the pipeline has no cross-encoder. This is a measurement; using one needs the
   owner's decision.
-- **The simple path never reranks.** `RERANKER_PROVIDER` only acts on the legacy path, so an
-  end-to-end run needs a flag that reorders the hits before `_simple_select_hits`.
+- **Setting:** `RAG_SIMPLE_RERANK_ENABLED=true` puts the first `RAG_SIMPLE_RERANK_CANDIDATES`
+  (20) hits, after the version filter, in the order of the configured reranker before packing.
+  With `RERANKER_PROVIDER=sentence_transformers` that order is the model score plus the lexical
+  alignment, the app's reranker; `--rerank` here orders by the model score alone.
 - **Models:**
 
   | Model | Size | Notes |
@@ -59,46 +67,33 @@ Items with required values: corpus v3 dev 64, `repro_hv4_dev` 11.
   needs about 0.6 GB.
   - Estimate for MiniLM-L12, 20 pairs of up to 512 tokens on a desktop CPU: 0.3-1 s per
     question. bge-m3: 2-5 s.
-  - `--rerank` records the real figure. Run it on the VM's CPU (Core Ultra 7 270K) from the base
-    traces of the same rental.
+  - Rental 3 measures it end-to-end: `b`'s time per question against `base`, on the api's CPU
+    (Core Ultra 7 270K), and `vm.sh batch` counts the reranker's fallbacks per run.
 
 ## Variant (c), each part retrieved alone (items with two documents)
 
 - **Needs the stack:** retrieval runs in the database, so it cannot be done offline.
 - **The legacy path already does it:** `information_need_queries`, one retrieval per need,
   `grounded_answer_service.py:899`.
-- **The simple path needs a flag** that retrieves each need, merges the lists by rank, and then
-  packs as now.
+- **Setting:** `RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED=true` retrieves each need for the same
+  user (the same permission filter), merges the lists by rank (each list's first, then each
+  one's second, each chunk once), then filters versions and packs as now.
 - **Việc 7, through the API:** it added DEV3-004.
-- **To measure:** run the stack with the flag; `retrieval_metrics.py` reads that run's traces.
+- **To measure:** rental 3 runs the stack with the setting; `retrieval_metrics.py` reads that
+  run's traces.
 
-## Before the rental (code, flags off by default)
+## The rental
 
-1. **(a):** an int setting for the number of simple-mode sources (default 5), used with
-   `per_document_3`.
-2. **(b):** a simple-path flag that reorders the hits with the configured reranker
-   (`RERANKER_PROVIDER=sentence_transformers`, `RERANKER_MODEL=<mmarco>`) before packing.
-3. **(c):** a simple-path flag for per-part retrieval.
-4. **Batch configurations:** `base`, `v9` (the four Việc 9 flags), `a`, `b`, `c`, and `best`.
+Planned in `docs/ops/cloud-eval.md`, "Rental 3": `base`, `v9`, `a`, `v9a`, `b`, `c`, then `best`
+(`v9` and the retrieval variants that win in job 1, a rule fixed before measuring), in two
+DEC-027 jobs inside one rental (`vm.sh restack` rebuilds the stacks and restarts Ollama between
+them), with `retrieval_metrics.py` on every configuration's traces. About 1.7-2.0 h: 32,000 CP
+within 2 started hours, 48,000 past them; two rentals would cost about 64,000.
 
-## One rental (RTX 5080, 16,000 CP per hour)
+## Phase C: values outside the top 20
 
-**What it measures:**
-- the retrieval-only metrics of (a), (b) and (c);
-- end-to-end, each variant and the four Việc 9 flags against the base of the same VM (DEC-026);
-- the best combination.
+No packing or reranking of the 20 reaches these; they need recall: contextual chunk headers, or
+an embedding fine-tuned on the corpus.
 
-| Step | Minutes |
-|---|---|
-| Login, `setup`, `qwen3.5-text:4b` only | 13 |
-| Corpus v3 and repro stacks | 10-15 |
-| Round 1: base, v9, a, b, c (cv3 both dates + repro, about 4 min each, rental 2) | 20 |
-| Retrieval-only: `retrieval_metrics.py` on round 1's traces, `--rerank` on CPU | 5 |
-| Round 2, in the same order (two rounds per configuration) | 20 |
-| `best` (the variants that won, together) and base, 2 rounds | 16 |
-| Seal, pull, wipe | 5 |
-| **Total** | **about 90 (1.5 h)** |
-
-- **Cost:** 2 billed hours, 32,000 CP; 24,000 CP if billing is per minute.
-- **DEC-027:** a variant that loses in this job is rejected. One that wins needs a second job (a
-  second rental, 1 h, 16,000 CP) before a default changes.
+- Corpus v3 dev, on both machines: DEV3-004, 005, 007, 047, 049, 051, 053, 055.
+- Of these, 047, 049, 051, 053 and 055 (group D) have no item-document chunk in the 20 at all.

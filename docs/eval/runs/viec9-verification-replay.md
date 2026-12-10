@@ -83,15 +83,30 @@ Released = drafts the fix lets out, graded. Leaked = a wrong draft let out (must
 - **How each fix works:**
   - **A:** the polarity rule reads only the evidence sentences that share a content word pair
     with the claim; a pair made only of cue words and fillers does not count. The 2b
-    supporting-sentence scope let 005 and 077 out; topic sentences keep them blocked. The
-    margin is thin: those two share one word pair with the opposite sentence, the three right
-    drafts none.
-  - **B:** `analyze_question` reads "AI" in capitals as the acronym (a question all in
-    capitals keeps it), and punctuation as a space.
-  - **C:** in a question that is not yes/no, a number with its unit that the claim repeats
-    from the question is dropped from the number check when the evidence states a bound of
-    that unit it meets ("trên", "vượt", "từ", "tối thiểu", "dưới", "tối đa", "không quá").
-    shortcut: any bound of that unit counts, not the one of the row the claim names.
+    supporting-sentence scope let 005 and 077 out; topic sentences keep them blocked.
+  - **A, its margin** (content word pairs shared with the sentence that carries the opposite
+    cue): the right drafts 003, 034, 043, both attempts on both machines, share **0**; the
+    wrong drafts 005 (both attempts) and 077 (second attempt) share exactly **1**, so one pair
+    is enough to keep a contradiction, and the unit test with exactly one shared pair checks
+    it. The margin is one pair wide. 005 is wrong for another reason (a value left out); its
+    polarity block is a coincidence.
+  - **B:** `analyze_question` reads "AI" in capitals as the acronym, unless the whole question
+    is in capitals, and punctuation as a space, so a workflow cue right before "?" counts.
+    - "Trung tâm AI có bao nhiêu nhân viên?": a person before, not now.
+    - "Ai là giám đốc Trung tâm AI?", "Trung tâm AI do ai phụ trách?" and "AI LÀ TRƯỞNG PHÒNG
+      KẾ TOÁN?" still ask for a person.
+    - "Ai phê duyệt ngân sách của Trung tâm AI?" is a workflow actor with the flag on or off
+      (the existing design), with or without "AI" in the name.
+    - Limit: a real "ai" written "AI" in a question that is not all in capitals reads as the
+      acronym.
+  - **C, the exact rule:** in a question that is not yes/no, a number with its unit (%, ngày,
+    tháng, năm, giờ) that the claim repeats from the question is dropped from the number
+    check only when it meets the document's condition. The bounds are read from the claim's
+    supporting sentence (most words shared with the claim), with "trên", "vượt", "hơn", "từ",
+    "tối thiểu", "dưới", "tối đa", "không quá", "đến", and the number must meet every bound of
+    its unit there. So 15% passes "trên 10%", and stays checked against "bằng 10%", "tối đa
+    10%", a range it is outside, a bare "10%", or a bound in another row of the chunk.
+    A number in the question is never exempt just because the question has it.
   - **D:** the word-pair grounded signal of DEC-042 v2 alone: two word pairs of the claim in
     its evidence, and the claim negates as its supporting sentence does.
 - **Not fixed:**
@@ -106,10 +121,15 @@ Released = drafts the fix lets out, graded. Leaked = a wrong draft let out (must
 
 ## 4. Tests
 
-- `tests/unit/test_viec9_validator_fixes.py` (13 tests, invented sentences): each flag off by
-  default; A clears a cue about another topic, keeps one on the claim's topic, and ignores a
-  shared pair of cue words; D grounds short field names and not a negated claim; C drops a
-  premise a bound meets, keeps one no bound meets or one not from the question, and keeps a
-  yes/no question's premise checked; B's four question shapes.
+- `tests/unit/test_viec9_validator_fixes.py` (invented sentences), each flag off by default:
+  - A clears a cue about another topic, keeps one on the claim's topic, keeps a negation on
+    the same topic that shares exactly one content pair, and ignores a shared pair of cue
+    words;
+  - D grounds short field names and not a negated claim;
+  - C, adversarial: a false premise is blocked when the answer repeats it, against "bằng",
+    "tối đa", "từ … đến" and a bare number; of two rows ("đến 20%", "trên 20%") only the row
+    the answer names counts; a premise the bound meets passes; a yes/no question and a number
+    not from the question stay checked;
+  - B: "AI" in a unit's name against a real "ai" question, eight shapes, flag off and on.
 - Settings stubs in `test_rag_accuracy_components.py` and `test_grounded_answer_service.py`
   carry the new flags, off.

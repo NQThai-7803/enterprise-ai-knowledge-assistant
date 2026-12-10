@@ -13,10 +13,13 @@ Format follows a simplified Keep a Changelog style.
   - Four flags, off by default: `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`, `RAG_GROUNDING_WORD_PAIRS_ENABLED`, with `tests/unit/test_viec9_validator_fixes.py`.
   - `docs/eval/runs/viec9-verification-replay.md`.
 - **Measured:** all four flags on the saved drafts: corpus v3 dev +5 items on each machine, `repro_hv4_dev` +2, no wrong draft let out.
+- **Changed:** `RAG_NUMBERS_QUESTION_PREMISE_ENABLED` passes a question's number only when it meets every bound of its unit in the supporting sentence; adversarial tests for a false premise, a same-topic negation sharing one pair, and "AI" in a unit's name.
 
 ### Việc 10: retrieval metrics without the LLM -- 2026-12-10
 
-- **Added:** `scripts/diagnostics/retrieval_metrics.py` (gold rank, every value in the prompt under 5 / 2, 5 / 3 and 6 / 3 packing, `--rerank`), its test, and `docs/eval/runs/viec10-retrieval-plan.md` with the rental plan.
+- **Added:** `scripts/diagnostics/retrieval_metrics.py` (gold rank, every value in the prompt under 5 / 2, 5 / 3 and 6 / 3 packing, `--rerank`, `as_run`), its test, and `docs/eval/runs/viec10-retrieval-plan.md` with the rental plan.
+- **Added:** simple-path settings, today's behaviour by default: `RAG_SIMPLE_PROMPT_SOURCES`, `RAG_SIMPLE_CHUNKS_PER_DOCUMENT`, `RAG_SIMPLE_RERANK_ENABLED`, `RAG_SIMPLE_RERANK_CANDIDATES`, `RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED`, with `tests/unit/test_viec10_retrieval_flags.py`. The trace records the selected chunks' text.
+- **Changed:** `vm.sh batch` takes `<name>=<model>[,KEY=VALUE]...` (keys listed in `compose.cloud-eval.yaml`), downloads the cross-encoder a configuration needs, and counts reranker fallbacks; `vm.sh restack` runs DEC-027's second job in the same rental; `seal` records the host name. `docs/ops/cloud-eval.md` plans rental 3.
 
 ### DEC-054: the model stays 4B -- 2026-12-10
 

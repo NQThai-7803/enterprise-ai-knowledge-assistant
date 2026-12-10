@@ -225,8 +225,8 @@ class Settings(BaseSettings):
     # the polarity rule reads only the evidence sentences that share a content word pair with
     # the claim, so a "không yêu cầu" about another topic in a wide chunk is no contradiction;
     rag_polarity_topic_sentences_enabled: bool = False
-    # a number a claim repeats from a question that is not yes/no is that question's condition:
-    # it passes the number check when the evidence states a bound it meets ("trên 10%" for 15%);
+    # a number a claim repeats from a question that is not yes/no passes the number check only
+    # when it meets every bound of its unit in the supporting sentence ("trên 10%" for 15%);
     rag_numbers_question_premise_enabled: bool = False
     # a question asks for a person only through a real cue: "AI" in capitals is the acronym,
     # not the question word "ai" (who), and a cue right before "?" ("phê duyệt?") counts;
