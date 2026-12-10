@@ -149,7 +149,7 @@ Host eaka-gpu-root
   - Same items and same prompts: pgvector 1.0 explains rental 1.
   - Still different: the stack itself changes prompts (fusion ties on random document ids), and rental 3 measures that.
   - Outcome: still different, and not by random ties ("Rental 2 result").
-- **Rental 3:** rental 2 again on a new VM. By DEC-027 it cannot change the (b) decision ("Rental 2 result"); whether it runs is the owner's call.
+- **Rental 3:** rental 2 again on a new VM. By DEC-027 it cannot change the (b) decision ("Rental 2 result"), so it is not rented (DEC-054).
 
 ### Rental 2: commands
 
@@ -217,7 +217,7 @@ python scripts/diagnostics/compare_runs.py --set $P/corpus-v3-dev/corpus_v3_dev.
 ```
 
 - **Paths:** in Git Bash, write them as `C:/…`. A `/c/…` path after `name=` or after a comma is not converted.
-- **(b):** `q9` and `q14` are read against `base` from the same file by DEC-026. Rental 3 gives the second job for DEC-027.
+- **(b):** `q9` and `q14` are read against `base` from the same file by DEC-026. A second job (rental 3) would be needed for a model to win by DEC-027; DEC-054 kept the model without one.
 
 ## Rental 2 result: (b), 2026-12-10
 
@@ -249,6 +249,7 @@ python scripts/diagnostics/compare_runs.py --set $P/corpus-v3-dev/corpus_v3_dev.
 - **Layers** of the corpus v3 items not correct (`layer_analysis.py`): retrieval 10 for every model (the same items), generation 15 / 17 / 21 and verification 7 / 6 / 5 for base / q9 / q14. A larger model cannot fix the 10 retrieval failures.
 - **DEC-027:** a difference counts only with the same sign in both jobs. q9 already has more false refusals and q14 more false answers + wrong in this job, so neither can win, whatever a second job shows.
 - **Known limit (DEC-028):** the prompts and thresholds were calibrated with the 4B model.
+- **Decision (DEC-054):** `qwen3.5-text:4b` stays, without rental 3. Phase B starts with retrieval; the 4 items above are defect group L14.
 
 **The pgvector hypothesis is rejected** (`compare_runs.py`, diagnostics only, DEC-016):
 
@@ -310,7 +311,7 @@ The local eval stack, rebuilt on the VM:
 |---|---|---|---|---|
 | 1: (a), 2026-12-10 | done | | per invoice | per invoice |
 | 2: (b), 2026-12-10 | done | | per invoice | per invoice |
-| 3: second job of (b), if the owner runs it | login and setup 10, 3 models 10, stacks 10-15, batch 12, seal/pull/wipe 5 | 0.8-1.0 | 1-2 | 16,000-32,000 |
+| 3: second job of (b), not rented (DEC-054) | login and setup 10, 3 models 10, stacks 10-15, batch 12, seal/pull/wipe 5 | 0.8-1.0 | 1-2 | 16,000-32,000 |
 
 ## Checklist: delete the VM and its disk at EzyCloudX
 

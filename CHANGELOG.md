@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### DEC-054: the model stays 4B -- 2026-12-10
+
+- **Decided:** `qwen3.5-text:4b` stays; rental 3 is not rented; phase B starts with retrieval.
+- **Added:** defect group L14 in `TASKS.md`, and the freeze work list until 2026-12-16.
+- **Changed:** `docs/ops/cloud-eval.md` records the decision and marks rental 3 as not rented.
+
 ### Eval on a rented GPU: rental 2 -- 2026-12-10
 
 - **Measured:** (b) on the RTX 5080 with pgvector 0.8.6. Against the VM's base, `qwen3.5-text:9b` has fewer false answers + wrong (12 against 14) but one false refusal more, and `qwen3:14b` has more false answers + wrong (19 against 14). Neither wins by DEC-026.

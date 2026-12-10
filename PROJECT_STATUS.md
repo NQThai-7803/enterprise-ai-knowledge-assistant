@@ -1,5 +1,11 @@
 # Project Status
 
+## DEC-054: the model stays 4B, no rental 3 -- 2026-12-10
+
+- **Decision:** `qwen3.5-text:4b` stays. By DEC-026 neither larger model won in rental 2, and by DEC-027 a second job could not change that.
+- **Phase B** starts with retrieval: the 10 corpus v3 items that fail there are the same for every model. New defect group L14: a value left out when the item needs several (DEV3-006, 040, 041, 053), where larger models do worse.
+- **Until 2026-12-16:** the pilot check, Docker Desktop autostart (checked 2026-12-10), and readiness for 2026-12-17. No more accuracy work before the freeze.
+
 ## Eval on a rented GPU: rental 2, (b) -- 2026-12-10
 
 - **Environment:** as rental 1, commit `381f0e9`, pgvector 0.8.6 pinned (checked on the VM). One round: base `qwen3.5-text:4b`, q9 `qwen3.5-text:9b`, q14 `qwen3:14b`.
