@@ -165,6 +165,18 @@ def _canonicalize_retrieval_language(value: str) -> str:
     return canonical
 
 
+_AI_ACRONYM = re.compile(r"\bAI\b")
+
+
+def _person_question_text(question: str) -> str:
+    """Việc 9: the folded question _asks_for_person reads: "AI" in capitals is the acronym
+    (a question all in capitals keeps it: "who"), and punctuation is a space, so a cue right
+    before "?" ("phê duyệt?") still counts."""
+    if question != question.upper():
+        question = _AI_ACRONYM.sub(" ", question)
+    return " ".join(re.sub(r"[^\w\s]", " ", fold_text(question)).split())
+
+
 def analyze_question(question: str) -> QuestionAnalysis:
     folded = fold_text(question)
     padded = f" {folded} "
@@ -174,7 +186,11 @@ def analyze_question(question: str) -> QuestionAnalysis:
         and "how many" not in folded
         and "how much" not in folded
     )
-    asks_for_person = _asks_for_person(folded)
+    asks_for_person = _asks_for_person(
+        _person_question_text(question)
+        if get_settings().rag_question_person_cues_enabled
+        else folded
+    )
     asks_for_organization = _asks_for_organization(folded)
     asks_for_percentage = (
         "phan tram" in folded or "%" in question or _asks_for_percentage_like(folded)

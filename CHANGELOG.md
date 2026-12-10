@@ -6,6 +6,14 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Việc 9: the verification layer replayed offline -- 2026-12-10
+
+- **Added:**
+  - `replay_claims.py --rules`: simple mode's checks on every saved draft, a per-rule table of right and false blocks, `--fix <flag>` and `--attach` to measure a fix, the drafts graded on their content when they have no marker.
+  - Four flags, off by default: `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`, `RAG_GROUNDING_WORD_PAIRS_ENABLED`, with `tests/unit/test_viec9_validator_fixes.py`.
+  - `docs/eval/runs/viec9-verification-replay.md`.
+- **Measured:** all four flags on the saved drafts: corpus v3 dev +5 items on each machine, `repro_hv4_dev` +2, no wrong draft let out.
+
 ### DEC-054: the model stays 4B -- 2026-12-10
 
 - **Decided:** `qwen3.5-text:4b` stays; rental 3 is not rented; phase B starts with retrieval.

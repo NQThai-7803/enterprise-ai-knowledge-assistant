@@ -221,6 +221,18 @@ class Settings(BaseSettings):
     # Việc 8 proposal 2b, simple path: the polarity rule reads the cited sentence that supports
     # the claim, not the whole chunk (the DEC-042 v2 piece on its own).
     rag_polarity_evidence_sentence_enabled: bool = False
+    # Việc 9, offline replay of the validator on saved drafts (all off by default):
+    # the polarity rule reads only the evidence sentences that share a content word pair with
+    # the claim, so a "không yêu cầu" about another topic in a wide chunk is no contradiction;
+    rag_polarity_topic_sentences_enabled: bool = False
+    # a number a claim repeats from a question that is not yes/no is that question's condition:
+    # it passes the number check when the evidence states a bound it meets ("trên 10%" for 15%);
+    rag_numbers_question_premise_enabled: bool = False
+    # a question asks for a person only through a real cue: "AI" in capitals is the acronym,
+    # not the question word "ai" (who), and a cue right before "?" ("phê duyệt?") counts;
+    rag_question_person_cues_enabled: bool = False
+    # two word pairs of a claim found in its evidence are a grounded signal (DEC-042 v2 piece);
+    rag_grounding_word_pairs_enabled: bool = False
     # DEC-047 version item (DEC-044), simple path: a source with dates or another version
     # shows its code, version, department, dates and status on the reference date; of two
     # retrieved versions of one document only the one that applies stays; an answer citing

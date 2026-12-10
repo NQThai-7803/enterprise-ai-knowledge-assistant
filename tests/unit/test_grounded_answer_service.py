@@ -3723,7 +3723,9 @@ def test_money_value_answers_a_question_about_days_when_the_guard_is_off(
     monkeypatch.setattr(
         question_analysis,
         "get_settings",
-        lambda: SimpleNamespace(rag_answer_unit_guard_enabled=False),
+        lambda: SimpleNamespace(
+            rag_answer_unit_guard_enabled=False, rag_question_person_cues_enabled=False
+        ),
     )
 
     async def scenario() -> None:

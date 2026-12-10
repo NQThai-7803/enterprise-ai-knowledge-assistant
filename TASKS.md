@@ -35,7 +35,14 @@
   - DONE: CI on #110 pulled the pinned digest, and the two HNSW strict-xfail tests are xfail again.
   - Phase B: base on 0.8.6 against base on 1.0.0, on one VM, by DEC-026.
     - Seen on two VMs (rental 1 on 1.0.0, rental 2 on 0.8.6, default exact KNN): the same outcome on all 80 corpus v3 items, 10 of 11 repro items. Not a measurement: the stack was new as well.
-- **Until the 2026-12-17 freeze (DEC-054):** no more accuracy work. Until 2026-12-16 only:
+- **Owner, 2026-12-10:** the pilot waits; accuracy work goes on on main. The freeze of 2026-12-17 covers only the pilot stack (no `up`).
+- **Việc 9, the verification layer replayed offline (no LLM, no GPU):** DONE (PR), `docs/eval/runs/viec9-verification-replay.md`.
+  - `replay_claims.py --rules`: every rule on every saved draft of the local base (Việc 8) and the rental 2 base, corpus v3 dev and `repro_hv4_dev`; the replay gives every recorded outcome and grade.
+  - False blocks that cost an item, both machines: polarity 003, 034, 043; person lookup 045; numbers + person lookup 051; claim relevance 059 (0.777); no grounded signal RH-010, RH-011. Citation missing costs none (the retry answers right).
+  - Four flags, off: `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`, `RAG_GROUNDING_WORD_PAIRS_ENABLED`. All four, replayed: corpus v3 +5 items per machine, repro +2, 0 wrong drafts let out.
+  - Not done: 059 (one claim; the diacritics hypothesis needs the e5 model), and citing a draft with no marker (lets out 6 / 4 wrong drafts).
+  - NEXT: an end-to-end run against the same VM's base (DEC-026), because retrieval reads `RAG_QUESTION_PERSON_CUES_ENABLED` too; owner decides the defaults.
+- **Until the 2026-12-17 freeze (DEC-054, superseded for accuracy work by the owner on 2026-12-10):** until 2026-12-16 only:
   - the pilot check, `deploy\pilot\pilot.ps1 check -Quick -Matrix <corpus v3 dev yaml>`, from `C:\dev\eaka-pilot`. Not run on 2026-12-10: 0.72 GB of RAM free, under the 1 GB rule;
   - Docker Desktop autostart. Checked 2026-12-10: `AutoStart` is on, and after the 14:34 boot Docker Desktop started 32 s after the logon, and the pilot containers came back (`unless-stopped`). It starts only after a Windows logon;
   - readiness to support the pilot on 2026-12-17.

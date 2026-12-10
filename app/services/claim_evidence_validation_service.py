@@ -98,6 +98,13 @@ _NEGATION_CUES = (
     "khong tu dong",
 )
 _WITHIN_CUES = ("within", "trong vong", "trong")
+# Việc 9: words of the polarity cues; a word pair made only of them and fillers is no topic.
+_POLARITY_CUE_WORDS = frozenset(
+    word
+    for cues in (_MUST_CUES, _MUST_NOT_CUES, _ALLOWED_CUES, _NOT_ALLOWED_CUES)
+    for cue in cues
+    for word in cue.split()
+)
 _NOT_WITHIN_CUES = ("not within", "khong trong vong", "khong trong")
 
 _YES_NO_FOCUS_STOP_TERMS = frozenset(
@@ -1426,7 +1433,14 @@ def _validate_answer_against_evidence(
         analysis is not None
         and analysis.asks_for_time_range
         and len(_CLOCK_VALUE_RE.findall(folded_answer)) >= 2
-    ) and _numbers_are_contradicted(folded_answer, folded_evidence):
+    ) and _numbers_are_contradicted(
+        _without_question_premises(
+            question=question, answer=folded_answer, evidence=folded_evidence
+        )
+        if question and not is_yes_no and get_settings().rag_numbers_question_premise_enabled
+        else folded_answer,
+        folded_evidence,
+    ):
         return ClaimEvidenceStatus.CONTRADICTED
 
     if _answer_claims_unspecified_but_source_has_value(
@@ -2600,6 +2614,8 @@ def _polarity_is_contradicted(answer: str, evidence: str) -> bool:
         # A cue elsewhere in a wide chunk ("khong the" about another step) says nothing about
         # the sentence the claim rests on.
         evidence = supporting_sentence(answer=answer, evidence=evidence) or evidence
+    elif get_settings().rag_polarity_topic_sentences_enabled:
+        evidence = _topic_sentences(answer=answer, evidence=evidence)
 
     evidence_must_not = _has_any(evidence, _MUST_NOT_CUES)
     answer_must_not = _has_any(answer, _MUST_NOT_CUES)
@@ -2626,6 +2642,23 @@ def _polarity_is_contradicted(answer: str, evidence: str) -> bool:
         answer_negative = _has_any(answer, _NEGATION_CUES)
         return evidence_negative != answer_negative
     return False
+
+
+def _content_word_pairs(text: str) -> set[tuple[str, str]]:
+    words = re.findall(r"\w+", text)
+    ignored = _GROUNDING_PAIR_FILLERS | _POLARITY_CUE_WORDS
+    return {(a, b) for a, b in zip(words, words[1:], strict=False) if not {a, b} <= ignored}
+
+
+def _topic_sentences(*, answer: str, evidence: str) -> str:
+    """Việc 9: the evidence sentences that share a content word pair with the claim, "" when
+    none does; a polarity cue in any other sentence is about another topic."""
+    pairs = _content_word_pairs(answer)
+    return "\n".join(
+        sentence
+        for sentence in _EVIDENCE_SEGMENT_BREAK.split(evidence)
+        if pairs & _content_word_pairs(sentence)
+    )
 
 
 def _attendance_policy_yes_no_status(
@@ -2978,6 +3011,44 @@ def simple_validation(
         _REFERENCE_SEGMENTS.reset(tokens[0])
 
 
+_BOUND_RE = re.compile(
+    r"\b(tren|vuot|hon|tu|toi thieu|duoi|toi da|khong qua)\s+"
+    r"(\d+(?:,\d+)?)\s*(%|ngay|thang|nam|gio)"
+)
+_BOUND_MET = {
+    "tren": Decimal.__gt__,
+    "vuot": Decimal.__gt__,
+    "hon": Decimal.__gt__,
+    "tu": Decimal.__ge__,
+    "toi thieu": Decimal.__ge__,
+    "duoi": Decimal.__lt__,
+    "toi da": Decimal.__le__,
+    "khong qua": Decimal.__le__,
+}
+_PREMISE_RE = re.compile(r"(?<![\d,.])(\d+(?:,\d+)?)\s*(%|ngay|thang|nam|gio)")
+
+
+def _without_question_premises(*, question: str, answer: str, evidence: str) -> str:
+    """Việc 9: the folded claim without each number (with its unit) it repeats from the
+    question when the evidence states a bound of that unit the number meets ("tren 10%" for
+    "15%"): the question's condition, not a value the claim gives. shortcut: any bound of the
+    unit in the evidence counts, not the one of the row the claim names; bind them if a
+    premise ever passes on another row's bound."""
+    folded_question, folded_evidence = fold_text(question), fold_text(evidence)
+    bounds = [
+        (_BOUND_MET[word], Decimal(value.replace(",", ".")), unit)
+        for word, value, unit in _BOUND_RE.findall(folded_evidence)
+    ]
+    for match in _PREMISE_RE.finditer(answer):
+        value, unit = match.groups()
+        if match.group(0) not in folded_question and f"{value}{unit}" not in folded_question:
+            continue
+        number = Decimal(value.replace(",", "."))
+        if any(met(number, bound) for met, bound, bound_unit in bounds if bound_unit == unit):
+            answer = answer.replace(match.group(0), " ", 1)
+    return answer
+
+
 def _numbers_are_contradicted(answer: str, evidence: str) -> bool:
     if not re.search(r"\d", answer):
         return False  # nothing to compare; the rest needs the answer's numbers too
@@ -3276,7 +3347,7 @@ def _answer_has_grounded_signal(*, answer: str, evidence: str) -> bool:
         for term in re.findall(r"\w+", answer)
         if len(term) >= 4 and term not in {"khong", "duoc", "phai", "trong", "answer"}
     }
-    if _VALIDATOR_V2.get():
+    if _VALIDATOR_V2.get() or get_settings().rag_grounding_word_pairs_enabled:
         # v2: most Vietnamese syllables are under 4 letters ("gio cot loi"); two word pairs of
         # the answer found in the evidence are a grounded signal.
         words = re.findall(r"\w+", answer)
