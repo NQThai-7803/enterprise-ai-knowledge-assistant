@@ -125,13 +125,18 @@ Host eaka-gpu-root
 - **The 4 items:**
   - DEV3-040, DEV3-061 and DEV3-077 had a different prompt.
   - DEV3-076 had the same prompt and another draft, which is GPU numerics.
-- **Likely causes of the prompt differences, not verified:** both are in the code and differ with every new stack:
-  - ties in the fusion order are broken by document id, which is a random `uuid4` per stack (`app/retrieval/fusion.py`, `_hybrid_sort_key`);
-  - the vector index is HNSW, built per stack.
+- **Causes of the prompt differences:**
+  - **pgvector differs.** The stacks use the floating tag `pgvector/pgvector:pg17`, which moved from pgvector 0.8.7 to 1.0.0 on 2026-12-08 at 10:10 UTC (Docker Hub).
+    - The VM pulled it on 2026-12-10, so it almost certainly ran 1.0.0. The VM did not record it; `seal` now writes the image digests into `vm.txt`.
+    - The local eval stack and the pilot run 0.8.6.
+    - The same move turned CI red on 2026-12-10: two strict-xfail HNSW recall tests now pass.
+  - **Per-stack differences, not verified as causes:**
+    - ties in the fusion order are broken by document id, a random `uuid4` per stack (`app/retrieval/fusion.py`, `_hybrid_sort_key`);
+    - the HNSW index is built per stack.
 
 **Reading:**
 
-- **Base is not reproduced item by item:** 4 of 80 items differ. As DEC-016 says, cloud runs are never compared with local runs for a decision; the cloud base is the baseline of its own VM.
+- **Base is not reproduced item by item:** 4 of 80 items differ, on another pgvector version. As DEC-016 says, cloud runs are never compared with local runs for a decision; the cloud base is the baseline of its own VM.
 - **Rounds on one VM are deterministic.** A new VM is a new stack, which changes about one prompt in four. That between-job variation is what DEC-027 asks rental 3 to measure.
 
 ## Rental 2: (b), and rental 3: its second job

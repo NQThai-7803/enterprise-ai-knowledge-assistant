@@ -12,7 +12,9 @@
   - r1 and r2: identical answers and citations.
 - **Cause:**
   - 21 of 75 prompts differ from the local ones, while the chunks holding the required values keep the same ranks.
-  - Likely, but not verified: per-stack random document ids break ties in the fusion order, and the HNSW index is built per stack.
+  - The VM almost certainly ran pgvector 1.0.0: the floating tag `pgvector/pgvector:pg17` moved there on 2026-12-08. The local stack and the pilot run 0.8.6.
+  - Per-stack random document ids (fusion tie-break) and the per-stack HNSW build may add to it; not verified.
+  - The same tag move turned CI red on 2026-12-10: two strict-xfail HNSW recall tests now pass.
   - DEV3-076 had the same prompt and another draft.
 - **Reading:** DEC-016 holds, and each VM's base is its own baseline. The variation a new stack brings is what DEC-027's second job measures.
 - **Runbook fixes:**
