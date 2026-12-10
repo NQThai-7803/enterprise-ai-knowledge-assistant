@@ -1480,3 +1480,16 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 - **Moving to 1.0 is phase B work.** It is measured on one VM, base on 0.8.6 against base on 1.0.0, by DEC-026, and pinned again by digest if chosen.
 - **Defect catalog:** pgvector 1.0 may fix the HNSW post-filter recall defect (`TASKS.md`, "HNSW post-filter recall"), where unauthorized chunks hide a permitted one. That path is used only with `RAG_SEMANTIC_EXACT_PERMITTED_KNN_ENABLED` off; the default, on, uses exact KNN.
 
+
+## DEC-054 — The model stays `qwen3.5-text:4b`; no rental 3; phase B starts with retrieval (2026-12-10)
+
+**Owner decision, 2026-12-10.**
+
+- **Kept:** `qwen3.5-text:4b`. Rental 3, the second job of (b), is not rented.
+- **Basis:** rental 2 (`docs/ops/cloud-eval.md`, "Rental 2 result"), each model against the base of the same VM by DEC-026. Leaks are 0 everywhere.
+  - `qwen3.5-text:9b`: false answers + wrong 12 against 14 (−2), but false refusals 22 against 21 (+1: +3 on corpus v3 dev, −2 on `repro_hv4_dev`). It passes rules 1 and 2 and loses rule 3.
+  - `qwen3:14b`: false answers + wrong 19 against 14 (+5), up on both sets. It fails rule 2.
+- **No second job (DEC-027):** a difference counts only when it has the same sign in both jobs. Each model already loses in this job, so a second job cannot make it win.
+- **Phase B starts with retrieval:** on corpus v3 dev the 10 items that fail at retrieval are the same for all three models (recall: DEV3-004, 005, 007, 058; selection: DEV3-001, 016, 021, 027, 039, 076). A larger model does not reach them.
+- **Defect catalog:** new group L14, a value left out when the item needs several (DEV3-006, 040, 041, 053), phase B. Both larger models make these 4 items wrong, which 4B answers correctly on the same VM: every required value is in the prompt, and their answer leaves one out (`TASKS.md`).
+- **Until the 2026-12-17 freeze:** no more accuracy work. Until 2026-12-16 only the pilot check (`pilot.ps1 check -Quick -Matrix`), Docker Desktop autostart, and readiness to support the pilot on 2026-12-17.

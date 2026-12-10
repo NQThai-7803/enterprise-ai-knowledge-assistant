@@ -35,6 +35,15 @@
   - DONE: CI on #110 pulled the pinned digest, and the two HNSW strict-xfail tests are xfail again.
   - Phase B: base on 0.8.6 against base on 1.0.0, on one VM, by DEC-026.
     - Seen on two VMs (rental 1 on 1.0.0, rental 2 on 0.8.6, default exact KNN): the same outcome on all 80 corpus v3 items, 10 of 11 repro items. Not a measurement: the stack was new as well.
+- **Until the 2026-12-17 freeze (DEC-054):** no more accuracy work. Until 2026-12-16 only:
+  - the pilot check, `deploy\pilot\pilot.ps1 check -Quick -Matrix <corpus v3 dev yaml>`, from `C:\dev\eaka-pilot`. Not run on 2026-12-10: 0.72 GB of RAM free, under the 1 GB rule;
+  - Docker Desktop autostart. Checked 2026-12-10: `AutoStart` is on, and after the 14:34 boot Docker Desktop started 32 s after the logon, and the pilot containers came back (`unless-stopped`). It starts only after a Windows logon;
+  - readiness to support the pilot on 2026-12-17.
+- **Phase B, defect catalog (DEC-054):**
+  - Retrieval first: the 10 corpus v3 items that fail at retrieval are the same for all three models of rental 2 (groups L8, L9, L10).
+  - **L14, a value left out when the item needs several:** DEV3-006, 040, 041, 053.
+    - Larger models do worse exactly here: `qwen3.5-text:9b` and `qwen3:14b` leave a value out on all 4, with every required value in the prompt, where 4B on the same VM is correct.
+    - DEV3-040 is also in L1 (the local base leaves one of its two parts out).
 - **Eval on a rented GPU:** `scripts/cloud/`, `docs/ops/cloud-eval.md`. The machine is EzyCloudX "DEV – AI" (RTX 5080 16 GB, 16,000 CP per hour).
   - (a) DONE, rental 1 on 2026-12-10: base was not reproduced item by item.
     - Cloud: 48 / 18 / 14 / 0; local: 46 / 19 / 15 / 0. The 4 items that differ are DEV3-040, 061, 076 and 077.
@@ -42,7 +51,7 @@
     - About 4 minutes per round.
   - (b) rental 2 DONE 2026-12-10, one job: `qwen3.5-text:9b` and `qwen3:14b` against the base of the same VM.
     - Neither wins by DEC-026: 9B has one false refusal more in total, and 14B five false answers + wrong more.
-    - By DEC-027 a second job cannot change that. Rental 3 (about 1 hour, 16,000-32,000 CP): the owner decides.
+    - By DEC-027 a second job cannot change that. DEC-054: the model stays `qwen3.5-text:4b`, and rental 3 is not rented.
     - pgvector hypothesis rejected: on 0.8.6 the same 4 items differ from the local base as on rental 1.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
