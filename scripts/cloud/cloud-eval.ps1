@@ -1,7 +1,7 @@
 # Eval on a rented GPU VM, the owner's side (docs/ops/cloud-eval.md). Needs age, tar, scp on PATH.
-#   push -Vm root@<ip> -Recipient <age1 key printed by `vm.sh key` on the VM>
+#   push -Vm <ssh alias, root on the VM: eaka-gpu-root> -Recipient <age1 key printed by `vm.sh key` on the VM>
 #        the corpus v3 dev set and its lock, encrypted to the VM's own key, to its tmpfs
-#   pull -Vm root@<ip> -Identity <the owner's age key file>
+#   pull -Vm <ssh alias, root on the VM: eaka-gpu-root> -Identity <the owner's age key file>
 #        the results `vm.sh seal` encrypted to the owner, decrypted into -Out
 param(
     [Parameter(Mandatory)][ValidateSet('push', 'pull')][string]$Action,

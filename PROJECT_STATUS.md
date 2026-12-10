@@ -1,5 +1,29 @@
 # Project Status
 
+## Eval on a rented GPU: rental 1, (a) -- 2026-12-10
+
+- **Environment:** EzyCloudX "DEV – AI", RTX 5080 16 GB, driver 595.99.02, Ollama 0.40.15, `qwen3.5-text:4b` at 100% GPU, commit `daea471`.
+- **Result:** base was not reproduced item by item.
+  - Corpus v3 dev: cloud 48 / 18 / 14 / 0 against local 46 / 19 / 15 / 0. Four items differ:
+    - DEV3-040 (L1) and DEV3-061 (L12) are correct on the cloud;
+    - DEV3-076 (L8) went from wrong to false refusal;
+    - DEV3-077 (L2) went from false refusal to wrong.
+  - `repro_hv4_dev`: the same on all 11 items.
+  - r1 and r2: identical answers and citations.
+- **Cause:**
+  - 21 of 75 prompts differ from the local ones, while the chunks holding the required values keep the same ranks.
+  - The VM almost certainly ran pgvector 1.0.0: the floating tag `pgvector/pgvector:pg17` moved there on 2026-12-08. The local stack and the pilot run 0.8.6.
+  - DEV3-040, 061 and 077 got the same chunks in another order. Exact KNN, the default, does not use HNSW, so 1.0's iterative scans are not the cause. A change in distance numerics or a per-stack document-id tie-break may be; not verified.
+  - The same tag move turned CI red on 2026-12-10: two strict-xfail HNSW recall tests now pass.
+  - DEV3-076 had the same prompt and another draft.
+- **Reading:** DEC-016 holds, and each VM's base is its own baseline. The variation a new stack brings is what DEC-027's second job measures.
+- **Runbook fixes:**
+  - about 4 minutes per round, so a rental takes about 1 hour;
+  - the default user is not root (`sudo -i`, plus the key for root);
+  - SSH on its own port, through aliases in `~/.ssh/config`;
+  - the hours line counts from `setup`, not from boot;
+  - Postgres and Redis run on tmpfs.
+
 ## pgvector pinned to 0.8.6 (DEC-053) -- 2026-12-10
 
 - **What:** `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f`, the pilot's image, is pinned in `compose.yaml`, `compose.prod.yaml`, CI, `scripts/test/compose.integration.yaml` and the release overlays. No stack was restarted.

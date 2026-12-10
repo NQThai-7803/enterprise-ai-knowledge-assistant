@@ -7,7 +7,7 @@
 #   vm.sh batch <rounds> <name=model,per_part,polarity>...   interleaved rounds, both sets, both dates
 #   vm.sh seal <age1 owner key>     results + traces, encrypted to the owner, for pull
 #   vm.sh wipe                      stacks, volumes, images and tmpfs gone; then delete the VM
-# Every step ends with the hours the VM has been up and their cost (RATE CP per started hour).
+# Every step after setup ends with the hours since setup and their cost (RATE CP per started hour).
 # Secrets, the dev set, traces and results live only under $W (tmpfs, RAM): nothing of them on disk.
 set -euo pipefail
 W=/dev/shm/eaka
@@ -22,13 +22,13 @@ ROLES=(HR MANAGER STAFF OTHER LEGAL CEO PAYROLL HIRING INVESTIGATOR CHRO)  # boo
 RATE=${RATE:-16000}                  # EzyCloudX "DEV – AI", CP per started hour
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo -i)"; exit 1; }
 
-elapsed() {  # after every step: how long the VM has been rented, so the owner knows when to delete it
+elapsed() {  # after every step: hours since the first setup, so the owner knows when to delete the VM
+  [ -s "$MARK" ] || return 0  # a rented machine may have booted long before the rental: no boot clock
   local start now
-  start=$(cat "$MARK" 2>/dev/null || date -d "$(uptime -s)" +%s)
-  now=$(date +%s)
+  start=$(cat "$MARK") now=$(date +%s)
   awk -v s=$((now - start)) -v r="$RATE" -v t="$(date -d "@$start" '+%F %H:%M')" 'BEGIN {
     h = int(s / 3600) + (s % 3600 > 0)
-    printf "== VM up %.2f h since %s: %d started hours, %d CP at %d CP/h\n", s / 3600, t, h, h * r, r }'
+    printf "== %.2f h since setup (%s): %d started hours, %d CP at %d CP/h\n", s / 3600, t, h, h * r, r }'
 }
 trap elapsed EXIT
 
@@ -57,7 +57,7 @@ gpu_check() {  # first step of setup: the image must bring a driver for this GPU
 
 setup() {
   gpu_check
-  [ -s "$MARK" ] || date -d "$(uptime -s)" +%s > "$MARK"  # the rental's start, kept across reboots
+  [ -s "$MARK" ] || date +%s > "$MARK"  # the rental's clock starts at the first setup; wipe removes it
   command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh
   apt-get update -qq && apt-get install -y -qq age git python3 > /dev/null
   command -v ollama >/dev/null || curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=$OLLAMA_VERSION sh
@@ -185,7 +185,8 @@ batch() {  # batch <rounds> <name=model,per_part,polarity>...: base first, each 
 seal() {
   [[ "$1" =~ ^age1[0-9a-z]{58}$ ]] || { echo "give the owner's age public key"; exit 1; }
   { ollama --version; nvidia-smi --query-gpu=name,driver_version --format=csv,noheader; ollama list
-    git -C "$REPO" rev-parse HEAD; } > "$W/out/vm.txt"
+    git -C "$REPO" rev-parse HEAD; docker image ls --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}'
+  } > "$W/out/vm.txt"  # the digests: floating tags such as pgvector:pg17 move (2026-12-08: 0.8.7 -> 1.0.0)
   tar -czf - -C "$W" out | age -r "$1" -o "$W/results.tar.gz.age"
   sha256sum "$W/results.tar.gz.age"
 }
@@ -198,6 +199,7 @@ wipe() {
   docker system prune -af --volumes
   pkill -f "ollama serve" || true
   rm -rf "$W" "$REPO/.env"
+  elapsed; rm -f "$MARK"  # the last hours line, then no trace of the clock for the machine's next renter
   echo "wiped. Now delete the VM and its disks at the provider: a deleted file can still be read from the disk."
 }
 

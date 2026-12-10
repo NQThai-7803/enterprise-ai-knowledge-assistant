@@ -1,6 +1,8 @@
 # Eval on a rented GPU VM (scripts/cloud/vm.sh, docs/ops/cloud-eval.md). The same settings as the
 # local Việc 8 eval stack (compose.uat-corpus-v2.yaml + deploy/demo/compose.demo.yaml), plus the
-# reference date, the two Việc 8 flags and the model of each configuration. The trace goes to tmpfs.
+# reference date, the two Việc 8 flags and the model of each configuration. The trace goes to tmpfs,
+# and so do Postgres and Redis: the questions and answers are chat rows, never written to the disk
+# of a machine that may go to its next renter unformatted.
 services:
   api:
     environment:
@@ -14,3 +16,11 @@ services:
     volumes:
       - ./scripts:/app/scripts:ro
       - ${TRACE_DIR:?}:/trace
+  postgres:
+    volumes:
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+  redis:
+    volumes:
+      - type: tmpfs
+        target: /data

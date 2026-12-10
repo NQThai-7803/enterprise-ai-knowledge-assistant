@@ -32,19 +32,16 @@
     - `unless-stopped` set again;
     - `check -Quick` 32/32.
 - **pgvector pinned (DEC-053), 2026-12-10:** `0.8.6-pg17` by digest in compose, CI and the release overlays.
-  - The two HNSW strict-xfail tests are expected back to xfail.
+  - DONE: CI on #110 pulled the pinned digest, and the two HNSW strict-xfail tests are xfail again.
   - Phase B: base on 0.8.6 against base on 1.0.0, on one VM, by DEC-026.
-- **Eval on a rented GPU** (plan and scripts only, nothing rented): `scripts/cloud/`, `docs/ops/cloud-eval.md`.
-  - (a) base with the current model, to see whether 46 / 19 / 15 is reproduced;
-  - (b) 1-2 larger Qwen models (7B-14B), same pipeline, measured by DEC-026.
-  - Plan and scripts DONE (2026-12-08). The candidates are `qwen3.5-text:9b` and `qwen3:14b`.
-  - The machine is EzyCloudX "DEV – AI" (RTX 5080 16 GB, 28 GB RAM, Ubuntu 24.04, 16,000 CP per hour).
-  - All three models fit in 16 GB at Q4_K_M with the 8192-token context.
-  - Estimate, billed per started hour:
-    - rental 1, (a) only: 2-3 h, 32,000-48,000 CP;
-    - (a)+(b): 4-6 h, 64,000-96,000 CP;
-    - the second job of (b) (DEC-027): 2-3 h, 32,000-48,000 CP more.
-  - NEXT: the owner rents the VM for (a) only. Nothing is rented yet.
+- **Eval on a rented GPU:** `scripts/cloud/`, `docs/ops/cloud-eval.md`. The machine is EzyCloudX "DEV – AI" (RTX 5080 16 GB, 16,000 CP per hour).
+  - (a) DONE, rental 1 on 2026-12-10: base was not reproduced item by item.
+    - Cloud: 48 / 18 / 14 / 0; local: 46 / 19 / 15 / 0. The 4 items that differ are DEV3-040, 061, 076 and 077.
+    - `repro_hv4_dev` is the same on all 11 items, and r1 and r2 are identical.
+    - About 4 minutes per round.
+  - (b) NEXT: `qwen3.5-text:9b` and `qwen3:14b` against the base of the same VM. Rental 2 is one job; rental 3 is the second job on a new VM (DEC-027).
+    - About 1 hour each, 16,000-32,000 CP each.
+    - Postgres and Redis now run on tmpfs.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
   - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).

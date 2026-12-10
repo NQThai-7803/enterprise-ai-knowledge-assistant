@@ -6,6 +6,21 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Eval on a rented GPU: rental 1 -- 2026-12-10
+
+- **Measured:** (a) on an RTX 5080, base 48 / 18 / 14 / 0 against the local 46 / 19 / 15 / 0, with 4 items differing. `repro_hv4_dev` matches locally. The rounds are identical.
+- **Changed:**
+  - `vm.sh` counts the hours from `setup`, not from the machine's boot, and `wipe` removes the clock file.
+  - `compose.cloud-eval.yaml` puts Postgres and Redis on tmpfs.
+  - `docs/ops/cloud-eval.md`:
+    - the rental 1 result;
+    - the measured time and the new cost;
+    - login as the default user with `sudo -i` and a key for root;
+    - SSH aliases for the port;
+    - the commands for rental 2, with the pinned pgvector.
+  - `vm.sh seal` writes the image digests into `vm.txt`.
+- **Added:** `scripts/diagnostics/compare_runs.py`. It compares two runs item by item: category, and whether the prompt was the same, the same chunks reordered, or other chunks. It prints ids and counts only.
+
 ### pgvector pinned (DEC-053) -- 2026-12-10
 
 - **Changed:** `pgvector/pgvector:pg17` is replaced by `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f` in:
