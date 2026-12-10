@@ -346,6 +346,7 @@ async def question_record(summary: dict[str, Any], gold: dict[str, Any]) -> dict
                 "keyword": hit.keyword_score,
                 "reranker": hit.reranker_score,
                 "gold": gold_hit(hit),
+                "text": hit.text,  # Việc 10: retrieval_metrics reads the prompt as it was run
             }
             for rank, hit in enumerate(chosen, 1)
         ],

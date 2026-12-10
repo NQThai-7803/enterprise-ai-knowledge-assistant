@@ -35,7 +35,21 @@
   - DONE: CI on #110 pulled the pinned digest, and the two HNSW strict-xfail tests are xfail again.
   - Phase B: base on 0.8.6 against base on 1.0.0, on one VM, by DEC-026.
     - Seen on two VMs (rental 1 on 1.0.0, rental 2 on 0.8.6, default exact KNN): the same outcome on all 80 corpus v3 items, 10 of 11 repro items. Not a measurement: the stack was new as well.
-- **Until the 2026-12-17 freeze (DEC-054):** no more accuracy work. Until 2026-12-16 only:
+- **Owner, 2026-12-10:** the pilot waits; accuracy work goes on on main. The freeze of 2026-12-17 covers only the pilot stack (no `up`).
+- **Việc 9, the verification layer replayed offline (no LLM, no GPU):** DONE (PR), `docs/eval/runs/viec9-verification-replay.md`.
+  - `replay_claims.py --rules`: every rule on every saved draft of the local base (Việc 8) and the rental 2 base, corpus v3 dev and `repro_hv4_dev`; the replay gives every recorded outcome and grade.
+  - False blocks that cost an item, both machines: polarity 003, 034, 043; person lookup 045; numbers + person lookup 051; claim relevance 059 (0.777); no grounded signal RH-010, RH-011. Citation missing costs none (the retry answers right).
+  - Four flags, off: `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`, `RAG_GROUNDING_WORD_PAIRS_ENABLED`. All four, replayed: corpus v3 +5 items per machine, repro +2, 0 wrong drafts let out.
+  - Not done: 059 (one claim; the diacritics hypothesis needs the e5 model), and citing a draft with no marker (lets out 6 / 4 wrong drafts).
+  - Hardened before any default is proposed (owner, 2026-12-10): the premise rule passes a question's number only when it meets every bound of its unit in the supporting sentence, with adversarial tests ("bằng", "tối đa", a range, a bare number, another row); polarity keeps a same-topic negation that shares exactly one content pair (right drafts share 0, wrong 1); person cues tell "AI" in a unit's name from a real "ai" question. Replay unchanged: +5 / +2, 0 let out.
+  - NEXT: end-to-end in rental 3 against the same job's base (DEC-026, DEC-027), because retrieval reads `RAG_QUESTION_PERSON_CUES_ENABLED` too; owner decides the defaults.
+- **Việc 10, retrieval metrics without the LLM:** prepared (PR), `docs/eval/runs/viec10-retrieval-plan.md`.
+  - `retrieval_metrics.py`: gold rank in the top 20 and every required value in the prompt under each packing, from saved traces; `--rerank` for a cross-encoder.
+  - (a) offline: 6 sources / 3 per document puts every value in the prompt for 51 / 50 corpus v3 items against 46 now (+001, 008, 021, 027 local, 039), and loses none; 8 items have a value in none of the 20.
+  - DONE: settings, today's behaviour by default, with unit tests: (a) `RAG_SIMPLE_PROMPT_SOURCES` / `RAG_SIMPLE_CHUNKS_PER_DOCUMENT`, (b) `RAG_SIMPLE_RERANK_ENABLED` (DEC-025: measurement only), (c) `RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED`. `vm.sh` takes `<name>=<model>[,KEY=VALUE]...`, downloads the cross-encoder, and `restack` rebuilds the stacks for job 2.
+  - NEXT, rental 3 (not rented; `docs/ops/cloud-eval.md`, "Rental 3"): base, v9, a, v9a, b, c, then v9 + the winners, in two DEC-027 jobs inside one rental (same physical machine as rentals 1 and 2). About 1.7-2.0 h: 32,000 CP, 48,000 past 2 hours.
+- **Phase C, recall (values outside the top 20):** DEV3-004, 005, 007, 047, 049, 051, 053, 055, on both machines; no packing or reranking of the 20 reaches them. 047, 049, 051, 053, 055 (group D) have no item-document chunk in the 20. Candidates: contextual chunk headers, an embedding fine-tune (`docs/design/embedding-finetune.md`).
+- **Until the 2026-12-17 freeze (DEC-054, superseded for accuracy work by the owner on 2026-12-10):** until 2026-12-16 only:
   - the pilot check, `deploy\pilot\pilot.ps1 check -Quick -Matrix <corpus v3 dev yaml>`, from `C:\dev\eaka-pilot`. Not run on 2026-12-10: 0.72 GB of RAM free, under the 1 GB rule;
   - Docker Desktop autostart. Checked 2026-12-10: `AutoStart` is on, and after the 14:34 boot Docker Desktop started 32 s after the logon, and the pilot containers came back (`unless-stopped`). It starts only after a Windows logon;
   - readiness to support the pilot on 2026-12-17.

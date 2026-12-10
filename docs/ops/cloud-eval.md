@@ -1,6 +1,6 @@
-# Eval on a rented GPU (plan 2026-12-08, rentals 1 and 2 on 2026-12-10)
+# Eval on a rented GPU (plan 2026-12-08, rentals 1 and 2 on 2026-12-10, rental 3 planned)
 
-Rental 1 ran (a) on 2026-12-10, and rental 2 ran (b) the same day: see "Rental 1 result" and "Rental 2 result". Scripts: `scripts/cloud/vm.sh` (on the VM), `scripts/cloud/cloud-eval.ps1` (the owner's machine), `scripts/cloud/compose.cloud-eval.yaml`.
+Rental 1 ran (a) on 2026-12-10, and rental 2 ran (b) the same day: see "Rental 1 result" and "Rental 2 result". Rental 3, the Việc 9 flags and the Việc 10 retrieval variants, is planned and not rented: see "Rental 3". Scripts: `scripts/cloud/vm.sh` (on the VM), `scripts/cloud/cloud-eval.ps1` (the owner's machine), `scripts/cloud/compose.cloud-eval.yaml`.
 
 ## Goal
 
@@ -84,7 +84,7 @@ Host eaka-gpu-root
 | 7 | VM | `bash scripts/cloud/vm.sh key` prints `age1…` | |
 | 8 | owner | `.\scripts\cloud\cloud-eval.ps1 push -Vm eaka-gpu-root -Recipient age1…` | 1 min |
 | 9 | VM | `bash scripts/cloud/vm.sh stack cv3`, then `bash scripts/cloud/vm.sh stack repro` | 10-15 min |
-| 10 | VM, in `tmux` | (a): `bash scripts/cloud/vm.sh batch 2 base=qwen3.5-text:4b,false,false` | 8 min |
+| 10 | VM, in `tmux` | (a): `bash scripts/cloud/vm.sh batch 2 base=qwen3.5-text:4b`; a configuration is `<name>=<model>[,KEY=VALUE]...` | 8 min |
 | 11 | VM | After `batch` has finished: `bash scripts/cloud/vm.sh seal <owner's age1 key, HELDOUT_AGE_RECIPIENT>`. It refuses while `out/` holds no result. | |
 | 12 | owner | `.\scripts\cloud\cloud-eval.ps1 pull -Vm eaka-gpu-root -Identity <owner's age key file> -Out C:\dev\eaka-private\cloud-eval\<rental>` | 1 min |
 | 13 | VM | `bash scripts/cloud/vm.sh wipe` | 2 min |
@@ -141,15 +141,15 @@ Host eaka-gpu-root
 - **Base is not reproduced item by item:** 4 of 80 items differ. Rental 2 gave the same 4 on the local pgvector, so the cloud machine itself makes the difference. As DEC-016 says, cloud runs are never compared with local runs for a decision; the cloud base is the baseline of its own VM.
 - **Rounds on one VM are deterministic.** A new VM is a new stack, which changes about one prompt in four. That between-job variation is what DEC-027 asks rental 3 to measure.
 
-## Rental 2: (b), and rental 3: its second job
+## Rental 2: (b); its second job not rented (DEC-054)
 
 - **DEC-027:** a default change rests on two separate jobs, each with its own base, and one run per configuration per job is enough. So (b) is one round on a VM, and its second job is the same round on a new VM.
-- **pgvector:** rentals 2 and 3 use the pinned `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f` (DEC-053), the local base's version.
+- **pgvector:** from rental 2 on, the pinned `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f` (DEC-053), the local base's version.
 - **The pgvector hypothesis:** rental 2's base is compared item by item with the local base, as a diagnostic, not a decision (DEC-016).
   - Same items and same prompts: pgvector 1.0 explains rental 1.
-  - Still different: the stack itself changes prompts (fusion ties on random document ids), and rental 3 measures that.
+  - Still different: the stack itself changes prompts (fusion ties on random document ids), and a second job would measure that.
   - Outcome: still different, and not by random ties ("Rental 2 result").
-- **Rental 3:** rental 2 again on a new VM. By DEC-027 it cannot change the (b) decision ("Rental 2 result"), so it is not rented (DEC-054).
+- **Its second job:** rental 2 again on a new VM. By DEC-027 it cannot change the (b) decision ("Rental 2 result"), so it is not rented (DEC-054). "Rental 3" below is other work.
 
 ### Rental 2: commands
 
@@ -184,7 +184,7 @@ for p in eaka-cv3 eaka-repro; do
   docker exec $p-postgres-1 sh -c 'ls /usr/share/postgresql/17/extension | grep -E "^vector--[0-9.]+\.sql$" | sort -V | tail -1'  # vector--0.8.6.sql
 done
 tmux new -s eval
-bash scripts/cloud/vm.sh batch 1 base=qwen3.5-text:4b,false,false q9=qwen3.5-text:9b,false,false q14=qwen3:14b,false,false
+bash scripts/cloud/vm.sh batch 1 base=qwen3.5-text:4b,false,false q9=qwen3.5-text:9b,false,false q14=qwen3:14b,false,false  # vm.sh of 381f0e9: <model>,<per_part>,<polarity>
 bash scripts/cloud/vm.sh seal <HELDOUT_AGE_RECIPIENT>
 ```
 
@@ -217,7 +217,7 @@ python scripts/diagnostics/compare_runs.py --set $P/corpus-v3-dev/corpus_v3_dev.
 ```
 
 - **Paths:** in Git Bash, write them as `C:/…`. A `/c/…` path after `name=` or after a comma is not converted.
-- **(b):** `q9` and `q14` are read against `base` from the same file by DEC-026. A second job (rental 3) would be needed for a model to win by DEC-027; DEC-054 kept the model without one.
+- **(b):** `q9` and `q14` are read against `base` from the same file by DEC-026. A second job would be needed for a model to win by DEC-027; DEC-054 kept the model without one.
 
 ## Rental 2 result: (b), 2026-12-10
 
@@ -259,11 +259,103 @@ python scripts/diagnostics/compare_runs.py --set $P/corpus-v3-dev/corpus_v3_dev.
 - **Not random ties:** DEV3-061 and 077 got the identical prompt on both VMs, and the same chunks in another order locally. Document ids are new on every stack, so a tie broken by them would not repeat. Local and cloud scores differ; why (for example, embeddings computed on another CPU) is not verified.
 - **Between two VMs:** 15 of 75 prompts and 1 of 91 outcomes changed. pgvector 1.0.0 against 0.8.6 cannot be told apart from the new stack in that.
 
+## Rental 3 (plan, not rented): the Việc 9 flags and the Việc 10 retrieval variants
+
+**What it measures,** end-to-end on corpus v3 dev (both dates) and `repro_hv4_dev`, each configuration against the base of the same job (DEC-026), in two jobs (DEC-027):
+
+| Name | Settings (`vm.sh batch` configuration) |
+|---|---|
+| `base` | none |
+| `v9` | the four Việc 9 flags: `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`, `RAG_GROUNDING_WORD_PAIRS_ENABLED` |
+| `a` | `RAG_SIMPLE_PROMPT_SOURCES=6`, `RAG_SIMPLE_CHUNKS_PER_DOCUMENT=3` |
+| `v9a` | `v9` and `a` |
+| `b` | `RAG_SIMPLE_RERANK_ENABLED=true` with `RERANKER_PROVIDER=sentence_transformers`, `RERANKER_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` on the api's CPU, `RERANKER_TIMEOUT_SECONDS=60` (the first question loads the model inside the timeout). A measurement: DEC-025 is unchanged |
+| `c` | `RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED=true` |
+| `best` | `v9` and every retrieval variant that wins in job 1 (rule below) |
+
+- **`best`, fixed before measuring:** a, b or c wins in job 1 when, against job 1's base, it has 0 leaks on both sets, no more false answers + wrong on corpus v3 (both dates together) or on repro, and fewer false refusals on corpus v3. `best` is `v9` with the settings of every winner. With no winner, `best` is not run, since it would be `v9` again.
+- **One round per configuration and job:** rental 1's two rounds were identical on all 91 items, and DEC-027 asks for one run per configuration per job.
+- **Retrieval metrics per configuration:** `retrieval_metrics.py` on each configuration's traces, on the owner's machine after `pull`, with no VM time. `as_run` reads the chunks each run put in the prompt (the trace records their text from rental 3 on); gold rank and the top 20 are read from the retrieval before reranking.
+- **Reranker time:** `b`'s time per question against `base`, from the result files; `batch` prints the reranker's fallbacks per run (a timeout or a failure ranks that question lexically), which must be 0.
+
+### Why job 2 runs in the same rental (DEC-027)
+
+- **What DEC-027 guards against:** on GitHub Actions, two runs in one job were identical, while two jobs differed on 10-14 UAT items. The difference came from the runner a job got (its CPU and its numerics), so a decision needs two jobs.
+- **Rentals 1 and 2 got the same physical machine** (host `ubuntu-pc-5080`, the same IP). Between them, the VM, the database ids, the HNSW index and pgvector (1.0.0, then 0.8.6) changed. Base still had the same category on 80 of 80 corpus v3 items and 10 of 11 repro items (RH-002 changed).
+- **A second rental would most likely be this machine again.** Compared with a rebuild inside the rental, it adds only a new boot and a fresh install of the same Docker, Ollama and model files. Rentals 1 and 2 show that this changes at most one repro item.
+- **`vm.sh restack` renews what can vary on one machine:**
+  - it removes both stacks with their tmpfs databases;
+  - it ingests the corpus again: new document and chunk ids, a new HNSW index, the embedding model loaded again;
+  - it restarts Ollama, so the model loads on the GPU again;
+  - the api is recreated for every run, as in job 1.
+- **What it does not measure:** another GPU, driver or host. A second rental on the same machine does not measure that either.
+- **Verdict: valid.** The two jobs share one rental. `seal` now records the host name in `vm.txt`, so a later rental can tell whether it got the same machine.
+- **Limit of the rule here:** on this machine the variation between jobs is near 0, so DEC-027 comes down to "the same sign in both jobs". A gain of one or two items then counts, though nothing shows that it holds on other questions. The held-out gate at release still decides (DEC-012, DEC-026).
+
+### Rental 3: commands
+
+`<commit>` is `main` after the Việc 9 / Việc 10 PR. Steps 1-8 of "Steps of a rental", with `vm.sh models qwen3.5-text:4b`. Then on the VM, in `tmux`:
+
+```bash
+bash scripts/cloud/vm.sh stack cv3
+bash scripts/cloud/vm.sh stack repro
+M=qwen3.5-text:4b
+V9=RAG_POLARITY_TOPIC_SENTENCES_ENABLED=true,RAG_QUESTION_PERSON_CUES_ENABLED=true,RAG_NUMBERS_QUESTION_PREMISE_ENABLED=true,RAG_GROUNDING_WORD_PAIRS_ENABLED=true
+A=RAG_SIMPLE_PROMPT_SOURCES=6,RAG_SIMPLE_CHUNKS_PER_DOCUMENT=3
+B=RAG_SIMPLE_RERANK_ENABLED=true,RERANKER_PROVIDER=sentence_transformers,RERANKER_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1,RERANKER_TIMEOUT_SECONDS=60
+C=RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED=true
+ALL="base=$M v9=$M,$V9 a=$M,$A v9a=$M,$V9,$A b=$M,$B c=$M,$C"
+bash scripts/cloud/vm.sh batch 1 $ALL                  # job 1; b downloads the cross-encoder first (about 0.5 GB)
+bash scripts/cloud/vm.sh seal <HELDOUT_AGE_RECIPIENT>   # the owner pulls, grades job 1 and names the winners
+BEST="best=$M,$V9,<the winners' settings, e.g. $A,$C>"
+bash scripts/cloud/vm.sh batch 1 $BEST                 # job 1
+bash scripts/cloud/vm.sh restack                       # job 2: stacks and Ollama from scratch
+bash scripts/cloud/vm.sh batch 1 $ALL $BEST            # job 2
+bash scripts/cloud/vm.sh seal <HELDOUT_AGE_RECIPIENT>
+```
+
+Results are `out/<set>-<name>_j<job>_r1-<date>.json`, traces `out/trace/simple_trace-<set>-<name>_j<job>_r1-<date>.jsonl`. Grading on the owner's machine, `T3=$P/cloud-eval/thue3/out`, one `grade` per job and set, then `retrieval_metrics.py` per configuration:
+
+```bash
+for j in 1 2; do
+  cv3=(); repro=()
+  for c in base v9 a v9a b c best; do
+    [ -f $T3/cv3-${c}_j${j}_r1-2026-12-15.json ] || continue
+    cv3+=("$c=$T3/cv3-${c}_j${j}_r1-2026-12-15.json,$T3/cv3-${c}_j${j}_r1-2027-01-15.json")
+    repro+=("$c=$T3/repro-${c}_j${j}_r1-2026-12-15.json")
+    python scripts/diagnostics/retrieval_metrics.py --set $P/corpus-v3-dev/corpus_v3_dev.yaml \
+      --trace $T3/trace/simple_trace-cv3-${c}_j${j}_r1-2026-12-15.jsonl,$T3/trace/simple_trace-cv3-${c}_j${j}_r1-2027-01-15.jsonl \
+      --out $P/cloud-eval/thue3/retrieval-cv3-$c-j$j.json
+  done
+  python scripts/eval/corpus_v3_dev.py grade $P/corpus-v3-dev/corpus_v3_dev.yaml "${cv3[@]}" --out $P/cloud-eval/thue3/graded-cv3-j$j.json
+  python scripts/eval/corpus_v3_dev.py grade tests/acceptance/repro_hv4_dev_v1.yaml "${repro[@]}" --out $P/cloud-eval/thue3/graded-repro-j$j.json
+done
+```
+
+### Rental 3: hours and cost
+
+| Step | Minutes |
+|---|---|
+| Login, `setup`, `qwen3.5-text:4b` | 13 |
+| Corpus v3 and repro stacks | 10-15 |
+| Cross-encoder download | 1-2 |
+| Job 1: 6 configurations, about 4 min each (rental 2); `b` adds the CPU reranking, 1-3 min | 25-27 |
+| `seal`, `pull`, grade job 1, name the winners (owner) | 5-8 |
+| Job 1: `best` | 4 |
+| `restack`: stacks down, Ollama restarted, both stacks again | 12-17 |
+| Job 2: 7 configurations | 29-31 |
+| `seal`, `pull`, `wipe` | 5 |
+| **Total** | **104-122 (1.7-2.0 h)** |
+
+- **Billed per started hour:** 2 hours, 32,000 CP, when it ends within 2 hours; 3 hours, 48,000 CP, past that. Billed per minute: 28,000-33,000 CP.
+- **Two rentals instead:** each about 70 minutes (setup, stacks, 7 configurations, grading, seal), so 2 started hours each: 64,000 CP (per minute about 37,000). One rental saves 16,000-32,000 CP.
+- **Past 2 hours, finish job 2 anyway:** a third hour (16,000 CP) costs less than another rental.
+
 ## What the stack is
 
 The local eval stack, rebuilt on the VM:
 
-- **Compose files:** the same (`compose.yaml`, `compose.uat-corpus-v2.yaml`, `deploy/demo/compose.demo.yaml`), plus `compose.cloud-eval.yaml`. That overlay sets the reference date, the two Việc 8 flags, the model and the `simple_trace` trace.
+- **Compose files:** the same (`compose.yaml`, `compose.uat-corpus-v2.yaml`, `deploy/demo/compose.demo.yaml`), plus `compose.cloud-eval.yaml`. That overlay sets the reference date, the model, the `simple_trace` trace and the cross-encoder folder, and lists the settings a configuration may set: one `vm.sh` does not set stays unset, so the app's default applies (`.env.example` gives these keys their defaults), and `batch` refuses a key the overlay does not list.
 - **`.env`:** the one `deploy\demo\demo.ps1 init` writes, which the local stack uses: `.env.example` with `LLM_ENABLED=true`, `LLM_PROVIDER=ollama`, `LLM_OLLAMA_KEEP_ALIVE=30m` and `LLM_MAX_OUTPUT_TOKENS=512`. Every secret and password is new and random.
 - **Ollama:** 0.40.15, the local and CI version, with the CI server settings.
   - It runs on the host and listens on docker0 only (`172.17.0.1:11434`).
@@ -297,7 +389,8 @@ The local eval stack, rebuilt on the VM:
 ## Rules for reading the results
 
 - **(a) is a reproduction check only.** Cloud runs are never compared with local runs for a decision (DEC-016): the GPU, its numerics and the stack differ. Rental 1 did not reproduce base item by item, so each VM's own base is the baseline.
-- **(b) is decided inside each cloud job,** each model against the base of the same VM (DEC-011, DEC-026). A model is chosen only when rentals 2 and 3 agree by the DEC-027 rule.
+- **(b) is decided inside each cloud job,** each model against the base of the same VM (DEC-011, DEC-026). A model is chosen only when two jobs agree by the DEC-027 rule.
+- **Rental 3:** each configuration against the base of the same job; a default changes only when both jobs agree (DEC-027).
 
 ## Hours and cost (16,000 CP per hour)
 
@@ -311,7 +404,8 @@ The local eval stack, rebuilt on the VM:
 |---|---|---|---|---|
 | 1: (a), 2026-12-10 | done | | per invoice | per invoice |
 | 2: (b), 2026-12-10 | done | | per invoice | per invoice |
-| 3: second job of (b), not rented (DEC-054) | login and setup 10, 3 models 10, stacks 10-15, batch 12, seal/pull/wipe 5 | 0.8-1.0 | 1-2 | 16,000-32,000 |
+| second job of (b): not rented (DEC-054) | | | | |
+| 3: Việc 9 flags and Việc 10 retrieval, two jobs (plan, "Rental 3") | 104-122 | 1.7-2.0 | 2, or 3 past 2 h | 32,000, or 48,000 |
 
 ## Checklist: delete the VM and its disk at EzyCloudX
 

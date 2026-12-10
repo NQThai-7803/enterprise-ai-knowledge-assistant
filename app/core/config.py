@@ -221,6 +221,30 @@ class Settings(BaseSettings):
     # Việc 8 proposal 2b, simple path: the polarity rule reads the cited sentence that supports
     # the claim, not the whole chunk (the DEC-042 v2 piece on its own).
     rag_polarity_evidence_sentence_enabled: bool = False
+    # Việc 9, offline replay of the validator on saved drafts (all off by default):
+    # the polarity rule reads only the evidence sentences that share a content word pair with
+    # the claim, so a "không yêu cầu" about another topic in a wide chunk is no contradiction;
+    rag_polarity_topic_sentences_enabled: bool = False
+    # a number a claim repeats from a question that is not yes/no passes the number check only
+    # when it meets every bound of its unit in the supporting sentence ("trên 10%" for 15%);
+    rag_numbers_question_premise_enabled: bool = False
+    # a question asks for a person only through a real cue: "AI" in capitals is the acronym,
+    # not the question word "ai" (who), and a cue right before "?" ("phê duyệt?") counts;
+    rag_question_person_cues_enabled: bool = False
+    # two word pairs of a claim found in its evidence are a grounded signal (DEC-042 v2 piece);
+    rag_grounding_word_pairs_enabled: bool = False
+    # Việc 10, simple path, measured on a rented GPU (today's behaviour by default):
+    # (a) packing: sources in the prompt, and chunks of one document among them
+    # (RAG_PROMPT_CHUNK_SELECTION=per_document_3 still allows at least 3);
+    rag_simple_prompt_sources: int = Field(default=5, ge=1, le=12)
+    rag_simple_chunks_per_document: int = Field(default=2, ge=1, le=12)
+    # (b) the first RAG_SIMPLE_RERANK_CANDIDATES hits put in the order of the configured reranker
+    # (RERANKER_PROVIDER, RERANKER_MODEL) before packing: a measurement, DEC-025 unchanged;
+    rag_simple_rerank_enabled: bool = False
+    rag_simple_rerank_candidates: int = Field(default=20, ge=1, le=100)
+    # (c) a question with two or more information needs also retrieves each need alone, and
+    # the lists are merged by rank before the version filter and packing.
+    rag_simple_retrieve_per_part_enabled: bool = False
     # DEC-047 version item (DEC-044), simple path: a source with dates or another version
     # shows its code, version, department, dates and status on the reference date; of two
     # retrieved versions of one document only the one that applies stays; an answer citing

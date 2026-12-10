@@ -75,6 +75,16 @@ from app.services.grounded_answer_service import (
     _structured_value_repair_generation,
 )
 
+# Việc 9 validator flags a SimpleNamespace settings stub must carry, off.
+VIEC9_OFF = dict.fromkeys(
+    (
+        "rag_polarity_topic_sentences_enabled",
+        "rag_grounding_word_pairs_enabled",
+        "rag_numbers_question_premise_enabled",
+    ),
+    False,
+)
+
 
 def run_async(coro: Coroutine[Any, Any, Any]) -> Any:
     return asyncio.run(coro)
@@ -6777,13 +6787,17 @@ def test_agreement_is_not_money_only_when_the_guard_is_on(monkeypatch: pytest.Mo
     monkeypatch.setattr(
         question_analysis,
         "get_settings",
-        lambda: SimpleNamespace(rag_answer_unit_guard_enabled=False),
+        lambda: SimpleNamespace(
+            rag_answer_unit_guard_enabled=False, rag_question_person_cues_enabled=False
+        ),
     )
     assert analyze_question(question).asks_for_amount
     monkeypatch.setattr(
         question_analysis,
         "get_settings",
-        lambda: SimpleNamespace(rag_answer_unit_guard_enabled=True),
+        lambda: SimpleNamespace(
+            rag_answer_unit_guard_enabled=True, rag_question_person_cues_enabled=False
+        ),
     )
     assert not analyze_question(question).asks_for_amount
     assert analyze_question(question).asks_for_duration
@@ -6833,7 +6847,7 @@ def test_short_answer_needs_the_question_terms_around_it(
     monkeypatch.setattr(
         claim_validation_module,
         "get_settings",
-        lambda: SimpleNamespace(rag_short_answer_question_terms_enabled=flag),
+        lambda: SimpleNamespace(rag_short_answer_question_terms_enabled=flag, **VIEC9_OFF),
     )
     status = claim_validation_module._validate_answer_against_evidence(
         answer="Giám đốc kho", evidence=SHORT_SOURCE, question=question
@@ -6958,7 +6972,7 @@ def test_short_answer_to_a_name_question_is_not_refused_for_the_question_word(
     monkeypatch.setattr(
         claim_validation_module,
         "get_settings",
-        lambda: SimpleNamespace(rag_short_answer_question_terms_enabled=True),
+        lambda: SimpleNamespace(rag_short_answer_question_terms_enabled=True, **VIEC9_OFF),
     )
     assert not claim_validation_module._short_answer_misses_question_terms(
         question="Người phụ trách kho vật tư tên gì?",
