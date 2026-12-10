@@ -6,7 +6,14 @@
 - **False blocks that cost an item (both machines):** 8 items. Polarity reads a cue about another topic in a wide chunk (003, 034, 043); a question read as asking for a person, through the acronym "AI" or a cue before "?" (045, 051); a number the claim repeats from the question (051); short field names with no grounded signal (RH-010, RH-011); one claim at 0.777 against 0.78 (059).
 - **Fixes, four flags, off by default** (`ENVIRONMENT_VARIABLES.md`): all four replayed give corpus v3 +5 items on each machine (false refusals 19 → 14 local, 18 → 13 rental 2) and `repro_hv4_dev` +2, with 0 wrong drafts let out. The Việc 8 2b flag and v2 let 1-2 wrong drafts out on the same data.
 - **Rejected:** citing a draft that has no marker (6 / 4 wrong drafts let out).
-- **Next:** end-to-end against the same VM's base (DEC-026) before any default changes; Việc 10 (retrieval metrics without the LLM).
+- **Next:** end-to-end against the same VM's base (DEC-026) before any default changes.
+
+## Việc 10: retrieval metrics without the LLM, prepared -- 2026-12-10
+
+- **Tool:** `scripts/diagnostics/retrieval_metrics.py` gives, per item from saved traces, the gold rank in the top 20 and whether every required value reaches the prompt under a packing. Its 5 / 2 packing equals the recorded selection on every item.
+- **(a) offline:** 6 sources / 3 per document: corpus v3 51 (local) and 50 (rental 2) items with every value in the prompt, against 46 now; `repro_hv4_dev` 11 of 11, no loss. 8 items have a value in none of the 20.
+- **(b), (c):** need code first (the simple path never reranks; per-part retrieval exists only on the legacy path). Model proposed for (b): `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, CPU; time per question to be measured on the VM.
+- **Plan:** one rental, about 1.5 h and 32,000 CP: round 1 and round 2 of base, v9, a, b, c, then the best combination against base (`docs/eval/runs/viec10-retrieval-plan.md`).
 
 ## DEC-054: the model stays 4B, no rental 3 -- 2026-12-10
 

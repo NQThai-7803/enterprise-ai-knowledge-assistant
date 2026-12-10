@@ -42,6 +42,10 @@
   - Four flags, off: `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`, `RAG_GROUNDING_WORD_PAIRS_ENABLED`. All four, replayed: corpus v3 +5 items per machine, repro +2, 0 wrong drafts let out.
   - Not done: 059 (one claim; the diacritics hypothesis needs the e5 model), and citing a draft with no marker (lets out 6 / 4 wrong drafts).
   - NEXT: an end-to-end run against the same VM's base (DEC-026), because retrieval reads `RAG_QUESTION_PERSON_CUES_ENABLED` too; owner decides the defaults.
+- **Việc 10, retrieval metrics without the LLM:** prepared (PR), `docs/eval/runs/viec10-retrieval-plan.md`.
+  - `retrieval_metrics.py`: gold rank in the top 20 and every required value in the prompt under each packing, from saved traces; `--rerank` for a cross-encoder.
+  - (a) offline: 6 sources / 3 per document puts every value in the prompt for 51 / 50 corpus v3 items against 46 now (+001, 008, 021, 027 local, 039), and loses none; 8 items have a value in none of the 20.
+  - NEXT, before the rental: flags for 6 sources, a simple-path reranker (b, DEC-025: measurement only) and per-part retrieval (c), and their batch configurations. Then one rental: about 1.5 h, 32,000 CP.
 - **Until the 2026-12-17 freeze (DEC-054, superseded for accuracy work by the owner on 2026-12-10):** until 2026-12-16 only:
   - the pilot check, `deploy\pilot\pilot.ps1 check -Quick -Matrix <corpus v3 dev yaml>`, from `C:\dev\eaka-pilot`. Not run on 2026-12-10: 0.72 GB of RAM free, under the 1 GB rule;
   - Docker Desktop autostart. Checked 2026-12-10: `AutoStart` is on, and after the 14:34 boot Docker Desktop started 32 s after the logon, and the pilot containers came back (`unless-stopped`). It starts only after a Windows logon;

@@ -14,6 +14,10 @@ Format follows a simplified Keep a Changelog style.
   - `docs/eval/runs/viec9-verification-replay.md`.
 - **Measured:** all four flags on the saved drafts: corpus v3 dev +5 items on each machine, `repro_hv4_dev` +2, no wrong draft let out.
 
+### Việc 10: retrieval metrics without the LLM -- 2026-12-10
+
+- **Added:** `scripts/diagnostics/retrieval_metrics.py` (gold rank, every value in the prompt under 5 / 2, 5 / 3 and 6 / 3 packing, `--rerank`), its test, and `docs/eval/runs/viec10-retrieval-plan.md` with the rental plan.
+
 ### DEC-054: the model stays 4B -- 2026-12-10
 
 - **Decided:** `qwen3.5-text:4b` stays; rental 3 is not rented; phase B starts with retrieval.

@@ -311,6 +311,7 @@ The local eval stack, rebuilt on the VM:
 |---|---|---|---|---|
 | 1: (a), 2026-12-10 | done | | per invoice | per invoice |
 | 2: (b), 2026-12-10 | done | | per invoice | per invoice |
+| 4: Việc 10 retrieval variants and the Việc 9 flags, plan (`docs/eval/runs/viec10-retrieval-plan.md`) | setup 13, stacks 10-15, 2 rounds of 5 configurations 40, retrieval metrics 5, best 16, seal/pull/wipe 5 | about 1.5 | 2 | 32,000 |
 | 3: second job of (b), not rented (DEC-054) | login and setup 10, 3 models 10, stacks 10-15, batch 12, seal/pull/wipe 5 | 0.8-1.0 | 1-2 | 16,000-32,000 |
 
 ## Checklist: delete the VM and its disk at EzyCloudX
