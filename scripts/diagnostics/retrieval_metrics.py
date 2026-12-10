@@ -10,13 +10,16 @@ marked whether its version applies at the item's date):
   holds a required value (as the grader reads it);
 - whether every required value is in those 20 (only an item document's chunk counts: the
   grader wants an item document cited);
+- whether every required value reached the prompt as the run packed it ("as_run": the chunks it
+  selected; a trace from before Việc 10 has their text only within the 20);
 - whether every required value would reach the prompt under each packing of the 20 in their
-  order: 5 sources / 2 per document (now; checked against the recorded selection), 5 / 3
+  order: 5 sources / 2 per document (now; "run_is_5x2" when the run packed that way), 5 / 3
   (RAG_PROMPT_CHUNK_SELECTION=per_document_3) and 6 / 3 (variant a). shortcut: the token budget
   is not simulated; the prompts were at most 2,816 of 8,192 tokens (Việc 7).
-With --rerank (variant b), the same after ordering the 20 by a sentence-transformers
-cross-encoder on (question, chunk), on CPU, with the seconds per question. Per-part retrieval
-(variant c) needs the stack: run it there and give its traces here.
+With --rerank (variant b offline), the same after ordering the 20 by a sentence-transformers
+cross-encoder on (question, chunk), on CPU, with the seconds per question. A run with the
+Việc 10 flags (RAG_SIMPLE_RERANK_ENABLED, RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED, the packing
+settings) is measured by "as_run" on its own traces.
 Prints item IDs and counts only; --out gets the detail.
 """
 
@@ -68,6 +71,13 @@ def measure(item: Mapping[str, Any], trace: Mapping[str, Any],
         if not documents or c["code"] in documents else []
         for c in applying
     ]  # fmt: skip
+    selected = record.get("selected") or ()
+    if not all(c.get("text") for c in selected):
+        selected = [c for c in applying if c.get("selected")]
+    as_run = {
+        v for c in selected if not documents or c["code"] in documents
+        for v in values if stated(v, c["text"], item["question"])
+    }  # fmt: skip
     out: dict[str, Any] = {
         "id": item["id"], "required": len(values),
         "gold_rank": next((c["rank"] for c, f in zip(applying, found, strict=True) if f), None),
@@ -76,7 +86,8 @@ def measure(item: Mapping[str, Any], trace: Mapping[str, Any],
             for n, v in enumerate(values)
         },
         "all_top20": {v for f in found for v in f} == set(values),
-        "now_matches_recorded": [applying[i]["rank"] for i in pack(applying, 5, 2)]
+        "as_run": as_run == set(values),
+        "run_is_5x2": [applying[i]["rank"] for i in pack(applying, 5, 2)]
         == [c["rank"] for c in applying if c.get("selected")],
     }  # fmt: skip
     variants = {"": (applying, found)}
@@ -115,9 +126,9 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     for key in keys:
         summary[key] = sum(bool(r[key]) for r in rows)
     summary["gold_rank_none"] = [r["id"] for r in rows if r["gold_rank"] is None]
-    summary["now_differs_from_recorded"] = [r["id"] for r in rows if not r["now_matches_recorded"]]
+    summary["run_not_5x2"] = [r["id"] for r in rows if not r["run_is_5x2"]]
     for key in keys:
-        if key not in ("5x2", "all_top20", "now_matches_recorded"):
+        if key not in ("5x2", "all_top20", "run_is_5x2"):
             summary[f"gain_{key}"] = [r["id"] for r in rows if r[key] and not r["5x2"]]
             summary[f"loss_{key}"] = [r["id"] for r in rows if r["5x2"] and not r[key]]
     seconds = [r["rerank_seconds"] for r in rows if "rerank_seconds" in r]

@@ -3012,7 +3012,7 @@ def simple_validation(
 
 
 _BOUND_RE = re.compile(
-    r"\b(tren|vuot|hon|tu|toi thieu|duoi|toi da|khong qua)\s+"
+    r"\b(tren|vuot|hon|tu|toi thieu|duoi|toi da|khong qua|den)\s+"
     r"(\d+(?:,\d+)?)\s*(%|ngay|thang|nam|gio)"
 )
 _BOUND_MET = {
@@ -3024,27 +3024,32 @@ _BOUND_MET = {
     "duoi": Decimal.__lt__,
     "toi da": Decimal.__le__,
     "khong qua": Decimal.__le__,
+    "den": Decimal.__le__,
 }
 _PREMISE_RE = re.compile(r"(?<![\d,.])(\d+(?:,\d+)?)\s*(%|ngay|thang|nam|gio)")
 
 
 def _without_question_premises(*, question: str, answer: str, evidence: str) -> str:
     """Việc 9: the folded claim without each number (with its unit) it repeats from the
-    question when the evidence states a bound of that unit the number meets ("tren 10%" for
-    "15%"): the question's condition, not a value the claim gives. shortcut: any bound of the
-    unit in the evidence counts, not the one of the row the claim names; bind them if a
-    premise ever passes on another row's bound."""
-    folded_question, folded_evidence = fold_text(question), fold_text(evidence)
+    question that meets the condition the claim rests on. The evidence sentence that supports
+    the claim must state at least one bound of that unit ("tren", "vuot", "hon", "tu", "toi
+    thieu", "duoi", "toi da", "khong qua", "den"), and the number must meet every bound of that
+    unit in it: "15%" passes on "tren 10%", not on "toi da 10%", "tu 5% den 10%" or a bare
+    "10%". A number the claim does not repeat from the question, or one that meets no stated
+    bound, stays in the number check."""
+    folded_question = fold_text(question)
+    resting = fold_text(supporting_sentence(answer=answer, evidence=evidence) or "")
     bounds = [
         (_BOUND_MET[word], Decimal(value.replace(",", ".")), unit)
-        for word, value, unit in _BOUND_RE.findall(folded_evidence)
+        for word, value, unit in _BOUND_RE.findall(resting)
     ]
     for match in _PREMISE_RE.finditer(answer):
         value, unit = match.groups()
         if match.group(0) not in folded_question and f"{value}{unit}" not in folded_question:
             continue
         number = Decimal(value.replace(",", "."))
-        if any(met(number, bound) for met, bound, bound_unit in bounds if bound_unit == unit):
+        stated = [(met, bound) for met, bound, bound_unit in bounds if bound_unit == unit]
+        if stated and all(met(number, bound) for met, bound in stated):
             answer = answer.replace(match.group(0), " ", 1)
     return answer
 

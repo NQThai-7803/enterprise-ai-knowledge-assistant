@@ -233,6 +233,18 @@ class Settings(BaseSettings):
     rag_question_person_cues_enabled: bool = False
     # two word pairs of a claim found in its evidence are a grounded signal (DEC-042 v2 piece);
     rag_grounding_word_pairs_enabled: bool = False
+    # Việc 10, simple path, measured on a rented GPU (today's behaviour by default):
+    # (a) packing: sources in the prompt, and chunks of one document among them
+    # (RAG_PROMPT_CHUNK_SELECTION=per_document_3 still allows at least 3);
+    rag_simple_prompt_sources: int = Field(default=5, ge=1, le=12)
+    rag_simple_chunks_per_document: int = Field(default=2, ge=1, le=12)
+    # (b) the first RAG_SIMPLE_RERANK_CANDIDATES hits put in the order of the configured reranker
+    # (RERANKER_PROVIDER, RERANKER_MODEL) before packing: a measurement, DEC-025 unchanged;
+    rag_simple_rerank_enabled: bool = False
+    rag_simple_rerank_candidates: int = Field(default=20, ge=1, le=100)
+    # (c) a question with two or more information needs also retrieves each need alone, and
+    # the lists are merged by rank before the version filter and packing.
+    rag_simple_retrieve_per_part_enabled: bool = False
     # DEC-047 version item (DEC-044), simple path: a source with dates or another version
     # shows its code, version, department, dates and status on the reference date; of two
     # retrieved versions of one document only the one that applies stays; an answer citing

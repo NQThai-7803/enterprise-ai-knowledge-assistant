@@ -65,6 +65,22 @@ def test_a_pair_of_cue_words_alone_is_no_topic(monkeypatch) -> None:
     assert topic == fold_text("Nhân viên được dùng phòng họp tầng 3.")
 
 
+def test_a_negation_on_the_claims_topic_sharing_one_content_pair_still_contradicts(
+    monkeypatch,
+) -> None:
+    # The least overlap that keeps a sentence on the topic: one content word pair, "hoa don".
+    evidence = (
+        "Không bắt buộc kèm hóa đơn với khoản chi dưới 200.000 đồng.\n"
+        "Phòng kế toán làm việc từ thứ Hai."
+    )
+    answer = "Nhân viên phải nộp hóa đơn trước thứ Sáu."
+    shared = validation._content_word_pairs(fold_text(answer)) & validation._content_word_pairs(
+        fold_text(evidence.split("\n")[0])
+    )
+    assert shared == {("hoa", "don")}
+    assert _polarity(monkeypatch, answer, evidence, on=True)
+
+
 # Grounded signal: two word pairs of the claim in its evidence.
 FORM = "Mẫu đăng ký phương tiện\n1. Biển số xe: ..........\n2. Số giờ gửi (giờ): ........"
 
@@ -86,65 +102,83 @@ def test_word_pairs_do_not_ground_a_claim_that_negates_its_source(monkeypatch) -
     assert not _grounded(monkeypatch, "Mẫu không có ô số giờ gửi.", on=True)
 
 
-# Numbers: a number repeated from the question is its condition when the evidence bounds it.
-def test_a_premise_number_meeting_a_bound_is_not_a_claimed_value() -> None:
-    question = "Hợp đồng vượt hạn mức 30% thì phải trình ai?"
-    answer = fold_text("Hợp đồng vượt hạn mức 30% phải trình Hội đồng thẩm định.")
-    evidence = fold_text("Hợp đồng vượt hạn mức trên 20%: trình Hội đồng thẩm định.")
-    stripped = validation._without_question_premises(
-        question=question, answer=answer, evidence=evidence
-    )
-    assert "30" not in stripped
-    assert not validation._numbers_are_contradicted(stripped, evidence)
-
-
-def test_a_premise_number_outside_every_bound_or_not_from_the_question_stays() -> None:
-    question = "Hợp đồng vượt hạn mức 30% thì phải trình ai?"
-    below = fold_text("Hợp đồng dưới 20% hạn mức: trình Trưởng phòng.")
-    answer = fold_text("Hợp đồng vượt hạn mức 30% phải trình Trưởng phòng.")
-    assert "30%" in validation._without_question_premises(
-        question=question, answer=answer, evidence=below
-    )
-    above = fold_text("Hợp đồng vượt hạn mức trên 20%: trình Hội đồng thẩm định.")
-    own = fold_text("Hợp đồng phải trình Hội đồng thẩm định trong 25% thời hạn.")
-    assert "25%" in validation._without_question_premises(
-        question=question, answer=own, evidence=above
-    )
-
-
-def _status(monkeypatch: pytest.MonkeyPatch, question: str, answer: str, on: bool):
-    _use(monkeypatch, rag_numbers_question_premise_enabled=on)
+# Numbers: a number the claim repeats from the question passes only on the condition it meets.
+def _status(monkeypatch: pytest.MonkeyPatch, question: str, answer: str, evidence: str):
+    _use(monkeypatch, rag_numbers_question_premise_enabled=True)
     with validation.number_normalization():
         return validation._validate_answer_against_evidence(
-            answer=answer,
-            evidence="Hợp đồng vượt hạn mức trên 20%: trình Hội đồng thẩm định.",
-            question=question,
+            answer=answer, evidence=evidence, question=question
         )
 
 
-def test_only_a_question_that_is_not_yes_no_has_its_premise_skipped(monkeypatch) -> None:
-    contradicted = validation.ClaimEvidenceStatus.CONTRADICTED
-    where = (
-        "Hợp đồng vượt hạn mức 30% thì phải trình đâu?",
-        "Hợp đồng vượt hạn mức 30% phải trình Hội đồng thẩm định.",
-    )
-    assert _status(monkeypatch, *where, on=False) == contradicted
-    assert _status(monkeypatch, *where, on=True) != contradicted
-    yes_no = (
-        "Hợp đồng vượt hạn mức 30% có phải trình Hội đồng thẩm định không?",
-        "Có, hợp đồng vượt hạn mức 30% phải trình Hội đồng thẩm định.",
-    )
-    assert _status(monkeypatch, *yes_no, on=True) == contradicted
+ASKED = "Hợp đồng vượt hạn mức 30% thì phải trình đâu?"
+TO_BOARD = "Hợp đồng vượt hạn mức 30% phải trình Hội đồng thẩm định."
+CONTRADICTED = validation.ClaimEvidenceStatus.CONTRADICTED
 
 
-# Person questions: "AI" the acronym, and a workflow cue right before "?".
+def test_a_premise_that_meets_the_stated_condition_passes_the_number_check(monkeypatch) -> None:
+    evidence = "Hợp đồng vượt hạn mức trên 20%: trình Hội đồng thẩm định."
+    assert _status(monkeypatch, ASKED, TO_BOARD, evidence) != CONTRADICTED
+    _use(monkeypatch, rag_numbers_question_premise_enabled=False)
+    with validation.number_normalization():
+        off = validation._validate_answer_against_evidence(
+            answer=TO_BOARD, evidence=evidence, question=ASKED
+        )
+    assert off == CONTRADICTED
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "bằng 20%",  # an exact value the premise is not
+        "tối đa 20%",  # a ceiling the premise is above
+        "từ 10% đến 20%",  # a range the premise is outside
+        "20%",  # no bound word at all
+    ],
+)
+def test_a_false_premise_repeated_by_the_answer_is_blocked(monkeypatch, condition: str) -> None:
+    evidence = f"Hợp đồng vượt hạn mức {condition}: trình Hội đồng thẩm định."
+    assert _status(monkeypatch, ASKED, TO_BOARD, evidence) == CONTRADICTED
+
+
+def test_the_premise_is_checked_against_the_row_the_claim_rests_on(monkeypatch) -> None:
+    rows = (
+        "Vượt hạn mức đến 20%: trình Trưởng phòng tài chính.\n"
+        "Vượt hạn mức trên 20%: trình Hội đồng thẩm định."
+    )
+    wrong_row = "Hợp đồng vượt hạn mức 30% phải trình Trưởng phòng tài chính."
+    assert _status(monkeypatch, ASKED, wrong_row, rows) == CONTRADICTED
+    assert _status(monkeypatch, ASKED, TO_BOARD, rows) != CONTRADICTED
+
+
+def test_a_yes_no_question_keeps_its_premise_checked(monkeypatch) -> None:
+    evidence = "Hợp đồng vượt hạn mức trên 20%: trình Hội đồng thẩm định."
+    question = "Hợp đồng vượt hạn mức 30% có phải trình Hội đồng thẩm định không?"
+    answer = "Có, hợp đồng vượt hạn mức 30% phải trình Hội đồng thẩm định."
+    assert _status(monkeypatch, question, answer, evidence) == CONTRADICTED
+
+
+def test_a_number_not_from_the_question_stays_checked() -> None:
+    evidence = fold_text("Hợp đồng vượt hạn mức trên 20%: trình Hội đồng thẩm định.")
+    own = fold_text("Hợp đồng phải trình Hội đồng thẩm định trong 25% thời hạn.")
+    kept = validation._without_question_premises(question=ASKED, answer=own, evidence=evidence)
+    assert "25%" in kept
+
+
+# Person questions: "AI" the acronym against the question word "ai", and a cue before "?".
 @pytest.mark.parametrize(
     ("question", "off", "on"),
     [
-        ("Phòng Lab AI có bao nhiêu kỹ sư?", True, False),
-        ("Đề xuất mua laptop cần ai phê duyệt?", True, False),
-        ("AI LÀ TRƯỞNG PHÒNG KẾ TOÁN?", True, True),
+        ("Trung tâm AI có bao nhiêu nhân viên?", True, False),  # the acronym
+        ("Trung tâm AI do ai phụ trách?", True, True),  # the acronym and the real "ai"
+        ("Ai là giám đốc Trung tâm AI?", True, True),
         ("Ai là trưởng phòng kế toán?", True, True),
+        ("AI LÀ TRƯỞNG PHÒNG KẾ TOÁN?", True, True),  # all capitals: "AI" is the question word
+        ("Đề xuất mua laptop cần ai phê duyệt?", True, False),  # the approver cue before "?"
+        # "Ai phê duyệt ...?" asks for the approving role (workflow actor), not a name, with or
+        # without the flag and with or without "AI" in a unit's name.
+        ("Ai phê duyệt ngân sách của Trung tâm AI?", False, False),
+        ("Ai phê duyệt ngân sách của Trung tâm Dữ liệu?", False, False),
     ],
 )
 def test_person_cues(monkeypatch, question: str, off: bool, on: bool) -> None:

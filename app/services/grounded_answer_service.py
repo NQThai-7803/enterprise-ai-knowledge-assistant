@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from itertools import combinations
+from itertools import combinations, zip_longest
 from time import perf_counter
 from uuid import UUID
 
@@ -1510,13 +1510,21 @@ class GroundedAnswerService:
             except Exception as exc:
                 raise self._retrieval_failure(exc) from exc
             ranked = result.hits
+            if self.settings.rag_simple_retrieve_per_part_enabled:
+                ranked = await self._simple_retrieve_parts(
+                    ranked, question=grounding_question, current_user=current_user
+                )
             if self.settings.rag_version_aware_enabled:
                 facts = await self._version_facts({hit.document_id for hit in ranked})
                 ranked = _versions_that_apply(ranked, facts, as_of=retrieval_as_of()[0])
+            if self.settings.rag_simple_rerank_enabled and self.retrieval_reranker is not None:
+                ranked = await self._simple_rerank(ranked, question=grounding_question)
             hits = _simple_select_hits(
                 ranked,
                 selection=self.settings.rag_prompt_chunk_selection,
                 question=grounding_question,
+                sources=self.settings.rag_simple_prompt_sources,
+                per_document=self.settings.rag_simple_chunks_per_document,
             )
         sentinel = self.settings.llm_no_answer_sentinel
         short = self.settings.rag_simple_short_prompt_enabled
@@ -1533,7 +1541,7 @@ class GroundedAnswerService:
             whole_chunks=True,
         )
         source_registry = build_prompt_source_registry(
-            context_items=selected.items, max_sources=_SIMPLE_TOP_K
+            context_items=selected.items, max_sources=self.settings.rag_simple_prompt_sources
         )
         if not source_registry.sources:
             return self._simple_no_answer("no_sources")
@@ -1607,6 +1615,63 @@ class GroundedAnswerService:
     async def _version_facts(self, document_ids: set[UUID]) -> dict[UUID, VersionFacts]:
         async with self.session_provider() as session:
             return await document_repository.version_facts_by_id(session, document_ids)
+
+    async def _simple_retrieve_parts(
+        self,
+        hits: tuple[HybridRetrievalHit, ...],
+        *,
+        question: str,
+        current_user: User,
+    ) -> tuple[HybridRetrievalHit, ...]:
+        """Việc 10 (c): with two or more information needs, each need retrieved alone too (each
+        retrieval permission-filtered as the question's), merged by rank (`_merge_by_rank`).
+        A need that fails to retrieve is left out; the question's own hits always stay."""
+        needs = [
+            need
+            for need in information_need_queries(question)
+            if need.casefold() != question.casefold()
+        ]
+        if len(needs) < 2:
+            return hits
+        groups = [hits]
+        for need in needs:
+            try:
+                result = await self.hybrid_retrieval_service.retrieve(
+                    query=need,
+                    current_user=current_user,
+                    top_k=_chat_retrieval_candidate_top_k(
+                        settings=self.settings, reranker=self.retrieval_reranker
+                    ),
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Per-part retrieval failed; keeping the question's hits.",
+                    extra={"error_type": exc.__class__.__name__},
+                )
+                continue
+            groups.append(result.hits)
+        return _merge_by_rank(groups)
+
+    async def _simple_rerank(
+        self, hits: tuple[HybridRetrievalHit, ...], *, question: str
+    ) -> tuple[HybridRetrievalHit, ...]:
+        """Việc 10 (b), a measurement (DEC-025): the first RAG_SIMPLE_RERANK_CANDIDATES hits in
+        the configured reranker's order, the others after them as they were."""
+        assert self.retrieval_reranker is not None
+        head = hits[: self.settings.rag_simple_rerank_candidates]
+        if not head:
+            return hits
+        try:
+            reranked = await self.retrieval_reranker.rerank(
+                query=question, hits=head, top_k=len(head)
+            )
+        except Exception as exc:
+            logger.warning(
+                "Simple-mode reranking failed; keeping the retrieval order.",
+                extra={"error_type": exc.__class__.__name__},
+            )
+            return hits
+        return (*reranked, *hits[len(head) :])
 
     async def _simple_validate(
         self,
@@ -5927,12 +5992,14 @@ def _simple_select_hits(
     *,
     selection: str = "rrf",
     question: str = "",
+    sources: int = _SIMPLE_TOP_K,
+    per_document: int = _SIMPLE_MAX_CHUNKS_PER_DOCUMENT,
 ) -> tuple[HybridRetrievalHit, ...]:
-    """Hybrid order, the first 5 chunks with at most 2 from one document. DEC-042:
-    `per_document_3` allows 3; `lexical` keeps each document's places but gives them to its
-    retrieved chunks with the most word overlap with the question (hybrid order on a tie).
-    The hits are already permission- and DRAFT-filtered by retrieval."""
-    cap = 3 if selection == "per_document_3" else _SIMPLE_MAX_CHUNKS_PER_DOCUMENT
+    """Hybrid order, the first `sources` chunks (5) with at most `per_document` (2) from one
+    document. DEC-042: `per_document_3` allows at least 3; `lexical` keeps each document's
+    places but gives them to its retrieved chunks with the most word overlap with the question
+    (hybrid order on a tie). The hits are already permission- and DRAFT-filtered by retrieval."""
+    cap = max(per_document, 3) if selection == "per_document_3" else per_document
     chosen: list[HybridRetrievalHit] = []
     per_document: dict[UUID, int] = {}
     for hit in hits:
@@ -5940,7 +6007,7 @@ def _simple_select_hits(
             continue
         chosen.append(hit)
         per_document[hit.document_id] = per_document.get(hit.document_id, 0) + 1
-        if len(chosen) == _SIMPLE_TOP_K:
+        if len(chosen) == sources:
             break
     if selection != "lexical":
         return tuple(chosen)
@@ -5950,6 +6017,21 @@ def _simple_select_hits(
         by_document.setdefault(hit.document_id, []).append((-overlap, index, hit))
     queues = {document: sorted(items) for document, items in by_document.items()}
     return tuple(queues[hit.document_id].pop(0)[2] for hit in chosen)
+
+
+def _merge_by_rank(
+    groups: Sequence[Sequence[HybridRetrievalHit]],
+) -> tuple[HybridRetrievalHit, ...]:
+    """Việc 10 (c): the first hit of each list, then the second of each, ..., each chunk once
+    (where it first comes), so every need's best chunks are near the top."""
+    seen: set[UUID] = set()
+    merged = []
+    for row in zip_longest(*groups):
+        for hit in row:
+            if hit is not None and hit.chunk_id not in seen:
+                seen.add(hit.chunk_id)
+                merged.append(hit)
+    return tuple(merged)
 
 
 def _question_word_overlap(question: str, text: str) -> int:
