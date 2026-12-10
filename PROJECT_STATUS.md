@@ -1,5 +1,13 @@
 # Project Status
 
+## pgvector pinned to 0.8.6 (DEC-053) -- 2026-12-10
+
+- **What:** `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f`, the pilot's image, is pinned in `compose.yaml`, `compose.prod.yaml`, CI, `scripts/test/compose.integration.yaml` and the release overlays. No stack was restarted.
+- **Why:** the floating `pg17` tag moved to pgvector 1.0.0 on 2026-12-08. That turned CI red (two strict-xfail HNSW tests passed) and almost certainly put cloud rental 1 on another pgvector than the local base.
+- **Next:**
+  - CI must show the two tests as xfail again.
+  - 1.0 is measured in phase B: base on 0.8.6 against base on 1.0.0, on one VM.
+
 ## Eval on a rented GPU: plan and scripts -- 2026-12-08
 
 - **Scripts:** `scripts/cloud/vm.sh` runs on a fresh Ubuntu GPU VM; `scripts/cloud/cloud-eval.ps1` runs on the owner's machine. The plan is `docs/ops/cloud-eval.md`. Nothing is rented.
