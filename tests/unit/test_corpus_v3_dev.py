@@ -161,3 +161,57 @@ def test_another_set_in_the_same_format_is_read_by_its_id_prefix() -> None:
     rows = [HEADER, ["DEV3-001", *row[1:]], row]
     assert [i["id"] for i in items_from_rows(rows, "HO5-")] == ["HO5-001"]
     assert [i["id"] for i in items_from_rows(rows)] == ["DEV3-001"]
+
+
+class _Response:
+    def __init__(self, status_code: int, body: dict[str, Any]) -> None:
+        self.status_code, self._body = status_code, body
+
+    def json(self) -> dict[str, Any]:
+        return self._body
+
+
+def test_run_stops_at_the_first_infra_error_and_resume_asks_it_again(
+    tmp_path: Any, monkeypatch: Any
+) -> None:
+    import json
+
+    from scripts.eval import corpus_v3_dev, reranker_check
+
+    items = [item(id=f"DEV3-90{n}", account="admin") for n in (1, 2, 3)]
+    asked: list[str] = []
+    broken = {"DEV3-902"}
+
+    def send(http: Any, method: str, path: str, **kwargs: Any) -> _Response:
+        if path.endswith("/messages"):
+            question_id = kwargs["json"]["content"]
+            asked.append(question_id)
+            if question_id in broken:
+                return _Response(503, {"error": {"code": "LLM_PROVIDER_UNAVAILABLE"}})
+            data = {"grounding_status": "ANSWERED", "assistant_message": {"content": "a"}}
+            return _Response(201, {"data": data})
+        return _Response(200, {"data": {"id": "s"} if method == "POST" else []})
+
+    for one in items:
+        one["question"] = one["id"]  # the fake API tells the items apart by their text
+    monkeypatch.setenv("UAT_ADMIN_PASSWORD", "x")
+    ready = {"retrieval_as_of_date": "2026-12-15"}
+    monkeypatch.setattr(reranker_check, "read_ready", lambda _: ready)
+    monkeypatch.setattr(corpus_v3_dev, "load_set", lambda _: items)
+    monkeypatch.setattr(corpus_v3_dev, "_client", lambda *_: object())
+    monkeypatch.setattr(corpus_v3_dev, "_send", send)
+    out = tmp_path / "run.json"
+
+    assert corpus_v3_dev._run(tmp_path, "2026-12-15", out, "base") == corpus_v3_dev.INFRA_EXIT
+    rows = json.loads(out.read_text(encoding="utf-8"))["results"]
+    assert asked == ["DEV3-901", "DEV3-902"]  # DEV3-903 is not asked of a broken stack
+    assert rows["DEV3-902"] == {
+        "execution_status": "INFRA_ERROR", "seconds": rows["DEV3-902"]["seconds"],
+        "status_code": 503, "error_code": "LLM_PROVIDER_UNAVAILABLE",
+    }  # fmt: skip
+
+    broken.clear()  # stack fixed: --resume asks the INFRA_ERROR item again, not the answered one
+    assert corpus_v3_dev._run(tmp_path, "2026-12-15", out, "base", resume=True) == 0
+    rows = json.loads(out.read_text(encoding="utf-8"))["results"]
+    assert asked[2:] == ["DEV3-902", "DEV3-903"]
+    assert {r["execution_status"] for r in rows.values()} == {"OK"}

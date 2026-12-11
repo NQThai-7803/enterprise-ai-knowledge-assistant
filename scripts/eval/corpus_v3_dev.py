@@ -11,7 +11,9 @@ usage:
   python scripts/eval/corpus_v3_dev.py run <set.yaml> --as-of 2026-12-15 --out <results.json>
       inside the API container's network of the eaka-corpusv3 stack, with UAT_ADMIN_PASSWORD and
       V3_<KEY>_PASSWORD set. Asks only the items of that reference date, after checking that
-      GET /health/ready ranks versions by it (EVAL_AS_OF_DATE of the API).
+      GET /health/ready ranks versions by it (EVAL_AS_OF_DATE of the API). Any answer other
+      than 201 is INFRA_ERROR (its HTTP status and the API's error code are kept): the run stops
+      there with exit code 3, and --resume asks that item again.
   python scripts/eval/corpus_v3_dev.py grade <set.yaml> <name>=<results.json>[,<results.json>]...
       [--out graded.json]   e.g. base_r1=r1-1215.json,r1-0115.json unitless_r1=...
 
@@ -79,6 +81,7 @@ ABSENCE = re.compile(
     r"|quy dinh|co thong tin)|tai lieu khong|chua co thong tin|khong tim thay"
 )
 CATEGORIES = ("correct", "false_refusal", "false_answer", "wrong", "leak", "infra")
+INFRA_EXIT = 3  # `run` stopped at an INFRA_ERROR (scripts/cloud/vm.sh stops the batch on it)
 
 
 def _split(cell: str) -> list[str]:
@@ -380,8 +383,8 @@ def _run(set_path: Path, as_of: str, out: Path, config: str, resume: bool = Fals
         report = json.loads(out.read_text(encoding="utf-8"))
         assert (report["config"], report["as_of"]) == (config, as_of), "another run's file"
     for item in items:
-        if item["id"] in report["results"]:
-            continue
+        if report["results"].get(item["id"], {}).get("execution_status") == "OK":
+            continue  # an INFRA_ERROR row is asked again
         key = item["account"]
         if key not in clients:
             # repro_hv4_dev asks as the UAT admin
@@ -419,14 +422,29 @@ def _run(set_path: Path, as_of: str, out: Path, config: str, resume: bool = Fals
                 ],
             )
         else:
-            row.update(execution_status="INFRA_ERROR", status_code=response.status_code)
+            row.update(
+                execution_status="INFRA_ERROR",
+                status_code=response.status_code,
+                error_code=_error_code(response),
+            )
         _send(http, "DELETE", f"/api/v1/chat/sessions/{session_id}")
         report["results"][item["id"]] = row
         out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{item['id']} {row.get('grounding_status', row['execution_status'])} {seconds}s",
               flush=True)  # fmt: skip
+        if row["execution_status"] == "INFRA_ERROR":  # the stack is broken: the rest would be too
+            print(f"STOP: {item['id']} HTTP {row['status_code']} {row['error_code']}", flush=True)
+            return INFRA_EXIT
     print(f"{len(items)} items at {as_of} -> {out}")
     return 0
+
+
+def _error_code(response: Any) -> str | None:
+    """The API's error code (LLM_PROVIDER_UNAVAILABLE, ...): a code, never the request's text."""
+    try:
+        return response.json()["error"]["code"]
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def _document_texts() -> dict[str, str]:

@@ -182,23 +182,37 @@ print(snapshot_download(sys.argv[1], cache_dir="/crossenc", ignore_patterns=skip
 }
 
 run_one() {  # run_one <cv3|repro> <as-of> <run name> <model> [KEY=VALUE...]
-  local p=eaka-$1 set=${SET:-/private/corpus_v3_dev.yaml} kv  # SET: held-out v5
+  local p=eaka-$1 set=${SET:-/private/corpus_v3_dev.yaml} kv rc  # SET: held-out v5
   [ "$1" = repro ] && set=/src/tests/acceptance/repro_hv4_dev_v1.yaml
   (  # the configuration's settings reach only this compose call
     for kv in "${@:5}"; do export "$kv"; done
     compose "$p" "$2" "$4" "$1-$3" up -d --wait --no-build --no-deps --force-recreate api
   )
   for _ in 1 2 3 4 5 6; do  # a reset connection is retried with --resume, as locally
-    if in_stack "$p" /src/scripts/eval/corpus_v3_dev.py run "$set" --as-of "$2" \
-      --out "/out/$1-$3-$2.json" --config "$3" --resume; then
+    rc=0
+    in_stack "$p" /src/scripts/eval/corpus_v3_dev.py run "$set" --as-of "$2" \
+      --out "/out/$1-$3-$2.json" --config "$3" --resume || rc=$?
+    if [ "$rc" = 0 ]; then
       # a reranker that timed out or failed ranked those questions lexically: count them
       [[ " ${*:5} " != *" RAG_SIMPLE_RERANK_ENABLED=true "* ]] || echo "$1-$3-$2: reranker fallbacks:" \
         "$(docker logs "$p-api-1" 2>&1 | grep -cE 'RERANKER_TIMEOUT|RERANKER_PREDICT_FAILED|reranker unavailable|Simple-mode reranking failed')"
       return
     fi
+    [ "$rc" = 3 ] && infra_stop "$p" "$4"  # INFRA_ERROR (corpus_v3_dev.INFRA_EXIT): no other run either
     echo RETRY; sleep 30
   done
   return 1
+}
+
+infra_stop() {  # infra_stop <project> <model>: what the API needs, checked from where the API stands
+  echo "STOP: the api answered an item with an error (the STOP line above: HTTP status, error code)."
+  echo "Ollama as the api sees it: $(docker exec "$1-api-1" python -c "import urllib.request as u; print(u.urlopen('http://host.docker.internal:11434/api/version', timeout=5).read().decode())" 2>&1 | tail -1)"
+  local list
+  list=$(ollama list 2> /dev/null || true)  # not piped into grep -q: pipefail would read its SIGPIPE as missing
+  grep -q "^$2 " <<< "$list" && echo "model $2: present" || echo "model $2: MISSING (vm.sh models $2)"
+  echo "ollama serve processes: $(pgrep -c -f 'ollama serve' || true) (setup starts one; systemd's ollama is disabled on purpose)"
+  echo "Fix it, then run the same command again: --resume asks only the items without an answer."
+  exit 1
 }
 
 batch() {  # batch <rounds> <name=model[,KEY=VALUE]...>...: base first, each round in this order

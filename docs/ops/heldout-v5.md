@@ -114,7 +114,10 @@ The report quotes it whole. It holds no question, answer or gold.
 **Failures:**
 
 - **Before the first question** (the stack, decryption, the sha256, the import checks): nothing was asked. Fix and run again. An import error lists item IDs: the team fixes the workbook, sends the new sha256 and file, and the owner updates the lock in a commit before running.
-- **During the questions:** the same `vm.sh heldout` command again continues. The workbook stays in tmpfs, and `--resume` asks only what is not answered. An item the stack could not answer is graded `infra` and reported as such.
+- **During the questions:** the same `vm.sh heldout` command again continues. The workbook stays in tmpfs, and `--resume` asks only what is not answered.
+  - **An INFRA_ERROR stops the run at that item.** The api answered with an error status, and the screen shows the item ID, the status and the API's error code, never the question.
+  - Once the stack is fixed, the same command asks that item again.
+  - An item still failing when the owner stops is graded `infra` and reported as such.
 - **The VM lost** (tmpfs gone): no partial result is used. A new run needs the team to encrypt again to a new VM's key. That is their decision, and the report says it happened.
 
 ## The report

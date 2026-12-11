@@ -93,6 +93,14 @@ Host eaka-gpu-root
 
 - **`tmux`:** a dropped SSH connection ends a `batch` that runs outside it. Running the same `batch` again continues with `--resume`.
 - **`ollama` typed by hand** (`ollama ps`, `ollama list`): first `export OLLAMA_HOST=172.17.0.1:11434`. The server listens on docker0 only, and without it the client looks for a server on 127.0.0.1. `vm.sh` sets it itself.
+- **`systemctl status ollama` says inactive: expected.** `setup` disables the systemd service and starts its own `ollama serve` (log `/var/log/ollama-eval.log`) on `172.17.0.1:11434` with the CI settings.
+- **INFRA_ERROR stops the command (2026-12-11).**
+  - **What it is:** the api answered a question with a status other than 201, such as 503 `LLM_PROVIDER_UNAVAILABLE` (Ollama unreachable or failing), 502 `LLM_PROVIDER_BAD_RESPONSE` (Ollama's 404 for a model it does not have) or 504 `LLM_PROVIDER_TIMEOUT`.
+  - **The trace stays empty:** the error leaves the simple path before `simple_trace` writes its record.
+  - **What the runner does:** it keeps the item's HTTP status and error code in the result file, prints `STOP: <item> HTTP <status> <code>` and exits 3.
+  - **What `vm.sh` does:** `batch`, `headers` and `heldout` stop there, without the other configurations. It prints Ollama's version as the api sees it, whether the model is in `ollama list`, and how many `ollama serve` processes run.
+  - **After the fix:** the same command continues; `--resume` asks the failed item again and skips the answered ones.
+  - **Before 2026-12-11:** the run went on, so every item of every configuration could end as INFRA_ERROR.
 - **Results go back before anything is fixed:** if a step fails, seal and pull what exists, wipe, and delete the VM before fixing the scripts. Do not keep the VM idle while a fix is written.
 
 ## Rental 1 result: (a), 2026-12-10
@@ -371,7 +379,7 @@ The local eval stack, rebuilt on the VM:
   - It runs on the host and listens on docker0 only (`172.17.0.1:11434`).
   - `vm.sh stack` checks that the api reaches it.
 - **Data:** corpus v3 and the repro documents are loaded by `bootstrap_corpus_v3.py` and `bootstrap_repro_hv4.py`, one stack each (`eaka-cv3`, `eaka-repro`).
-- **Runs:** `corpus_v3_dev.py run` in the backend image on the api's network, as locally. A dropped connection is retried with `--resume`.
+- **Runs:** `corpus_v3_dev.py run` in the backend image on the api's network, as locally. A dropped connection is retried with `--resume`; an INFRA_ERROR stops the command ("Steps of a rental").
 
 ## Secrets and gold
 
