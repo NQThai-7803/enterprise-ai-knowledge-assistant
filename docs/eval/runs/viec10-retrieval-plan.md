@@ -2,6 +2,8 @@
 
 Prepared, not run end-to-end. The code of (a), (b) and (c) is in, behind settings that keep today's
 behaviour (`ENVIRONMENT_VARIABLES.md`); the rental is planned in `docs/ops/cloud-eval.md`, "Rental 3".
+Result (2026-12-11, "Rental 3 result"): (a), (b), (c) and the chunk headers lose against base and are
+dropped (DEC-055).
 
 ## The tool
 

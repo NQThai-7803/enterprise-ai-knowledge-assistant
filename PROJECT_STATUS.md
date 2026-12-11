@@ -1,5 +1,26 @@
 # Project Status
 
+## Rental 3 result, DEC-055 and DEC-056 -- 2026-12-11
+
+- **Rental 3:** two jobs, each configuration against the same job's base (`docs/ops/cloud-eval.md`, "Rental 3 result").
+  - It ran on another machine than rentals 1 and 2, yet its base matched rental 2's on 91 of 91 items.
+  - Leaks, false answers and infra errors are 0 everywhere.
+- **v9 wins** (DEC-026 with DEC-027, totals of both sets):
+  - false refusals −7 / −8;
+  - false answers + wrong +1 / +2, a tie within v9's own variation of 1;
+  - items as replayed: corpus v3 +5, repro +2.
+  - It is the final configuration for held-out v5 (DEC-055). Defaults stay off until v5 has run.
+- **Dropped:**
+  - a: +2 / +3 false answers + wrong.
+  - b: +5 / +4.
+  - c: no gain.
+  - g: fixes DEV3-031 and 074, breaks RH-005 in both jobs.
+  - Chunk headers: 3 items fall out of the top 20, none come in.
+- **Base split (DEC-056):**
+  - Under identical prompts, base's first drafts differ from all other configurations' on about 20 corpus v3 items, while the others agree with each other.
+  - Only DEV3-053 changes category through it.
+  - The v5 rental runs `base`, `final`, `base2` on dev before held-out, to tell "no settings" from "first after Ollama starts".
+
 ## Cloud eval stops at the first INFRA_ERROR -- 2026-12-11
 
 - **Rental 3, job 1, first try:** every item of every configuration came back INFRA_ERROR (the api answered with an error status) and the traces were empty.
