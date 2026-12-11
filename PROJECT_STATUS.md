@@ -1,5 +1,15 @@
 # Project Status
 
+## Cloud eval stops at the first INFRA_ERROR -- 2026-12-11
+
+- **Rental 3, job 1, first try:** every item of every configuration came back INFRA_ERROR (the api answered with an error status) and the traces were empty.
+  - The owner moved those results to `bad_j1` on the VM and ran job 1 again.
+  - Cause not established. The first `setup` lost the network while downloading Ollama.
+- **Changed:**
+  - `corpus_v3_dev.py run` now stops at the first INFRA_ERROR, exiting 3, and records the HTTP status and the API's error code.
+  - `vm.sh` stops the whole command on it and prints Ollama's state as the api sees it.
+  - `--resume` asks the failed item again (`docs/ops/cloud-eval.md`, "Steps of a rental").
+
 ## Generation layer, chunk headers, held-out v5 runbook -- 2026-12-10
 
 - **Generation layer, rental 2 base** (`docs/eval/runs/generation-layer-rental2.md`): 16 items.

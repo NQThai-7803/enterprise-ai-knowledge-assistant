@@ -6,6 +6,15 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Cloud eval: stop at the first INFRA_ERROR -- 2026-12-11
+
+- **Changed:**
+  - `corpus_v3_dev.py run` stops at the first answer that is not 201, exiting 3, and keeps the item's HTTP status and the API's error code.
+  - `--resume` asks INFRA_ERROR items again.
+  - `vm.sh` `run_one` stops `batch`, `headers` and `heldout` on exit 3 and prints Ollama's state as the api sees it.
+  - Rental 3 job 1 had run every configuration to the end with INFRA_ERROR on every item.
+- **Test:** `test_run_stops_at_the_first_infra_error_and_resume_asks_it_again`.
+
 ### Generation layer, chunk headers, held-out v5 runbook -- 2026-12-10
 
 - **Added:**
