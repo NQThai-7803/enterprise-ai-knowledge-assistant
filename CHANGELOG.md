@@ -6,6 +6,17 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### DEC-055 condition, DEC-056 cache hypothesis, held-out v5 checklist -- 2026-12-11
+
+- **Checked (DEC-055, the owner's condition):** no item that v9 gets wrong where base is correct is a draft that v9's validators let through and base's block. Base's validators were replayed on v9's drafts with `replay_claims.py --rules`, for both sets and both jobs.
+  - DEV3-053 is a different draft (the base split).
+  - Base's validators change only 7 items of v9, all from correct to false refusal.
+- **Recorded (DEC-056):** the owner's hypothesis that Ollama's prompt cache causes the base split.
+  - What Ollama 0.40.15's source shows: `cache_prompt` is always on; the RAM cache can be turned off with `LLAMA_ARG_CACHE_RAM=0` (not tried).
+  - The evidence against it: rental 1's identical rounds and rental 3's timings.
+  - What held-out v5's state means for reading it against the dev run.
+- **Added:** `docs/ops/heldout-v5-checklist.md`, the v5 rental's commands filled in, and a template for `docs/eval/heldout-v5.lock`.
+
 ### Rental 3 result, DEC-055 and DEC-056 -- 2026-12-11
 
 - **Measured:** rental 3, two jobs (`docs/ops/cloud-eval.md`, "Rental 3 result").

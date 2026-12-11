@@ -1,6 +1,6 @@
 # Held-out v5: runbook (prepared 2026-12-10, final configuration 2026-12-11, not run)
 
-**What it is:** one independent measurement of the configuration chosen after rental 3 (DEC-055: `qwen3.5-text:4b` with the four Việc 9 flags), on questions nobody on the development side has seen. The test team writes held-out v5, encrypts it with age, and receives the detailed results. The owner and the developers never open the questions, the gold or the answers. They get counts, hardware and item IDs only.
+**What it is:** one independent measurement of the configuration chosen after rental 3 (DEC-055: `qwen3.5-text:4b` with the four Việc 9 flags; its condition checked on 2026-12-11), on questions nobody on the development side has seen. The test team writes held-out v5, encrypts it with age, and receives the detailed results. The owner and the developers never open the questions, the gold or the answers. They get counts, hardware and item IDs only.
 
 **Rules:**
 
@@ -83,12 +83,12 @@ The report quotes it whole. It holds no question, answer or gold.
 
 ## Steps
 
-`$W` is `/dev/shm/eaka` on the VM.
+`$W` is `/dev/shm/eaka` on the VM. **The commands, filled in except for the VM's address and the two keys:** `docs/ops/heldout-v5-checklist.md`.
 
 | # | Who | Where | What |
 |---|---|---|---|
 | 0 | test team | their machine | write and check the workbook; send the count, the sha256 and their `age1…` key |
-| 1 | owner | repository | commit `docs/eval/heldout-v5.lock` (sha256, count, the final configuration's settings, the commit to run, the test team's public key), after the rental 3 decision and before the rental. It holds no question |
+| 1 | owner | repository | commit `docs/eval/heldout-v5.lock` (sha256, count, the final configuration's settings, the test team's public key; template in the checklist), after the rental 3 decision and before the rental. The VM runs the lock's own commit. It holds no question |
 | 2 | owner | EzyCloudX, VM | steps 1-8 of `docs/ops/cloud-eval.md` "Steps of a rental": rent, root login, `git checkout <commit of step 1>`, `vm.sh setup`, `vm.sh models qwen3.5-text:4b`, `vm.sh key`, and `cloud-eval.ps1 push`. The dev set is needed for step 5 |
 | 3 | owner, test team | chat | the owner sends the VM's `age1…` key; the team sends `heldout_v5.xlsx.age`, which may arrive during steps 4-6 |
 | 4 | VM | `tmux` | `bash scripts/cloud/vm.sh stack cv3`, then `bash scripts/cloud/vm.sh stack repro` |
