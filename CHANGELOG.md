@@ -6,6 +6,14 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Held-out v5 dev order: final, base, final2 -- 2026-12-11
+
+- **Changed (owner, DEC-056):** the v5 rental's dev runs go in the order `final`, `base`, `final2`, no longer `base`, `final`, `base2`.
+  - `final` is the first run after Ollama starts. Its cache is cold, the state held-out v5's never-asked questions are in.
+  - `final2` against `final` tells settings from place.
+  - Updated: `docs/ops/heldout-v5-checklist.md`, `docs/ops/heldout-v5.md` steps 5 and 12.
+- **Changed:** `docs/eval/heldout-v5.lock` is committed only once the test team has sent the count, the sha256 and their key. No other change to the v5 configuration; `LLAMA_ARG_CACHE_RAM` is not tried.
+
 ### DEC-055 condition, DEC-056 cache hypothesis, held-out v5 checklist -- 2026-12-11
 
 - **Checked (DEC-055, the owner's condition):** no item that v9 gets wrong where base is correct is a draft that v9's validators let through and base's block. Base's validators were replayed on v9's drafts with `replay_claims.py --rules`, for both sets and both jobs.
