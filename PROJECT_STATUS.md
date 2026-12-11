@@ -1,5 +1,13 @@
 # Project Status
 
+## Held-out v5 dev order changed -- 2026-12-11
+
+- **The v5 rental runs dev as `final`, `base`, `final2`** (owner, DEC-056). The earlier entries' `base`, `final`, `base2` no longer apply.
+  - `final` runs first, with a cold cache, as held-out v5 will.
+  - If `final2` matches `final`, the base split follows the settings. If it matches `base`, the split follows the place.
+- **The lock** is committed only once the test team has sent the count, the sha256 and their `age1…`. None has arrived yet.
+- The v5 configuration is otherwise unchanged (DEC-055).
+
 ## DEC-055 condition and the held-out v5 checklist -- 2026-12-11
 
 - **DEC-055's condition holds** (owner, 2026-12-11).

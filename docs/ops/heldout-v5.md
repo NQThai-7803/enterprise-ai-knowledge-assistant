@@ -88,18 +88,18 @@ The report quotes it whole. It holds no question, answer or gold.
 | # | Who | Where | What |
 |---|---|---|---|
 | 0 | test team | their machine | write and check the workbook; send the count, the sha256 and their `age1…` key |
-| 1 | owner | repository | commit `docs/eval/heldout-v5.lock` (sha256, count, the final configuration's settings, the test team's public key; template in the checklist), after the rental 3 decision and before the rental. The VM runs the lock's own commit. It holds no question |
+| 1 | owner | repository | commit `docs/eval/heldout-v5.lock` (sha256, count, the final configuration's settings, the test team's public key; template in the checklist), after the rental 3 decision and before the rental, and only once the team has sent all three of step 0. The VM runs the lock's own commit. It holds no question |
 | 2 | owner | EzyCloudX, VM | steps 1-8 of `docs/ops/cloud-eval.md` "Steps of a rental": rent, root login, `git checkout <commit of step 1>`, `vm.sh setup`, `vm.sh models qwen3.5-text:4b`, `vm.sh key`, and `cloud-eval.ps1 push`. The dev set is needed for step 5 |
 | 3 | owner, test team | chat | the owner sends the VM's `age1…` key; the team sends `heldout_v5.xlsx.age`, which may arrive during steps 4-6 |
 | 4 | VM | `tmux` | `bash scripts/cloud/vm.sh stack cv3`, then `bash scripts/cloud/vm.sh stack repro` |
-| 5 | VM | `tmux` | the dev runs of DEC-056: `M=qwen3.5-text:4b`, `V9=…` as in `docs/ops/cloud-eval.md` "Rental 3: commands", then `bash scripts/cloud/vm.sh batch 1 base=$M final=$M,$V9 base2=$M` and `bash scripts/cloud/vm.sh seal <owner's age1…>` |
+| 5 | VM | `tmux` | the dev runs of DEC-056: `M=qwen3.5-text:4b`, `V9=…` as in `docs/ops/cloud-eval.md` "Rental 3: commands", then `bash scripts/cloud/vm.sh batch 1 final=$M,$V9 base=$M final2=$M,$V9` (final first, with a cold cache) and `bash scripts/cloud/vm.sh seal <owner's age1…>` |
 | 6 | owner, VM | own machine, VM | `cloud-eval.ps1 pull -Vm eaka-gpu-root -Identity <owner's age key> -Out C:\dev\eaka-private\cloud-eval\heldout-v5-dev`; then on the VM `mv $W/out $W/dev-out && rm $W/results.tar.gz.age`. After this, held-out's `out/` holds nothing else, and its `seal` hands the team only held-out results |
 | 7 | owner | own machine | `scp heldout_v5.xlsx.age eaka-gpu-root:/dev/shm/eaka/` |
 | 8 | VM | `tmux` | `bash scripts/cloud/vm.sh heldout $W/heldout_v5.xlsx.age <sha256> <count> <team age1…> final=$M,$V9`: the settings of the lock |
 | 9 | VM | | `bash scripts/cloud/vm.sh seal <team age1…>` |
 | 10 | owner | own machine | `scp eaka-gpu-root:/dev/shm/eaka/heldout-public.txt .` and `scp eaka-gpu-root:/dev/shm/eaka/results.tar.gz.age .`; hand the `.age` file to the team unopened (it is not encrypted to the owner) |
 | 11 | VM, EzyCloudX | | `bash scripts/cloud/vm.sh wipe`, then the deletion checklist of `docs/ops/cloud-eval.md` |
-| 12 | owner | repository | the report (below) and its decision record. Also grade the dev runs of step 5, and compare `base` with `base2` and `base2` with `final` using `scripts/diagnostics/draft_identity.py` (DEC-056) |
+| 12 | owner | repository | the report (below) and its decision record. Also grade the dev runs of step 5, and compare `final` with `final2` and `final2` with `base` using `scripts/diagnostics/draft_identity.py` (DEC-056) |
 
 **What `vm.sh heldout` does:**
 

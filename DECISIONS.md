@@ -1566,12 +1566,14 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - A change is put down to a configuration only when the configuration could cause it: through a different prompt, or by deciding the same first draft differently.
   - A change on an item whose first draft differs under an identical prompt is reported as the base split (`scripts/diagnostics/draft_identity.py`).
   - DEC-026 and DEC-027 still decide. This rule explains the items; it does not change the counts.
-- **The held-out v5 rental runs the final configuration's dev set between two base runs** (`base`, `final`, `base2`), before held-out v5 (`docs/ops/heldout-v5.md`):
-  - if `base2` matches `base`, the split follows the settings;
-  - if `base2` matches `final`'s drafts, it follows the place (the first run after Ollama starts).
-  - **If it follows the settings,** the final configuration's dev run and held-out v5 run in the same state.
-  - **If it follows the place, the cause decides held-out v5's state:**
-    - A start-up state: held-out v5 is not the first run either, so it is in `final`'s state.
-    - The prompt cache: held-out v5 is in base's state, because its questions were never asked before on that server.
-    - In rental 3 that difference in state changed the category of 1 item in 91 (DEV3-053).
-  - **Either way,** held-out v5 is read against the final configuration's dev run in the same rental, and the report says which case occurred.
+- **The held-out v5 rental runs its dev set in the order `final`, `base`, `final2`, before held-out v5** (`docs/ops/heldout-v5.md`). The owner changed this on 2026-12-11; the order had been `base`, `final`, `base2`.
+  - **Why `final` runs first:** it is the first run after Ollama starts, so its cache is cold. That is held-out v5's own state under the prompt cache explanation, because none of its questions has been asked on that server before.
+  - **How to read the result:**
+    - if `final2` matches `final`, the split follows the settings;
+    - if `final2` matches `base` and not `final`, it follows the place: the first run after Ollama starts.
+  - **Which dev run held-out v5 is read against:**
+    - **Settings:** `final` and `final2` agree, so either one.
+    - **Place, through the prompt cache:** `final`, the cold run, in held-out v5's state.
+    - **Place, through another start-up state:** `final2`, because held-out v5 is not the first run either.
+    - In rental 3, that difference of state changed the category of 1 item in 91 (DEV3-053).
+    - The report says which case occurred and which run it reads against.

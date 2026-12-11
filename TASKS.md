@@ -58,8 +58,8 @@
   - Fix 2 (list values, then write): proposal only.
   - DONE 2026-12-11, rental 3 as `g`: fixes DEV3-031 and 074, breaks RH-005 in both jobs. Dropped (DEC-055); fix 2 stays a proposal.
 - **Held-out v5:** runbook ready, `docs/ops/heldout-v5.md`: on a rented VM, once, after the rental 3 decision; the test team encrypts the workbook to the VM's key and receives the results sealed to theirs; the owner gets counts and hardware. `vm.sh heldout`, `corpus_v3_dev.py import --id-prefix --count`.
-  - NEXT, test team: the workbook (corpus v3 dev template, `HO5-` IDs), its sha256, the count and their age key. Owner: `docs/eval/heldout-v5.lock` with the configuration of DEC-055, after merging it.
-  - The v5 rental also runs the final configuration's dev set between two base runs (DEC-056): about 50-60 minutes.
+  - NEXT, test team: the workbook (corpus v3 dev template, `HO5-` IDs), its sha256, the count and their age key. Owner: `docs/eval/heldout-v5.lock` with the configuration of DEC-055, committed only once all three have arrived (owner, 2026-12-11).
+  - The v5 rental runs dev in the order `final`, `base`, `final2` before held-out (DEC-056; owner, 2026-12-11): `final` first, with a cold cache, as held-out v5's questions will be. About 50-60 minutes.
   - DONE 2026-12-11: DEC-055's condition holds (no v9 wrong answer is a draft that base's validators block). The commands are in `docs/ops/heldout-v5-checklist.md`, with a lock template.
 - **Until the 2026-12-17 freeze (DEC-054, superseded for accuracy work by the owner on 2026-12-10):** until 2026-12-16 only:
   - the pilot check, `deploy\pilot\pilot.ps1 check -Quick -Matrix <corpus v3 dev yaml>`, from `C:\dev\eaka-pilot`. Not run on 2026-12-10: 0.72 GB of RAM free, under the 1 GB rule;

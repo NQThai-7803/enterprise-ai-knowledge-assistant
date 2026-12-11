@@ -15,8 +15,9 @@ Allow about 50-60 minutes. That is one started hour, or two (32,000 CP) past 60 
 
 ## Before the rental
 
-- [ ] The test team has sent the item count, the workbook's sha256 and their `age1…`.
+- [ ] The test team has sent all three: the item count, the workbook's sha256 and their `age1…`.
 - [ ] `main` holds the code to run, then `docs/eval/heldout-v5.lock` is committed on top of it.
+  - Commit the lock only once all three have arrived. With any one missing, nothing is committed.
   - The VM runs the lock's own commit.
   - The lock holds no question.
 
@@ -69,7 +70,7 @@ bash scripts/cloud/vm.sh key               # prints <VM age1>
 
 ```bash
 bash scripts/cloud/vm.sh stack cv3 && bash scripts/cloud/vm.sh stack repro   # 10-15 min
-bash scripts/cloud/vm.sh batch 1 base=$M "$FINAL" base2=$M                   # about 10 min, this order (DEC-056)
+bash scripts/cloud/vm.sh batch 1 "$FINAL" base=$M "final2=${FINAL#*=}"       # about 10 min; final first, with a cold cache (DEC-056)
 bash scripts/cloud/vm.sh seal $OWNER
 ```
 
@@ -121,20 +122,24 @@ $k = (Get-Content ~\.ssh\id_ed25519.pub).Split(' ')[1]; ssh eaka-gpu "sudo sed -
 
 ## After the rental (Git Bash, `C:\dev\eaka`)
 
-Grade the dev runs, then compare the drafts (DEC-056). If `base2` matches `base`, the split follows the settings. If `base2` matches `final`, it follows the place.
+Grade the dev runs, then compare the drafts (DEC-056).
+- If `final2` matches `final`, the split follows the settings.
+- If `final2` matches `base` and not `final`, it follows the place.
+
+DEC-056 says which dev run held-out v5 is read against in each case.
 
 ```bash
 PY=.venv312/Scripts/python.exe; P=C:/dev/eaka-private; D=$P/cloud-eval/heldout-v5-dev/out
 cv3=(); repro=()
-for c in base final base2; do
+for c in final base final2; do
   cv3+=("$c=$D/cv3-${c}_j1_r1-2026-12-15.json,$D/cv3-${c}_j1_r1-2027-01-15.json")
   repro+=("$c=$D/repro-${c}_j1_r1-2026-12-15.json")
 done
 $PY scripts/eval/corpus_v3_dev.py grade $P/corpus-v3-dev/corpus_v3_dev.yaml "${cv3[@]}" --out $P/cloud-eval/heldout-v5-dev/graded-cv3.json
 $PY scripts/eval/corpus_v3_dev.py grade tests/acceptance/repro_hv4_dev_v1.yaml "${repro[@]}" --out $P/cloud-eval/heldout-v5-dev/graded-repro.json
 t() { echo "$D/trace/simple_trace-cv3-$1_j1_r1-2026-12-15.jsonl,$D/trace/simple_trace-cv3-$1_j1_r1-2027-01-15.jsonl"; }
-$PY scripts/diagnostics/draft_identity.py --set $P/corpus-v3-dev/corpus_v3_dev.yaml --a "$(t base)" --b "$(t base2)"
-$PY scripts/diagnostics/draft_identity.py --set $P/corpus-v3-dev/corpus_v3_dev.yaml --a "$(t base2)" --b "$(t final)"
+$PY scripts/diagnostics/draft_identity.py --set $P/corpus-v3-dev/corpus_v3_dev.yaml --a "$(t final)" --b "$(t final2)"
+$PY scripts/diagnostics/draft_identity.py --set $P/corpus-v3-dev/corpus_v3_dev.yaml --a "$(t final2)" --b "$(t base)"
 ```
 
 Then write the report as `docs/ops/heldout-v5.md` "The report" describes. It contains counts, hardware and item IDs only.
