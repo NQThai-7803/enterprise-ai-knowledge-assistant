@@ -277,6 +277,13 @@ python scripts/diagnostics/compare_runs.py --set $P/corpus-v3-dev/corpus_v3_dev.
 - **One round per configuration and job:** rental 1's two rounds were identical on all 91 items, and DEC-027 asks for one run per configuration per job.
 - **Retrieval metrics per configuration:** `retrieval_metrics.py` on each configuration's traces, on the owner's machine after `pull`, with no VM time. `as_run` reads the chunks each run put in the prompt (the trace records their text from rental 3 on); gold rank and the top 20 are read from the retrieval before reranking.
 - **Reranker time:** `b`'s time per question against `base`, from the result files; `batch` prints the reranker's fallbacks per run (a timeout or a failure ranks that question lexically), which must be 0.
+- **Phase C, contextual chunk headers (retrieval only, no LLM), added 2026-12-10:** `vm.sh headers` measures `RAG_CHUNK_CONTEXT_HEADER_ENABLED` in the time the owner grades job 1.
+  - It ingests corpus v3 again on a third stack, `eaka-cv3h`, whose worker embeds each chunk under "code | title | section".
+  - It runs both dates on `eaka-cv3` and on `eaka-cv3h` with `EVAL_ABLATION=simple_trace.retrieval_only`: the simple path runs to its prompt, writes the trace record and answers NO_ANSWER without calling the LLM.
+  - It removes `eaka-cv3h` and prints `retrieval_metrics.py` for both: all values in the top 20, `not_all_top20`, and the 5x2 / 5x3 / 6x3 packings.
+  - **What it answers:** whether the 3 items with a value outside the top 20 (DEV3-004, 005, 007) come in, and whether any item drops out. Group D items 047-055 already have their item document at rank 1-2 (corrected 2026-12-10, `docs/eval/runs/viec10-retrieval-plan.md`).
+  - **Timing:** about 8-13 minutes (the cv3 stack 6-9; the 80 items on each of the two stacks, without the LLM, 2-4), mostly inside the grading wait, so it adds 0-8 minutes to the rental. The 20-minute bound holds, so it joins rental 3 and does not wait for a later rental.
+  - **Decision:** none in rental 3. A header variant that brings in values and loses none goes to an end-to-end run, which needs the LLM, in a later rental.
 
 ### Why job 2 runs in the same rental (DEC-027)
 
@@ -307,6 +314,7 @@ C=RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED=true
 ALL="base=$M v9=$M,$V9 a=$M,$A v9a=$M,$V9,$A b=$M,$B c=$M,$C"
 bash scripts/cloud/vm.sh batch 1 $ALL                  # job 1; b downloads the cross-encoder first (about 0.5 GB)
 bash scripts/cloud/vm.sh seal <HELDOUT_AGE_RECIPIENT>   # the owner pulls, grades job 1 and names the winners
+bash scripts/cloud/vm.sh headers                       # meanwhile: phase C, retrieval only (8-13 min)
 BEST="best=$M,$V9,<the winners' settings, e.g. $A,$C>"
 bash scripts/cloud/vm.sh batch 1 $BEST                 # job 1
 bash scripts/cloud/vm.sh restack                       # job 2: stacks and Ollama from scratch
@@ -332,6 +340,8 @@ for j in 1 2; do
 done
 ```
 
+Phase C's detail is in `$T3/retrieval-cv3.json` and `$T3/retrieval-cv3h.json` (`headers` printed the summaries on the VM); its traces are `$T3/trace/simple_trace-cv3{,h}-retrieval-<date>.jsonl`.
+
 ### Rental 3: hours and cost
 
 | Step | Minutes |
@@ -340,12 +350,12 @@ done
 | Corpus v3 and repro stacks | 10-15 |
 | Cross-encoder download | 1-2 |
 | Job 1: 6 configurations, about 4 min each (rental 2); `b` adds the CPU reranking, 1-3 min | 25-27 |
-| `seal`, `pull`, grade job 1, name the winners (owner) | 5-8 |
+| `seal`, `pull`, grade job 1, name the winners (owner); `headers` runs meanwhile | 8-13 |
 | Job 1: `best` | 4 |
 | `restack`: stacks down, Ollama restarted, both stacks again | 12-17 |
 | Job 2: 7 configurations | 29-31 |
 | `seal`, `pull`, `wipe` | 5 |
-| **Total** | **104-122 (1.7-2.0 h)** |
+| **Total** | **107-127 (1.8-2.1 h)** |
 
 - **Billed per started hour:** 2 hours, 32,000 CP, when it ends within 2 hours; 3 hours, 48,000 CP, past that. Billed per minute: 28,000-33,000 CP.
 - **Two rentals instead:** each about 70 minutes (setup, stacks, 7 configurations, grading, seal), so 2 started hours each: 64,000 CP (per minute about 37,000). One rental saves 16,000-32,000 CP.

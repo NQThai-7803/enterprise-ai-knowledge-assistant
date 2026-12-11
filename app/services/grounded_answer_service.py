@@ -19,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.audit import AuditEventType, AuditTargetType
+from app.chat.answer_completeness import completeness_gaps, takes_retry
 from app.chat.context_builder import select_context_for_prompt
 from app.chat.conversation_context_builder import ConversationContext, ConversationContextBuilder
 from app.chat.models import ChatAnswerResult, GroundingStatus
@@ -102,6 +103,8 @@ from app.observability.metrics import (
     BRANCH_ROUTE_LLM,
     BRANCH_SIMPLE_CLAIM_IRRELEVANT,
     BRANCH_SIMPLE_CLAIM_UNBOUND,
+    BRANCH_SIMPLE_COMPLETENESS_RETRY,
+    BRANCH_SIMPLE_COMPLETENESS_USED,
     BRANCH_SIMPLE_RETRY,
     BRANCH_TERMINAL_BLOCK,
     GLOBAL_METRICS,
@@ -1580,6 +1583,16 @@ class GroundedAnswerService:
                     current_user=current_user,
                 )
                 if isinstance(outcome, _AnswerDraft):
+                    if self.settings.rag_simple_completeness_retry_enabled:
+                        outcome = await self._simple_complete(
+                            outcome,
+                            first=generation,
+                            provider=provider,
+                            question=grounding_question,
+                            source_registry=source_registry,
+                            current_user=current_user,
+                            parts=parts,
+                        )
                     return _with_not_in_force_note(outcome, facts)
                 reason, retry_text = outcome
                 if retry_text is None or attempt == 2:
@@ -1611,6 +1624,62 @@ class GroundedAnswerService:
             close_provider = getattr(provider, "aclose", None)
             if self.close_llm_provider_after_generate and close_provider is not None:
                 await close_provider()
+
+    async def _simple_complete(
+        self,
+        draft: _AnswerDraft,
+        *,
+        first: LLMGenerationResult,
+        provider: _PromptTruncationGuard,
+        question: str,
+        source_registry: PromptSourceRegistry,
+        current_user: User,
+        parts: Sequence[str],
+    ) -> _AnswerDraft:
+        """Generation layer: one more draft when the accepted one has a gap
+        (`completeness_gaps`). The new draft replaces it only if it passes the same validation
+        and still states every number the first did, adding only numbers a source writes;
+        otherwise, or if the call fails, the accepted draft stays."""
+        hints = completeness_gaps(
+            question=question, answer=first.content, sources=source_registry.sources
+        )
+        if not hints:
+            return draft
+        GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_COMPLETENESS_RETRY)
+        messages = build_simple_grounded_prompt(
+            question=question,
+            source_registry=source_registry,
+            no_answer_sentinel=self.settings.llm_no_answer_sentinel,
+            retry_reason=" ".join(hints),
+            previous_answer=first.content,
+            short=self.settings.rag_simple_short_prompt_enabled,
+            parts=parts,
+            incomplete=True,
+        )
+        try:
+            generation = await provider.generate(
+                messages=messages,
+                temperature=self.settings.llm_temperature,
+                max_output_tokens=self.settings.llm_max_output_tokens,
+            )
+        except (LLMError, _PromptGuardStopError) as exc:
+            logger.warning(
+                "Completeness retry failed; keeping the accepted answer.",
+                extra={"error_type": exc.__class__.__name__},
+            )
+            return draft
+        outcome = await self._simple_validate(
+            generation,
+            question=question,
+            source_registry=source_registry,
+            current_user=current_user,
+        )
+        if not isinstance(outcome, _AnswerDraft) or not takes_retry(
+            first=first.content, retry=generation.content, sources=source_registry.sources
+        ):
+            return draft
+        GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_COMPLETENESS_USED)
+        return outcome
 
     async def _version_facts(self, document_ids: set[UUID]) -> dict[UUID, VersionFacts]:
         async with self.session_provider() as session:

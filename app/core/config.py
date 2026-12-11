@@ -245,6 +245,15 @@ class Settings(BaseSettings):
     # (c) a question with two or more information needs also retrieves each need alone, and
     # the lists are merged by rank before the version filter and packing.
     rag_simple_retrieve_per_part_enabled: bool = False
+    # Generation layer (2026-12-10): an accepted simple-mode answer with a gap found without the
+    # LLM (app/chat/answer_completeness.py) gets one more draft with a hint; that draft is taken
+    # only if it passes validation, still states every number of the first and adds only
+    # numbers a source writes.
+    rag_simple_completeness_retry_enabled: bool = False
+    # Phase C, ingestion (read by the worker): each chunk is embedded with a first line naming its
+    # document code, title and section; the stored text, prompts and keyword search are unchanged.
+    # Takes effect for documents processed after it is set: a corpus is measured re-ingested.
+    rag_chunk_context_header_enabled: bool = False
     # DEC-047 version item (DEC-044), simple path: a source with dates or another version
     # shows its code, version, department, dates and status on the reference date; of two
     # retrieved versions of one document only the one that applies stays; an answer citing

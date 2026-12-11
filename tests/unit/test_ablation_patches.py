@@ -385,3 +385,39 @@ def test_question_record_keeps_the_chunks_the_version_filter_dropped(
     fate = [(row["rank"], row["applies"], row["selected"]) for row in record["top"]]
     assert fate == [(1, False, False), (2, True, True), (3, True, False)]
     assert record["top"][0]["text"] == "chunk 1"
+
+
+def test_retrieval_only_records_the_question_and_calls_no_llm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.services.claim_evidence_validation_service as validation
+    import app.services.grounded_answer_service as gas
+    from tests.unit.test_simple_answer_mode import GOOD, _ask
+
+    trace = tmp_path / "trace.jsonl"
+    monkeypatch.setenv("EVAL_SIMPLE_TRACE_FILE", str(trace))
+
+    async def codes(ids: set[Any]) -> dict[Any, str]:
+        return dict.fromkeys(ids, "DOC-1")
+
+    monkeypatch.setattr(patches, "_document_codes", codes)
+    service = gas.GroundedAnswerService
+    for name, value in list(vars(service).items()):  # every patched method restored after
+        if name.startswith("_") and callable(value):
+            monkeypatch.setattr(service, name, value)
+    for module in (gas, validation):
+        for name, value in list(vars(module).items()):
+            if callable(value) and not isinstance(value, type):
+                monkeypatch.setattr(module, name, value)
+    with pytest.raises(RuntimeError, match="simple_trace"):
+        patches.apply(frozenset({"retrieval_only"}))
+    patches.apply(frozenset({"simple_trace", "retrieval_only"}))
+    result, llm = _ask(GOOD)
+    assert llm.calls == 0
+    assert result.grounding_status.value == "NO_ANSWER"
+    (record,) = (json.loads(line) for line in trace.read_text("utf-8").splitlines())
+    assert record["kind"] == "question" and record["llm_calls"] == 0
+    assert record["no_answer_reason"] == "retrieval_only"
+    top = record["top"][0]
+    assert (top["code"], top["applies"], top["selected"]) == ("DOC-1", True, True)
+    assert "2.500 kg" in top["text"] and record["selected"][0]["text"] == top["text"]

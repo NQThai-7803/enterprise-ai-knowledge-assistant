@@ -154,3 +154,10 @@ def test_blocked_rows_leak_by_citation_phrase_or_value_but_not_a_bare_number() -
 def test_tally_adds_false_answers_and_wrong_values() -> None:
     rows = [{"category": c} for c in ("correct", "wrong", "false_answer", "leak", "false_refusal")]
     assert tally(rows)["fa_wrong"] == 2 and tally(rows)["leak"] == 1
+
+
+def test_another_set_in_the_same_format_is_read_by_its_id_prefix() -> None:
+    row = ["HO5-001", "q?", "A-X", "staff", "ANSWER", "ND-X-001"] + [""] * 14
+    rows = [HEADER, ["DEV3-001", *row[1:]], row]
+    assert [i["id"] for i in items_from_rows(rows, "HO5-")] == ["HO5-001"]
+    assert [i["id"] for i in items_from_rows(rows)] == ["DEV3-001"]

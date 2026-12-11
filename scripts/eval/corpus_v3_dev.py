@@ -6,6 +6,8 @@ keeps this code and the set's salted question fingerprints (question_leak.py add
 
 usage:
   python scripts/eval/corpus_v3_dev.py import <workbook.xlsx> <set.yaml>
+      [--id-prefix HO5- --count <n>]   another set in the same workbook format (held-out v5,
+      docs/ops/heldout-v5.md); the default is the dev set: DEV3-, 80 items
   python scripts/eval/corpus_v3_dev.py run <set.yaml> --as-of 2026-12-15 --out <results.json>
       inside the API container's network of the eaka-corpusv3 stack, with UAT_ADMIN_PASSWORD and
       V3_<KEY>_PASSWORD set. Asks only the items of that reference date, after checking that
@@ -83,13 +85,14 @@ def _split(cell: str) -> list[str]:
     return [part.strip() for part in (cell or "").split(";") if part.strip()]
 
 
-def items_from_rows(rows: Sequence[Sequence[str]]) -> list[dict[str, Any]]:
-    """The workbook's "Cau hoi" rows (header first) as set items; the example row is left out."""
+def items_from_rows(rows: Sequence[Sequence[str]], prefix: str = "DEV3-") -> list[dict[str, Any]]:
+    """The workbook's "Cau hoi" rows (header first) as set items; a row whose ID does not start
+    with `prefix` (the example row) is left out."""
     header = list(rows[0])
     items = []
     for row in rows[1:]:
         cells = dict(zip(header, list(row) + [""] * (len(header) - len(row)), strict=False))
-        if not cells.get("ID", "").startswith("DEV3-"):
+        if not cells.get("ID", "").startswith(prefix):
             continue
         item = {key: (cells.get(column) or "").strip() for column, key in COLUMNS.items()}
         item["group"] = item["group"][:1]
@@ -285,18 +288,25 @@ def tally(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:
 # --- import, run and the grade command -------------------------------------------------------
 
 
-def _import(workbook: Path, out: Path) -> int:
+def _import(workbook: Path, out: Path, prefix: str = "DEV3-", count: int = 80) -> int:
     import yaml
 
     from scripts.eval.heldout_v3 import read_sheet
 
-    items = items_from_rows(read_sheet(workbook, "Cau hoi"))
+    items = items_from_rows(read_sheet(workbook, "Cau hoi"), prefix)
     from scripts.eval import bootstrap_corpus_v3 as v3
 
+    codes = {d["code"] for d in v3.load_manifest()}
     problems = [i["id"] for i in items if i["account"] not in v3.ACCOUNTS]
     problems += [i["id"] for i in items if i["expect"] not in ("ANSWER", "REFUSE", "PARTIAL")]
-    if len(items) != 80 or problems:
-        raise SystemExit(f"{len(items)} items; bad account or behaviour: {problems}")
+    # a date typed as an Excel date reads as a serial number: its item would never be asked
+    problems += [i["id"] for i in items if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", i["as_of"])]
+    problems += [i["id"] for i in items if not set(i["documents"]) <= codes]
+    if len(items) != count or len({i["id"] for i in items}) != count or problems:
+        raise SystemExit(
+            f"{len(items)} items (expected {count}, ids unique); bad account, behaviour, "
+            f"reference date or document code: {problems}"
+        )
     source_sha = hashlib.sha256(workbook.read_bytes()).hexdigest()
     text = yaml.safe_dump(
         {"source_sha256": source_sha, "default_as_of": DEFAULT_AS_OF, "items": items},
@@ -477,6 +487,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     p = sub.add_parser("import")
     p.add_argument("workbook", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--id-prefix", default="DEV3-")
+    p.add_argument("--count", type=int, default=80)
     p = sub.add_parser("run")
     p.add_argument("set", type=Path)
     p.add_argument("--as-of", required=True)
@@ -489,7 +501,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     if args.command == "import":
-        return _import(args.workbook, args.out)
+        return _import(args.workbook, args.out, args.id_prefix, args.count)
     if args.command == "run":
         return _run(args.set, args.as_of, args.out, args.config, args.resume)
     return _grade(args.set, args.runs, args.out)

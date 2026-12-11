@@ -22,17 +22,22 @@ services:
       RAG_SIMPLE_RERANK_ENABLED:
       RAG_SIMPLE_RERANK_CANDIDATES:
       RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED:
+      RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED:
       RERANKER_PROVIDER:
       RERANKER_MODEL:
       RERANKER_TIMEOUT_SECONDS:
       RERANKER_MODEL_CACHE_PATH: /crossenc  # vm.sh crossenc; only the sentence_transformers provider reads it
       PYTHONPATH: /app/scripts/diagnostics/ablation_site:/app
-      EVAL_ABLATION: simple_trace
+      EVAL_ABLATION: ${EVAL_ABLATION:-simple_trace}  # vm.sh headers: simple_trace.retrieval_only
       EVAL_SIMPLE_TRACE_FILE: /trace/simple_trace-${EVAL_RUN_NAME:?}-${EVAL_AS_OF_DATE}.jsonl
     volumes:
       - ./scripts:/app/scripts:ro
       - ${TRACE_DIR:?}:/trace
       - ${CROSSENC_DIR:?}:/crossenc:ro
+  worker:
+    environment:
+      # phase C chunk headers, read at ingestion: true only on vm.sh headers' stack eaka-cv3h
+      RAG_CHUNK_CONTEXT_HEADER_ENABLED: ${EVAL_CHUNK_HEADERS:-false}
   postgres:
     volumes:
       - type: tmpfs

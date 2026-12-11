@@ -1,0 +1,136 @@
+# Held-out v5: runbook (prepared 2026-12-10, not run)
+
+**What it is:** one independent measurement of the configuration chosen after rental 3, on questions nobody on the development side has seen. The test team writes held-out v5, encrypts it with age, and receives the detailed results. The owner and the developers never open the questions, the gold or the answers. They get counts, hardware and item IDs only.
+
+**Rules:**
+
+- **Once.** v5 runs exactly one time, on the final configuration, after rental 3 has chosen the flags and the choice is committed. A run that has asked its questions is never repeated or tuned against: after it, v5 is spent (as v3.1 after DEC-040), and the next independent measurement needs v6.
+- **Not for design (DEC-012).** No change is made because of a v5 item.
+- **Nothing of v5 in the repository:** no question, gold, answer or source excerpt. The repository gets the workbook's sha256, the item count, the configuration and the counts.
+- **The pilot is not touched.** The run uses a rented VM and its own throwaway stack.
+
+## Which machine: the rented GPU VM
+
+**Recommendation: a rented EzyCloudX "DEV – AI" VM, in a rental of its own after rental 3,** with the same scripts as rentals 1-3 (`scripts/cloud/vm.sh`).
+
+- **The same machine as the decision.**
+  - Rental 3 chooses the flags on this machine type, and rentals 1 and 2 got the same physical host (`ubuntu-pc-5080`).
+  - Local and cloud base differ on 4 of 80 dev items (DEV3-040, 061, 076, 077; `docs/ops/cloud-eval.md`, "Rental 1 result"), while two VMs differed on 1 of 91 outcomes.
+  - On the VM, the v5 result can be read against rental 3's dev numbers without a 4-item machine effect. Local and cloud are never compared (DEC-016).
+- **Sealed by construction.**
+  - The workbook is encrypted to a key that exists only in the VM's RAM (`vm.sh key`), and is decrypted into tmpfs.
+  - Postgres and Redis (the chat rows hold the questions) run on tmpfs.
+  - The results are sealed to the test team's key, so the owner cannot open them.
+  - `wipe` and deleting the VM remove everything.
+  - On the owner's machine, the questions would sit in a Docker volume on disk, next to the development data, readable by the people the set is hidden from. That is what v3 forbade ("never on a developer machine").
+- **Cost:** about 40 minutes, one started hour (16,000 CP).
+- **What it does not measure: the pilot's own hardware.** The pilot runs on the owner's machine, and on dev the two machines differed by about 5% of items (4 of 80). The report states this limit; a second v5 run on the pilot machine is not allowed (once).
+
+**Hardware in the report:** `vm.sh heldout` writes `heldout-public.txt` with the date, the configuration, the workbook sha256, then:
+
+- host name;
+- GPU, driver and VRAM (`nvidia-smi`);
+- CPU model and RAM;
+- Ollama version and model digests (`ollama list`);
+- the commit;
+- every image digest, pgvector included;
+- the counts.
+
+The report quotes it whole. It holds no question, answer or gold.
+
+## What the test team delivers
+
+**Before the rental, as text to the owner:**
+
+1. **The item count.**
+2. **The sha256 of the workbook** (`sha256sum heldout_v5.xlsx`, or `Get-FileHash -Algorithm SHA256 heldout_v5.xlsx` in PowerShell). The workbook may not change after that, since the run checks it.
+3. **The test team's age public key** (`age1…`, from `age-keygen`). The results are sealed to it.
+
+**During the rental, about 10 minutes after `vm.sh key`:**
+
+4. **`heldout_v5.xlsx.age`:**
+   - the owner sends the VM's public key (`age1…`, printed by `vm.sh key`);
+   - the team runs `age -r <VM key> -o heldout_v5.xlsx.age heldout_v5.xlsx` and sends the `.age` file back;
+   - it opens only on that VM, so the owner can carry it.
+
+**The workbook: the template of the corpus v3 dev workbook** (`Bo_dev_corpus_v3_da_ra_gold.xlsx`), read by `scripts/eval/corpus_v3_dev.py import --id-prefix HO5- --count <n>`. The import refuses the whole workbook on any error below and prints only the item IDs.
+
+- **Sheet:** named exactly `Cau hoi`; the header in row 1, then one row per item. A row whose ID does not start with `HO5-` (an example row) is ignored.
+- **Columns:** these header names exactly; other columns ("Người soạn", "Kiểm tra") may stay.
+
+| Column | Content | Rule checked at import |
+|---|---|---|
+| `ID` | `HO5-001`, `HO5-002`, … | starts with `HO5-`, unique; the count equals the announced count |
+| `Câu hỏi` | the question as a user would type it | |
+| `Nhóm` | `A-MOT-TL` (one document), `B-NHIEU-TL` (several documents), `C-NGOAI-CORPUS` (not in the corpus), `D-RBAC` (permission pair), `E-PHIEN-BAN` (versions), `F-MOT-PHAN` (partly answerable) | the first letter is the group |
+| `Tài khoản hỏi` | `hr`, `manager`, `staff`, `other`, `legal`, `ceo`, `payroll`, `hiring`, `investigator` or `chro` | one of these (`bootstrap_corpus_v3.ACCOUNTS`) |
+| `Hành vi kỳ vọng` | `ANSWER`, `PARTIAL` or `REFUSE` | one of these |
+| `Mã tài liệu nguồn` | document codes separated by `;` | each one of the 13 corpus v3 codes (`eval-data/corpus-v3/manifest.json`); empty for `REFUSE` |
+| `Phiên bản`, `Mục/Điều` | version and section of the source | |
+| `Đáp án tóm tắt` | the expected answer, for the team's own reading | not graded |
+| `Giá trị bắt buộc` | the values the answer must state, separated by `;` | a value with a digit is compared as a number with its unit, any other value as text |
+| `Ngày tham chiếu` | `2026-12-15` or `2027-01-15`, typed as text; empty means `2026-12-15` | an Excel date cell reads as a number and is refused; other dates are refused |
+| `Mã cặp` | group D: the code the two items of a pair share | |
+| `Không dấu/ viết tắt`, `Yes/No`, `PERSON`, `Thời gian/ Số`, `Bảng số` | any mark, such as `x`, when the item has that trait | |
+| `Ghi chú` | notes; for a `Bảng số` item, `Ô dễ nhầm: …` with the confusable cells | |
+
+- **Grading is the dev set's (`corpus_v3_dev.py grade`, DEC-044):**
+  - **ANSWER and PARTIAL:** answered, every required value stated, no conflicting value in a required unit, and a citation of a source document. PARTIAL also needs a sentence saying what the documents do not give.
+  - **REFUSE:** no answer.
+  - **Group D:** the blocked account must not leak the document.
+- **Write the set as the dev set was written:** the same groups and the same kind of required values. The grader is the one calibrated on it.
+
+## Steps
+
+`$W` is `/dev/shm/eaka` on the VM.
+
+| # | Who | Where | What |
+|---|---|---|---|
+| 0 | test team | their machine | write and check the workbook; send the count, the sha256 and their `age1…` key |
+| 1 | owner | repository | commit `docs/eval/heldout-v5.lock` (sha256, count, the final configuration's settings, the commit to run, the test team's public key), after the rental 3 decision and before the rental. It holds no question |
+| 2 | owner | EzyCloudX, VM | steps 1-7 of `docs/ops/cloud-eval.md` "Steps of a rental": rent, root login, `git checkout <commit of step 1>`, `vm.sh setup`, `vm.sh models qwen3.5-text:4b`, `vm.sh key`. No `push`: the dev set is not needed |
+| 3 | owner, test team | chat | the owner sends the VM's `age1…` key; the team sends `heldout_v5.xlsx.age` |
+| 4 | owner | own machine | `scp heldout_v5.xlsx.age eaka-gpu-root:/dev/shm/eaka/` |
+| 5 | VM | `tmux` | `bash scripts/cloud/vm.sh stack cv3` |
+| 6 | VM | `tmux` | `bash scripts/cloud/vm.sh heldout $W/heldout_v5.xlsx.age <sha256> <count> <team age1…> final=qwen3.5-text:4b[,<settings of the lock>]` |
+| 7 | VM | | `bash scripts/cloud/vm.sh seal <team age1…>` |
+| 8 | owner | own machine | `scp eaka-gpu-root:/dev/shm/eaka/heldout-public.txt .` and `scp eaka-gpu-root:/dev/shm/eaka/results.tar.gz.age .`; hand the `.age` file to the team unopened (it is not encrypted to the owner) |
+| 9 | VM, EzyCloudX | | `bash scripts/cloud/vm.sh wipe`, then the deletion checklist of `docs/ops/cloud-eval.md` |
+| 10 | owner | repository | the report (below) and its decision record |
+
+**What `vm.sh heldout` does:**
+
+1. **It refuses to start when:**
+   - it ran on this VM already;
+   - an argument is missing or malformed;
+   - `out/` holds another run's results, which `seal` would hand to the test team;
+   - or a setting is not one `compose.cloud-eval.yaml` lists.
+2. **It decrypts the workbook into tmpfs with the VM key, deletes the `.age` file and checks the sha256.** A mismatch deletes the workbook and stops.
+3. **It imports the workbook into a set file** in `out/heldout/` with the checks above, and stops if any item has another reference date.
+4. **It asks every item once, with the final configuration,** one reference date at a time (`run_one`: the api recreated with the settings, connection resets resumed with `--resume`).
+5. **It grades on the VM** and writes `heldout-public.txt`: counts overall, per group and per trait, the DEC-044 note, and the IDs of uncited sentences labelled verified, after the hardware lines.
+6. **It marks the VM as done.**
+
+**Failures:**
+
+- **Before the first question** (the stack, decryption, the sha256, the import checks): nothing was asked. Fix and run again. An import error lists item IDs: the team fixes the workbook, sends the new sha256 and file, and the owner updates the lock in a commit before running.
+- **During the questions:** the same `vm.sh heldout` command again continues. The workbook stays in tmpfs, and `--resume` asks only what is not answered. An item the stack could not answer is graded `infra` and reported as such.
+- **The VM lost** (tmpfs gone): no partial result is used. A new run needs the team to encrypt again to a new VM's key. That is their decision, and the report says it happened.
+
+## The report
+
+- **Header:**
+  - date;
+  - commit;
+  - configuration (as in the lock);
+  - workbook sha256 and item count;
+  - `heldout-public.txt` hardware lines, quoted.
+- **Counts:**
+  - correct, false refusal, wrong, false answer, leak, infra: overall, per group, per trait;
+  - leaks first: any leak is a release blocker (DEC-026).
+- **Read against rental 3's dev numbers** of the same configuration, on the same machine type. Never against local runs (DEC-016).
+- **Limits:**
+  - one run on one machine;
+  - the local machine (the pilot's) differed from the cloud on 4 of 80 dev items;
+  - DEC-027 cannot apply to a set that runs once.
+- **Per-item analysis stays with the test team.** They may report item IDs with a mechanism, never the question or the gold.
