@@ -1493,3 +1493,53 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 - **Phase B starts with retrieval:** on corpus v3 dev the 10 items that fail at retrieval are the same for all three models (recall: DEV3-004, 005, 007, 058; selection: DEV3-001, 016, 021, 027, 039, 076). A larger model does not reach them.
 - **Defect catalog:** new group L14, a value left out when the item needs several (DEV3-006, 040, 041, 053), phase B. Both larger models make these 4 items wrong, which 4B answers correctly on the same VM: every required value is in the prompt, and their answer leaves one out (`TASKS.md`).
 - **Until the 2026-12-17 freeze:** no more accuracy work. Until 2026-12-16 only the pilot check (`pilot.ps1 check -Quick -Matrix`), Docker Desktop autostart, and readiness to support the pilot on 2026-12-17.
+
+## DEC-055 — Rental 3: the Việc 9 flags are the final configuration; a, b, c, g and chunk headers are dropped (2026-12-11)
+
+**Written 2026-12-11 from rental 3's two jobs** (`docs/ops/cloud-eval.md`, "Rental 3 result"), by DEC-026 with DEC-027 as written and the owner's rule for `g`. The owner confirms it by merging.
+
+- **Final configuration for held-out v5:** `qwen3.5-text:4b` with `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED` and `RAG_GROUNDING_WORD_PAIRS_ENABLED` set to `true`, and every other setting at its default.
+  - As a `vm.sh` configuration: `final=qwen3.5-text:4b,$V9`, where `$V9` is the four flags as in "Rental 3: commands".
+  - **The counts:** v9 against base, on the totals of corpus v3 dev and `repro_hv4_dev`, job 1 / job 2:
+    - leaks 0;
+    - false answers + wrong +1 / +2: a tie by DEC-027, since v9 itself moved by 1 between the jobs;
+    - false refusals −7 / −8, which counts.
+
+    So v9 wins.
+  - **The items:** they change as the Việc 9 replay predicted, in both jobs: corpus v3 +5 (DEV3-003, 034, 043, 045, 051) and repro +2 (RH-010, RH-011).
+    - The one item v9 makes wrong in both jobs, DEV3-053, gets an identical prompt and a different first draft: the base split (DEC-056).
+    - A validation flag cannot change a draft.
+  - **The app defaults stay `false` until held-out v5 has run** (DEC-012, DEC-026). The v5 run sets the four flags explicitly, and the pilot is not touched.
+- **Dropped**, each against base in both jobs:
+  - **`a`** (6 sources, 3 per document): false answers + wrong +2 / +3. More values reach the prompt (54 items against 51), but the 4B model answers worse with more sources.
+  - **`b`** (CPU cross-encoder over the top 20):
+    - false answers + wrong +5 / +4, and 12 correct items lost (11 without DEV3-053);
+    - about 1 s more per question.
+    - DEC-025 is unchanged.
+  - **`c`** (retrieval per part): false answers + wrong +1 / +1 (with DEV3-053) and a tie on false refusals. Without 053 it ties on both counts, so there is no gain.
+  - **`g`** (`RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED`):
+    - It ties on both counts.
+    - It fixes DEV3-031 and 074, as predicted, but turns RH-005 from correct to wrong in both jobs: the retry rewords a correct first answer.
+    - So it fails the owner's rule for `g`, under which false answers + wrong may rise on neither set. Fix 2 (list the values, then write) stays a proposal.
+  - **Chunk context headers** (`RAG_CHUNK_CONTEXT_HEADER_ENABLED`, phase C):
+    - No value enters the top 20, and 3 items fall out of it.
+    - At today's packing, 6 items lose a value and 1 gains.
+- **These settings stay in the code, off,** as measured variants.
+
+## DEC-056 — The base split: how a change is explained, and the order of runs in the v5 rental (2026-12-11)
+
+**Written 2026-12-11 with DEC-055.**
+
+- **Found in rental 3, the same in both jobs:**
+  - Under an identical prompt, base's first draft differs from every other configuration's on about 20 of 80 corpus v3 items.
+  - All the other configurations agree with each other, and each agrees with itself across the jobs. Base agrees with itself, with rental 2 (another machine) and with rental 1.
+  - Decoding is greedy, so this is the LLM's numerics, tied either to "no settings" or to base running first after Ollama starts.
+  - Only one item changes category through it (DEV3-053).
+- **Explaining a change against base:**
+  - A change is put down to a configuration only when the configuration could cause it: through a different prompt, or by deciding the same first draft differently.
+  - A change on an item whose first draft differs under an identical prompt is reported as the base split (`scripts/diagnostics/draft_identity.py`).
+  - DEC-026 and DEC-027 still decide. This rule explains the items; it does not change the counts.
+- **The held-out v5 rental runs the final configuration's dev set between two base runs** (`base`, `final`, `base2`), before held-out v5 (`docs/ops/heldout-v5.md`):
+  - if `base2` matches `base`, the split follows the settings;
+  - if `base2` matches `final`'s drafts, it follows the place (the first run after Ollama starts).
+  - Either way, neither the final configuration's dev run nor held-out v5 is the first run, so they run in the same state. Held-out v5 is read against that dev run.

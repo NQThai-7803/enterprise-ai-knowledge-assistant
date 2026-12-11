@@ -1,6 +1,6 @@
-# Held-out v5: runbook (prepared 2026-12-10, not run)
+# Held-out v5: runbook (prepared 2026-12-10, final configuration 2026-12-11, not run)
 
-**What it is:** one independent measurement of the configuration chosen after rental 3, on questions nobody on the development side has seen. The test team writes held-out v5, encrypts it with age, and receives the detailed results. The owner and the developers never open the questions, the gold or the answers. They get counts, hardware and item IDs only.
+**What it is:** one independent measurement of the configuration chosen after rental 3 (DEC-055: `qwen3.5-text:4b` with the four Việc 9 flags), on questions nobody on the development side has seen. The test team writes held-out v5, encrypts it with age, and receives the detailed results. The owner and the developers never open the questions, the gold or the answers. They get counts, hardware and item IDs only.
 
 **Rules:**
 
@@ -14,16 +14,17 @@
 **Recommendation: a rented EzyCloudX "DEV – AI" VM, in a rental of its own after rental 3,** with the same scripts as rentals 1-3 (`scripts/cloud/vm.sh`).
 
 - **The same machine as the decision.**
-  - Rental 3 chooses the flags on this machine type, and rentals 1 and 2 got the same physical host (`ubuntu-pc-5080`).
-  - Local and cloud base differ on 4 of 80 dev items (DEV3-040, 061, 076, 077; `docs/ops/cloud-eval.md`, "Rental 1 result"), while two VMs differed on 1 of 91 outcomes.
-  - On the VM, the v5 result can be read against rental 3's dev numbers without a 4-item machine effect. Local and cloud are never compared (DEC-016).
+  - Rental 3 chose the flags on this machine type.
+  - Rentals 1 and 2 got the same physical host (`ubuntu-pc-5080`). Rental 3 got another one, a QEMU VM with a "Core Ultra 7 270K Plus", and its base still matched rental 2's on 91 of 91 items and on every first draft with an identical prompt.
+  - Local and cloud base differ on 4 of 80 dev items (DEV3-040, 061, 076, 077; `docs/ops/cloud-eval.md`, "Rental 1 result").
+  - The same rental also runs the final configuration's dev set (DEC-056), so v5 is read against dev numbers from the same machine and the same Ollama. Local and cloud are never compared (DEC-016).
 - **Sealed by construction.**
   - The workbook is encrypted to a key that exists only in the VM's RAM (`vm.sh key`), and is decrypted into tmpfs.
   - Postgres and Redis (the chat rows hold the questions) run on tmpfs.
   - The results are sealed to the test team's key, so the owner cannot open them.
   - `wipe` and deleting the VM remove everything.
   - On the owner's machine, the questions would sit in a Docker volume on disk, next to the development data, readable by the people the set is hidden from. That is what v3 forbade ("never on a developer machine").
-- **Cost:** about 40 minutes, one started hour (16,000 CP).
+- **Cost:** about 50-60 minutes with the dev runs of DEC-056. That is one started hour (16,000 CP) if nothing goes wrong, and two (32,000 CP) past 60 minutes.
 - **What it does not measure: the pilot's own hardware.** The pilot runs on the owner's machine, and on dev the two machines differed by about 5% of items (4 of 80). The report states this limit; a second v5 run on the pilot machine is not allowed (once).
 
 **Hardware in the report:** `vm.sh heldout` writes `heldout-public.txt` with the date, the configuration, the workbook sha256, then:
@@ -88,15 +89,17 @@ The report quotes it whole. It holds no question, answer or gold.
 |---|---|---|---|
 | 0 | test team | their machine | write and check the workbook; send the count, the sha256 and their `age1…` key |
 | 1 | owner | repository | commit `docs/eval/heldout-v5.lock` (sha256, count, the final configuration's settings, the commit to run, the test team's public key), after the rental 3 decision and before the rental. It holds no question |
-| 2 | owner | EzyCloudX, VM | steps 1-7 of `docs/ops/cloud-eval.md` "Steps of a rental": rent, root login, `git checkout <commit of step 1>`, `vm.sh setup`, `vm.sh models qwen3.5-text:4b`, `vm.sh key`. No `push`: the dev set is not needed |
-| 3 | owner, test team | chat | the owner sends the VM's `age1…` key; the team sends `heldout_v5.xlsx.age` |
-| 4 | owner | own machine | `scp heldout_v5.xlsx.age eaka-gpu-root:/dev/shm/eaka/` |
-| 5 | VM | `tmux` | `bash scripts/cloud/vm.sh stack cv3` |
-| 6 | VM | `tmux` | `bash scripts/cloud/vm.sh heldout $W/heldout_v5.xlsx.age <sha256> <count> <team age1…> final=qwen3.5-text:4b[,<settings of the lock>]` |
-| 7 | VM | | `bash scripts/cloud/vm.sh seal <team age1…>` |
-| 8 | owner | own machine | `scp eaka-gpu-root:/dev/shm/eaka/heldout-public.txt .` and `scp eaka-gpu-root:/dev/shm/eaka/results.tar.gz.age .`; hand the `.age` file to the team unopened (it is not encrypted to the owner) |
-| 9 | VM, EzyCloudX | | `bash scripts/cloud/vm.sh wipe`, then the deletion checklist of `docs/ops/cloud-eval.md` |
-| 10 | owner | repository | the report (below) and its decision record |
+| 2 | owner | EzyCloudX, VM | steps 1-8 of `docs/ops/cloud-eval.md` "Steps of a rental": rent, root login, `git checkout <commit of step 1>`, `vm.sh setup`, `vm.sh models qwen3.5-text:4b`, `vm.sh key`, and `cloud-eval.ps1 push`. The dev set is needed for step 5 |
+| 3 | owner, test team | chat | the owner sends the VM's `age1…` key; the team sends `heldout_v5.xlsx.age`, which may arrive during steps 4-6 |
+| 4 | VM | `tmux` | `bash scripts/cloud/vm.sh stack cv3`, then `bash scripts/cloud/vm.sh stack repro` |
+| 5 | VM | `tmux` | the dev runs of DEC-056: `M=qwen3.5-text:4b`, `V9=…` as in `docs/ops/cloud-eval.md` "Rental 3: commands", then `bash scripts/cloud/vm.sh batch 1 base=$M final=$M,$V9 base2=$M` and `bash scripts/cloud/vm.sh seal <owner's age1…>` |
+| 6 | owner, VM | own machine, VM | `cloud-eval.ps1 pull -Vm eaka-gpu-root -Identity <owner's age key> -Out C:\dev\eaka-private\cloud-eval\heldout-v5-dev`; then on the VM `mv $W/out $W/dev-out && rm $W/results.tar.gz.age`. After this, held-out's `out/` holds nothing else, and its `seal` hands the team only held-out results |
+| 7 | owner | own machine | `scp heldout_v5.xlsx.age eaka-gpu-root:/dev/shm/eaka/` |
+| 8 | VM | `tmux` | `bash scripts/cloud/vm.sh heldout $W/heldout_v5.xlsx.age <sha256> <count> <team age1…> final=$M,$V9`: the settings of the lock |
+| 9 | VM | | `bash scripts/cloud/vm.sh seal <team age1…>` |
+| 10 | owner | own machine | `scp eaka-gpu-root:/dev/shm/eaka/heldout-public.txt .` and `scp eaka-gpu-root:/dev/shm/eaka/results.tar.gz.age .`; hand the `.age` file to the team unopened (it is not encrypted to the owner) |
+| 11 | VM, EzyCloudX | | `bash scripts/cloud/vm.sh wipe`, then the deletion checklist of `docs/ops/cloud-eval.md` |
+| 12 | owner | repository | the report (below) and its decision record. Also grade the dev runs of step 5, and compare `base` with `base2` and `base2` with `final` using `scripts/diagnostics/draft_identity.py` (DEC-056) |
 
 **What `vm.sh heldout` does:**
 
@@ -131,7 +134,7 @@ The report quotes it whole. It holds no question, answer or gold.
 - **Counts:**
   - correct, false refusal, wrong, false answer, leak, infra: overall, per group, per trait;
   - leaks first: any leak is a release blocker (DEC-026).
-- **Read against rental 3's dev numbers** of the same configuration, on the same machine type. Never against local runs (DEC-016).
+- **Read against the final configuration's dev run in the same rental** (step 5), and beside rental 3's v9 numbers. Never against local runs (DEC-016).
 - **Limits:**
   - one run on one machine;
   - the local machine (the pilot's) differed from the cloud on 4 of 80 dev items;

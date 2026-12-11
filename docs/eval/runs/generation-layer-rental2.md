@@ -59,6 +59,11 @@
 
 ## End-to-end plan (next rental, not run)
 
+**Run instead in rental 3, 2026-12-11, as `g` against base** (`docs/ops/cloud-eval.md`, "Rental 3 result"):
+- DEV3-031 and 074 went wrong → correct in both jobs, as predicted.
+- RH-005 went correct → wrong in both jobs: the retry reworded a correct answer.
+- Dropped (DEC-055). The plan below is kept for the record.
+
 - **Configurations:** `final` (the configuration rental 3 chooses) and `final+g` (`final` with `RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED=true`; `vm.sh batch` already accepts the key). Corpus v3 dev (both dates) and `repro_hv4_dev`, one round per job, two jobs with `vm.sh restack` (DEC-027).
 - **Decision (DEC-026):** 0 leaks; false answers + wrong not up on either set; then fewer false refusals. Per item, a change counts when both jobs show it.
 - **Also read:**

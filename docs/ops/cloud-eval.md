@@ -1,6 +1,6 @@
-# Eval on a rented GPU (plan 2026-12-08, rentals 1 and 2 on 2026-12-10, rental 3 planned)
+# Eval on a rented GPU (plan 2026-12-08, rentals 1 and 2 on 2026-12-10, rental 3 on 2026-12-11)
 
-Rental 1 ran (a) on 2026-12-10, and rental 2 ran (b) the same day: see "Rental 1 result" and "Rental 2 result". Rental 3, the Việc 9 flags and the Việc 10 retrieval variants, is planned and not rented: see "Rental 3". Scripts: `scripts/cloud/vm.sh` (on the VM), `scripts/cloud/cloud-eval.ps1` (the owner's machine), `scripts/cloud/compose.cloud-eval.yaml`.
+Rental 1 ran (a) on 2026-12-10, and rental 2 ran (b) the same day: see "Rental 1 result" and "Rental 2 result". Rental 3, the Việc 9 flags and the Việc 10 retrieval variants, ran on 2026-12-11: see "Rental 3" and "Rental 3 result". Scripts: `scripts/cloud/vm.sh` (on the VM), `scripts/cloud/cloud-eval.ps1` (the owner's machine), `scripts/cloud/compose.cloud-eval.yaml`.
 
 ## Goal
 
@@ -267,7 +267,9 @@ python scripts/diagnostics/compare_runs.py --set $P/corpus-v3-dev/corpus_v3_dev.
 - **Not random ties:** DEV3-061 and 077 got the identical prompt on both VMs, and the same chunks in another order locally. Document ids are new on every stack, so a tie broken by them would not repeat. Local and cloud scores differ; why (for example, embeddings computed on another CPU) is not verified.
 - **Between two VMs:** 15 of 75 prompts and 1 of 91 outcomes changed. pgvector 1.0.0 against 0.8.6 cannot be told apart from the new stack in that.
 
-## Rental 3 (plan, not rented): the Việc 9 flags and the Việc 10 retrieval variants
+## Rental 3 (plan): the Việc 9 flags and the Việc 10 retrieval variants
+
+Ran on 2026-12-11, with `g` added and without `best`: see "Rental 3 result".
 
 **What it measures,** end-to-end on corpus v3 dev (both dates) and `repro_hv4_dev`, each configuration against the base of the same job (DEC-026), in two jobs (DEC-027):
 
@@ -368,6 +370,129 @@ Phase C's detail is in `$T3/retrieval-cv3.json` and `$T3/retrieval-cv3h.json` (`
 - **Billed per started hour:** 2 hours, 32,000 CP, when it ends within 2 hours; 3 hours, 48,000 CP, past that. Billed per minute: 28,000-33,000 CP.
 - **Two rentals instead:** each about 70 minutes (setup, stacks, 7 configurations, grading, seal), so 2 started hours each: 64,000 CP (per minute about 37,000). One rental saves 16,000-32,000 CP.
 - **Past 2 hours, finish job 2 anyway:** a third hour (16,000 CP) costs less than another rental.
+
+## Rental 3 result: the Việc 9 flags, the Việc 10 variants, g and phase C, 2026-12-11
+
+**Environment:** commit `e0aa2d5` (main after #114).
+- **Machine:** EzyCloudX "DEV – AI", but **not the machine of rentals 1 and 2**.
+  - Host `ezycloudx-admin-Standard-PC-Q35-ICH9-2009`, a QEMU VM.
+  - Intel Core Ultra 7 270K Plus, 27 GiB RAM.
+  - RTX 5080 16 GB, driver 595.99.02.
+- **Software:**
+  - Ollama 0.40.15.
+  - `qwen3.5-text:4b` from blob `sha256-a9d0a3e1d8c9…`, as in rentals 1 and 2.
+  - pgvector 0.8.6 by digest.
+- **Runs:** one round per configuration, two jobs, `restack` between them (DEC-027).
+
+**Changes to the plan (owner, 2026-12-11):**
+- `g` (`RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED=true`) ran in both jobs, with its rule fixed before measuring.
+- `best` was not run: no configuration won job 1, and skipping it saved time.
+- The final configuration runs dev once in the held-out v5 rental (DEC-056).
+
+**First try of job 1 discarded:**
+- Every item came back INFRA_ERROR and the traces were empty.
+- This followed a `setup` that lost the network while downloading Ollama.
+- The owner reinstalled Ollama and ran job 1 again. The cause is not established.
+- Since #115 a run stops at the first INFRA_ERROR.
+
+Leaks, false answers and INFRA_ERROR are 0 in every run below.
+
+| Configuration | corpus v3 dev, job 1: correct / false refusal / wrong | job 2 | `repro_hv4_dev`, job 1 | job 2 |
+|---|---|---|---|---|
+| base | 48 / 18 / 14 | 48 / 18 / 14 | 8 / 3 / 0 | 8 / 3 / 0 |
+| v9 | 52 / 13 / 15 | 52 / 13 / 15 | 10 / 1 / 0 | 10 / 0 / 1 |
+| a | 46 / 18 / 16 | 45 / 18 / 17 | 9 / 2 / 0 | 9 / 2 / 0 |
+| v9a | 50 / 14 / 16 | 49 / 14 / 17 | 11 / 0 / 0 | 11 / 0 / 0 |
+| b | 40 / 21 / 19 | 40 / 22 / 18 | 10 / 1 / 0 | 10 / 1 / 0 |
+| c | 46 / 19 / 15 | 47 / 19 / 14 | 8 / 3 / 0 | 8 / 2 / 1 |
+| g | 49 / 18 / 13 | 49 / 18 / 13 | 7 / 3 / 1 | 7 / 2 / 2 |
+
+**DEC-026 with DEC-027 as written**, on the totals of both sets:
+- Each cell is the difference to the same job's base, job 1 / job 2.
+- A difference counts when it has the same sign in both jobs and its smaller size is larger than the largest change of either configuration between the jobs.
+
+| Configuration | False answers + wrong | False refusals | Verdict |
+|---|---|---|---|
+| v9 | +1 / +2: a tie (v9 itself moved by 1) | −7 / −8: counts | **wins**: rule 2 holds, rule 3 better |
+| a | +2 / +3: counts | −1 / −1 | fails rule 2 |
+| v9a | +2 / +3: counts | −7 / −7 | fails rule 2 |
+| b | +5 / +4: counts | +1 / +2 | fails rule 2 |
+| c | +1 / +1: counts (DEV3-053, see the base split) | +1 / 0: a tie | fails rule 2; without 053 a tie on both, no gain |
+| g | 0 / +1: a tie | 0 / −1: a tie | no gain; fails the owner's rule for g (RH-005) |
+
+**Owner's rule for job 1** ("Rental 3", `best`): no winner, `BEST=` empty.
+- a, b and c fail rule 2 on corpus v3.
+- g fails on repro: false answers + wrong rose from 0 to 1.
+
+**Item changes against the same job's base that repeat in both jobs.** Each change is tagged by what the configuration did:
+- *same draft*: the first draft equals base's, so the change is the flag's own.
+- *prompt*: the configuration changed the prompt.
+- *LLM*: the prompt is identical but the first draft differs (the base split, below).
+
+The changes per configuration:
+- **v9:**
+  - corpus v3: DEV3-003, 043, 045 and 051 go false refusal → correct (same draft); 034 goes false refusal → correct (LLM); 053 goes correct → wrong (LLM).
+  - repro: RH-010 and RH-011 go false refusal → correct (same draft).
+  - This is the replay's prediction (`docs/eval/runs/viec9-verification-replay.md`).
+- **g:**
+  - The completeness retry was asked on 14 and 15 questions and replaced the answer on 7 in each job.
+  - DEV3-031 and 074 go wrong → correct (same draft), as the offline analysis predicted.
+  - RH-005 goes correct → wrong (same draft). The first draft was base's correct answer, and the retry replaced it. This is the risk recorded with fix 1: a reworded answer is not checked by the number rules.
+  - 053 (LLM).
+- **c:** DEV3-006 goes correct → false refusal and 009 wrong → correct (prompt); 053 (LLM).
+- **a:**
+  - Every required value reaches the prompt for 54 items against base's 51 (`retrieval_metrics.py`, `as_run`).
+  - Still, 002 goes correct → false refusal, 041 correct → wrong, and 016 and 021 false refusal → wrong.
+  - On the other side, 001 and 017 go wrong → false refusal, and 051 false refusal → correct.
+  - More sources mislead the 4B model.
+- **b:**
+  - 18 items change in both jobs, 12 of them correct items lost (11 without DEV3-053).
+  - The cross-encoder's order puts every value in the prompt for 47 items against 51.
+  - Median 2.2 s per question against 1.2 s.
+- **Unstable, in one job only:** DEV3-040, 060, 076, 077 and RH-002. All already moved between machines.
+
+**The base split (new, the same in both jobs):**
+- **What differs:** under an identical prompt, base's first draft differs from every other configuration's on 20 of 80 corpus v3 items in each job, 17 of them the same in both jobs. On repro it differs on 0 and 2 of 11 items.
+  - "Identical prompt" means the same sources, labels, titles, pages and prompt token count.
+- **What agrees:**
+  - All the other configurations agree with each other wherever the prompt is identical: g = v9 on 80 of 80, c = v9 on 63-64, a = v9a on 80.
+  - Each configuration agrees with itself across the two jobs.
+  - Base agrees with itself across the jobs, with rental 2's base (another machine) and with rental 1's two rounds.
+- **Why it is the LLM's numerics:**
+  - The LLM runs greedy (`LLM_TEMPERATURE=0`, no seed), and the drafts part in the middle of a sentence.
+  - A validation flag (v9) or a step after an accepted answer (g) cannot change a first draft, and g's one flag gives the same drafts as v9's four.
+- **Two explanations remain open:**
+  - "no settings" against "any setting";
+  - base's place: it runs first after Ollama starts (job 1 after the reinstall, job 2 after `restack`). Rental 1's two identical base rounds argue against this, but do not settle it.
+- **Effect on the counts:** of the 20 items only DEV3-053 changes category: correct in base, wrong in every other configuration, in both jobs. DEV3-034 in v9 is also one of the 20.
+  - 053 is an L14 item (a value left out), which the larger models also missed (DEC-054).
+- **Effect on the decisions:** none. Without 053, a, v9a and b still fail rule 2, c and g have no gain, and v9 wins.
+- **Tool:** `scripts/diagnostics/draft_identity.py` (item IDs and counts). How the v5 rental tells the two explanations apart: DEC-056.
+
+**Phase C, chunk context headers** (`vm.sh headers`, retrieval only, no LLM):
+
+| | `eaka-cv3` | `eaka-cv3h` (headers) |
+|---|---|---|
+| Every required value in the top 20 | 61 of 64 | 58 |
+| Every value in the prompt, 5 / 2 (today's packing) | 51 | 46 |
+| Every value in the prompt, 6 / 3 | 54 | 52 |
+
+- **The 3 items outside the top 20 stay out** (DEV3-004, 005, 007).
+- **3 more items fall out of the top 20:** DEV3-016, 058 and 059. 058 and 059 lose their item document from the 20.
+- **At 5 / 2:** 6 items lost (014, 026, 036, 057, 059, 060), 1 gained (021).
+- **The version group on ND-HR-003 (057-060) loses most.** Likely, not verified: both versions get the same "code | title" header and become harder to tell apart.
+- **Decision:** by the rule written before measuring, only a variant that brings values in and loses none goes end to end. Headers stop here.
+
+**Time per corpus v3 run (job 1, 80 items):** base 2.5 min; v9, c and v9a 2.6; a and g 2.8; b 3.7.
+
+**Base against rental 2, on another machine:**
+- The same category on 91 of 91 items.
+- The same first draft on every identical prompt.
+- Job 2's base differs from job 1's only on DEV3-076 and 077, which already differed between local and cloud.
+
+**Decisions:**
+- DEC-055: v9's four flags are the final configuration for held-out v5. a, b, c, g and the chunk headers are dropped.
+- DEC-056: how to read the base split, and the order of runs in the v5 rental.
 
 ## What the stack is
 
