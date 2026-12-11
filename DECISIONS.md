@@ -1509,6 +1509,16 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - **The items:** they change as the Việc 9 replay predicted, in both jobs: corpus v3 +5 (DEV3-003, 034, 043, 045, 051) and repro +2 (RH-010, RH-011).
     - The one item v9 makes wrong in both jobs, DEV3-053, gets an identical prompt and a different first draft: the base split (DEC-056).
     - A validation flag cannot change a draft.
+  - **The owner's condition (2026-12-11), checked offline the same day:** v5 runs only if no item that v9 gets wrong or answers falsely, where the same job's base is correct, is the same draft that v9's validators let through and base's block. Both sets and both jobs were checked.
+    - **Method:**
+      - Base's validators were replayed on v9's recorded drafts: `replay_claims.py --rules` with no `--fix`, on v9's traces, with `--graded <the job's grade file> --run v9`.
+      - Each run's validators reproduce that run's own grades on its own drafts: 0 differences, for base and for v9, both sets, both jobs.
+      - Drafts were compared with `draft_identity.py`.
+    - **Result: no such item.**
+      - The only item in scope is DEV3-053, in both jobs. It has an identical prompt and a different draft (the base split), and base's validators grade v9's draft wrong too.
+      - Base's validators grade v9's drafts differently from v9's own on 7 items only, the same in both jobs, and every one goes from correct to false refusal: DEV3-003, 034, 043, 045, 051, RH-010 and RH-011. So v9's validators let through only correct answers that base's block.
+      - Outside the condition, v9's one other wrong answer is RH-002 in job 2, where base is a false refusal. It is also an identical prompt with a different draft, and base's validators grade it wrong.
+    - The condition holds, and v5 may run.
   - **The app defaults stay `false` until held-out v5 has run** (DEC-012, DEC-026). The v5 run sets the four flags explicitly, and the pilot is not touched.
 - **Dropped**, each against base in both jobs:
   - **`a`** (6 sources, 3 per document): false answers + wrong +2 / +3. More values reach the prompt (54 items against 51), but the 4B model answers worse with more sources.
@@ -1535,6 +1545,23 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - All the other configurations agree with each other, and each agrees with itself across the jobs. Base agrees with itself, with rental 2 (another machine) and with rental 1.
   - Decoding is greedy, so this is the LLM's numerics, tied either to "no settings" or to base running first after Ollama starts.
   - Only one item changes category through it (DEV3-053).
+- **The owner's hypothesis (2026-12-11): Ollama's prompt cache.** Right after Ollama starts, its cache is empty; later it is warm. A warm cache might give another draft for an identical prompt.
+  - **What Ollama 0.40.15 does,** from its source at tag `v0.40.15` (read 2026-12-11, not tried on a VM):
+    - **It runs the model in llama.cpp's `llama-server`** (tag `b12111`, in `LLAMA_CPP_VERSION`).
+    - **Prefix reuse cannot be turned off.**
+      - Ollama sends `cache_prompt: true` with every request (`llm/llama_server.go`). No `OLLAMA_*` variable or API option changes this. llama-server's `--no-cache-prompt` (`LLAMA_ARG_CACHE_PROMPT`) sets only a default, which each request overrides.
+      - With it, a request reuses the start of its prompt that matches the slot's previous prompt. There is one slot (`OLLAMA_NUM_PARALLEL=1`).
+      - Every configuration gets the same shared start (the instructions), so this alone cannot single out base.
+    - **The RAM prompt cache can be turned off.**
+      - llama-server also keeps a prompt cache in RAM (`--cache-ram`, 8192 MiB by default). It is on for this model: Ollama turns it off only for decision models.
+      - A later run could restore a whole identical prompt from it. Base never can: it is the first run after Ollama starts, which `restack` also does before job 2.
+      - llama-server inherits Ollama's environment, so `LLAMA_ARG_CACHE_RAM=0` set for `ollama serve` turns this cache off (not tried).
+  - **Against it, from the data at hand:**
+    - **Rental 1** ran base twice on Ollama 0.40.15 with no restart in between. Round 2 asked the same 91 questions with a warm cache and got the same answers as round 1 on all 91.
+    - **Timing in rental 3:** on items where two runs had an identical prompt and one identical draft, the later configurations are not faster than base: v9 in both jobs, c and g in job 1. The median difference in per-item seconds is 0.0 s, at 0.1 s resolution.
+      - Restoring a 2,400-token prompt would skip evaluating it.
+      - That time was not measured on the machine, so this is only a hint.
+  - **Status:** neither shown nor ruled out. Two things could still save it: the cache's size limit, and rental 1 running on another host.
 - **Explaining a change against base:**
   - A change is put down to a configuration only when the configuration could cause it: through a different prompt, or by deciding the same first draft differently.
   - A change on an item whose first draft differs under an identical prompt is reported as the base split (`scripts/diagnostics/draft_identity.py`).
@@ -1542,4 +1569,9 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 - **The held-out v5 rental runs the final configuration's dev set between two base runs** (`base`, `final`, `base2`), before held-out v5 (`docs/ops/heldout-v5.md`):
   - if `base2` matches `base`, the split follows the settings;
   - if `base2` matches `final`'s drafts, it follows the place (the first run after Ollama starts).
-  - Either way, neither the final configuration's dev run nor held-out v5 is the first run, so they run in the same state. Held-out v5 is read against that dev run.
+  - **If it follows the settings,** the final configuration's dev run and held-out v5 run in the same state.
+  - **If it follows the place, the cause decides held-out v5's state:**
+    - A start-up state: held-out v5 is not the first run either, so it is in `final`'s state.
+    - The prompt cache: held-out v5 is in base's state, because its questions were never asked before on that server.
+    - In rental 3 that difference in state changed the category of 1 item in 91 (DEV3-053).
+  - **Either way,** held-out v5 is read against the final configuration's dev run in the same rental, and the report says which case occurred.

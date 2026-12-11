@@ -1,5 +1,16 @@
 # Project Status
 
+## DEC-055 condition and the held-out v5 checklist -- 2026-12-11
+
+- **DEC-055's condition holds** (owner, 2026-12-11).
+  - Base's validators, replayed on v9's drafts, block none of v9's wrong answers.
+  - The only item v9 gets wrong where base is correct is DEV3-053, in both jobs: a different draft under an identical prompt.
+  - v5 may run.
+- **DEC-056, the base split:** the owner's prompt cache hypothesis is recorded, with what Ollama 0.40.15 allows and the evidence against it. The v5 order `base`, `final`, `base2` still decides between settings and place.
+- **Ready for the v5 rental:** `docs/ops/heldout-v5-checklist.md`.
+  - Only the VM's IP, port and `age1…` remain to fill in, plus the test team's key, sha256 and count in the lock.
+  - The VM runs the lock's own commit.
+
 ## Rental 3 result, DEC-055 and DEC-056 -- 2026-12-11
 
 - **Rental 3:** two jobs, each configuration against the same job's base (`docs/ops/cloud-eval.md`, "Rental 3 result").
