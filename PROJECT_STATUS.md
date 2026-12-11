@@ -1,5 +1,13 @@
 # Project Status
 
+## Grader: number words read with their diacritics -- 2026-12-12
+
+- **Fixed:** `value_grading` read "sau ngày" (after the day) as "sáu ngày" (6 days), because it turned number words into digits after dropping the diacritics. It now reads them before. Reported by the test team on a sentence of their own.
+- **Regraded with the fixed grader, item by item:** rental 3, both jobs, all 7 configurations, corpus v3 dev and `repro_hv4_dev`, and the local base of Việc 8 (r1, r2). No item changes category (1,456 rows), and the regrade matches the stored rental 3 grades. DEC-055 stands unchanged.
+  - The misreading fired in 4 answers (DEV3-009, `b` and `c`, both jobs) and one question (DEV3-011). None changed a category: the unit is not one DEV3-009 requires.
+  - No draft of any trace changes values, so DEC-055's replayed condition stands too.
+- **The app, checked, not changed:** the numbers validators read digits only. The answer unit guard (`answer_missing_requested_unit`, on by default) reads number words without diacritics. Known limitation with a strict-xfail test, fixed after held-out v5.
+
 ## Held-out v5 dev order changed -- 2026-12-11
 
 - **The v5 rental runs dev as `final`, `base`, `final2`** (owner, DEC-056). The earlier entries' `base`, `final`, `base2` no longer apply.

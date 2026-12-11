@@ -61,6 +61,7 @@
   - NEXT, test team: the workbook (corpus v3 dev template, `HO5-` IDs), its sha256, the count and their age key. Owner: `docs/eval/heldout-v5.lock` with the configuration of DEC-055, committed only once all three have arrived (owner, 2026-12-11).
   - The v5 rental runs dev in the order `final`, `base`, `final2` before held-out (DEC-056; owner, 2026-12-11): `final` first, with a cold cache, as held-out v5's questions will be. About 50-60 minutes.
   - DONE 2026-12-11: DEC-055's condition holds (no v9 wrong answer is a draft that base's validators block). The commands are in `docs/ops/heldout-v5-checklist.md`, with a lock template.
+- **After held-out v5, the answer unit guard:** `answer_missing_requested_unit` (`RAG_ANSWER_UNIT_GUARD_ENABLED`, on) reads number words without diacritics, so "sau ngày" counts as a number of days and "bây giờ" as hours. The guard then passes an answer that gives no number; claim validation still runs after it. Known limitation, recorded 2026-12-12; strict-xfail test `test_answer_unit_guard_reads_number_words_with_diacritics`. Fix after v5 so the measured system does not change (owner, 2026-12-12).
 - **Until the 2026-12-17 freeze (DEC-054, superseded for accuracy work by the owner on 2026-12-10):** until 2026-12-16 only:
   - the pilot check, `deploy\pilot\pilot.ps1 check -Quick -Matrix <corpus v3 dev yaml>`, from `C:\dev\eaka-pilot`. Not run on 2026-12-10: 0.72 GB of RAM free, under the 1 GB rule;
   - Docker Desktop autostart. Checked 2026-12-10: `AutoStart` is on, and after the 14:34 boot Docker Desktop started 32 s after the logon, and the pilot containers came back (`unless-stopped`). It starts only after a Windows logon;
@@ -574,7 +575,8 @@ These are open items. Each one can make a right answer count as wrong, or the re
   - Q039: the reference "12 ngày … khi đủ 12 tháng" also requires "12 tháng".
   - A fix needs to tell the answer value from the condition values in the reference: by its unit and the question's unit, or by a `required` list in the gold.
 - [ ] **Numbers written in words** count only for 1-10, and only right before a unit ("ba ngày").
-  - "mười hai ngày", "nửa ngày" and "hai mươi phần trăm" are missed.
+  - "nửa ngày", "hai mươi ngày" and "hai mươi phần trăm" are missed; "mười hai ngày" reads as 2 days.
+  - Read with their diacritics since 2026-12-12 ("sau ngày" is not "sáu ngày", "bây giờ" not "bảy giờ"). "năm" (five, or year) and "chín" (nine, or ripe) have the same marks either way: "mỗi năm ngày phép" still reads 5 days.
 - [ ] **False conflicts.** A second, correct value in a reference unit, about another case, is a conflict.
   - Q069 with row chunks: "30 %" plus the separate night-overtime rule "20 %".
   - Only thresholds ("từ X trở lên", "trên X") are exempt today.
