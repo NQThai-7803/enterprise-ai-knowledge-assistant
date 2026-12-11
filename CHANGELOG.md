@@ -6,6 +6,16 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Rental 3 result, DEC-055 and DEC-056 -- 2026-12-11
+
+- **Measured:** rental 3, two jobs (`docs/ops/cloud-eval.md`, "Rental 3 result").
+  - v9 (the four Việc 9 flags) wins by DEC-026 with DEC-027.
+  - a, b, c, g and the chunk context headers are dropped (DEC-055).
+  - v9 is the final configuration for held-out v5. Defaults are unchanged until v5 has run.
+- **Found:** base's first drafts differ from every other configuration's on about 20 of 80 corpus v3 items, under identical prompts, in both jobs. Only DEV3-053 changes category through this. DEC-056 sets how such a change is explained and puts base runs first and last in the v5 rental.
+- **Added:** `scripts/diagnostics/draft_identity.py` (same prompt, same first draft?) with `tests/unit/test_draft_identity.py`.
+- **Changed:** `docs/ops/heldout-v5.md`: the final configuration, the dev runs before held-out, and the cost (about 50-60 minutes).
+
 ### Cloud eval: stop at the first INFRA_ERROR -- 2026-12-11
 
 - **Changed:**
