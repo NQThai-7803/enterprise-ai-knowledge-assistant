@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Grader: number words read with their diacritics -- 2026-12-12
+
+- **Fixed:** `scripts/eval/value_grading.py` turns a number word before a unit into its digit before folding, so it needs the word's diacritics. "sau ngày" (after the day) is no longer "sáu ngày", nor "bây giờ" "bảy giờ", "mươi" "mười", "tạm" "tám", "bọn" "bốn". A number-word threshold ("từ năm ngày trở lên") is now a threshold like its digit form. Tests with sentences written for them.
+- **Regraded:** rental 3 (both jobs, all configurations) and the local Việc 8 base. No item changes category; DEC-055 stands.
+- **Known limitation, not changed (after held-out v5):** the app's answer unit guard (`answer_missing_requested_unit`) reads number words without diacritics. Strict-xfail test in `tests/unit/test_rag_accuracy_components.py`.
+
 ### Held-out v5 dev order: final, base, final2 -- 2026-12-11
 
 - **Changed (owner, DEC-056):** the v5 rental's dev runs go in the order `final`, `base`, `final2`, no longer `base`, `final`, `base2`.

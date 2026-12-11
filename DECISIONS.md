@@ -473,7 +473,7 @@ Set on 2026-11-18 by the owner. The UAT proxy (status and cited document codes) 
 
 - **Values:** numbers with their unit, money, clock times and dates, written one way.
   - Numbers go through `canonical_number_unit_pairs` of the claim validator (FIX 3c F): "02 ngày" = "2 ngày", "1.200.000 đ" = "1,2 triệu đồng".
-  - Times: "9h30" = "09:30". A number word before a unit is a digit ("ba ngày" = "3 ngày").
+  - Times: "9h30" = "09:30". A number word before a unit is a digit ("ba ngày" = "3 ngày"), read with its diacritics since 2026-12-12: "sau ngày" (after the day) is not "sáu ngày".
 - **Required:** every value of the reference, including one the question holds ("nghỉ 2 ngày báo trước mấy ngày" → 02 days).
 - **Conflicting:** a value in a reference unit that is neither a reference value nor a question value. A threshold ("từ 05 ngày trở lên") is not a conflict.
 - **Not values:** citation markers, codes (ND-HR-004, N3), article and section numbers, list numbering.

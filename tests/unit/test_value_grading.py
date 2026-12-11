@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
 
 from scripts.diagnostics.summarize_ablation import UAT, categories
@@ -136,3 +138,33 @@ def test_dev_set_regrade_adds_the_conflict_check_and_is_idempotent(monkeypatch) 
         assert row["passed"] is False
         assert row["passed_before_values"] is True
         assert row["values"]["conflicting"] == [("8", "ngay")]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Được dùng 30 ngày sau ngày nghỉ việc.", (("30", "ngay"),)),
+        ("Bây giờ nộp đơn, duyệt trong 2 ngày.", (("2", "ngay"),)),
+        ("Lưu tạm tuần này, tầm giờ trưa.", ()),
+        ("Bọn người mới học hai mươi ngày.", ()),
+        ("Được nghỉ sáu ngày.", (("6", "ngay"),)),
+        (
+            "Sáu ngày, bảy giờ, tám tháng, mười lần.",
+            (("6", "ngay"), ("7", "gio"), ("8", "thang"), ("10", "lan")),
+        ),
+        (unicodedata.normalize("NFD", "Được nghỉ sáu ngày."), (("6", "ngay"),)),
+    ],
+)
+def test_a_number_word_is_read_with_its_diacritics(text: str, expected: tuple) -> None:
+    assert values(text) == expected
+
+
+def test_after_the_day_is_not_six_days() -> None:
+    assert check("Được dùng 30 ngày sau ngày nghỉ việc.", "30 ngày")["ok"]
+    result = check("Được dùng sáu ngày sau ngày nghỉ việc.", "30 ngày")
+    assert result["missing"] == [("30", "ngay")]
+    assert result["conflicting"] == [("6", "ngay")]
+
+
+def test_a_number_word_threshold_is_no_conflict() -> None:
+    assert check("Từ năm ngày trở lên thì báo trước 12 ngày.", "Báo trước 12 ngày.")["ok"]

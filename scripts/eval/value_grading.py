@@ -5,7 +5,7 @@ Values are numbers with their unit, amounts of money, clock times and dates, eac
 Numbers go through `canonical_number_unit_pairs`, the claim validator's normalization (FIX 3c F):
 "02 ngày" = "2 ngày", "1.200.000 đ" = "1,2 triệu đồng". Clock times are "9:30" whatever the
 spelling ("09:30", "9h30"), dates are "2026-08-01", and a number word before a unit is a digit
-("ba ngày" = "3 ngày").
+("ba ngày" = "3 ngày"), read with its diacritics: "sau ngày" (after the day) is not "sáu ngày".
 
 - **Required**: every value of the reference, also one the question holds ("nghỉ 2 ngày thì báo
   trước mấy ngày": "02 ngày" is still the answer).
@@ -54,9 +54,11 @@ UNITS = {
     "days": "ngay", "day": "ngay", "weeks": "tuan", "months": "thang", "years": "nam",
     "hours": "gio", "hour": "gio", "minutes": "phut", "times": "lan", "tons": "tan",
 }  # fmt: skip
+# With its diacritics: folded, "sáu" is also "sau" (after), "bảy" "bây" (bây giờ), "tám" "tạm"
+# and "tầm", "mười" "mươi" (hai mươi), "bốn" "bọn", "một" "mốt" (hai mươi mốt), "ba" "bà".
 _WORDS = {
-    "mot": "1", "hai": "2", "ba": "3", "bon": "4", "nam": "5", "sau": "6", "bay": "7",
-    "tam": "8", "chin": "9", "muoi": "10",
+    "một": "1", "hai": "2", "ba": "3", "bốn": "4", "năm": "5", "sáu": "6", "bảy": "7",
+    "tám": "8", "chín": "9", "mười": "10",
 }  # fmt: skip
 _HYPHENS = str.maketrans(dict.fromkeys("­‐‑‒–—", "-"))
 _MARKERS = re.compile(r"\[(?:source_)?\d+\]|\bsource_\d+\b")
@@ -77,7 +79,7 @@ _TIMES = re.compile(
 _RANGE_SCALE = re.compile(
     r"(?<![\d.,])(\d+(?:[.,]\d+)?)(\s*(?:-|den|toi)\s*\d+(?:[.,]\d+)?\s*)(nghin|ngan|trieu|ty)\b"
 )
-_NUMBER_WORDS = re.compile(rf"\b({'|'.join(_WORDS)})\s+(?=({'|'.join(UNITS)})\b)")
+_NUMBER_WORDS = re.compile(rf"\b({'|'.join(_WORDS)})(?=\s+(\w+))", re.IGNORECASE)
 
 
 def fold(text: str) -> str:
@@ -88,9 +90,19 @@ def fold(text: str) -> str:
     return re.sub(r"[ \t]+", " ", stripped.casefold())
 
 
+def _digits(text: str) -> str:
+    """Each number word before a unit as its digit, read before `fold` drops the diacritics."""
+
+    def digit(match: re.Match[str]) -> str:
+        return _WORDS[match[1].lower()] if fold(match[2]) in UNITS else match[1]
+
+    return _NUMBER_WORDS.sub(digit, unicodedata.normalize("NFC", text or ""))
+
+
 def values(text: str) -> tuple[Value, ...]:
     """Every value of a text as (value, unit); unit "" when the next word is not a unit."""
-    folded = _LIST_NUMBERS.sub(" ", fold(text)).replace("phan tram", "%").replace("percent", "%")
+    folded = _LIST_NUMBERS.sub(" ", fold(_digits(text)))
+    folded = folded.replace("phan tram", "%").replace("percent", "%")
     for pattern in (_MARKERS, _CODES, _ARTICLES):
         folded = pattern.sub(" ", folded)
     found: list[Value] = []
@@ -109,7 +121,6 @@ def values(text: str) -> tuple[Value, ...]:
 
     folded = _TIMES.sub(time, _DATES.sub(date, folded))
     folded = _RANGE_SCALE.sub(r"\1 \3\2\3", folded)  # "3 - 15 triệu": 3 is millions too
-    folded = _NUMBER_WORDS.sub(lambda m: _WORDS[m.group(1)] + " ", folded)
     found += [(value, UNITS.get(unit, "")) for value, unit in canonical_number_unit_pairs(folded)]
     return tuple(found)
 
@@ -134,7 +145,7 @@ def check(
     reference = {pair for text in texts for pair in values(text)}
     given = {value for value, _ in values(question)}
     stated = set(values(answer))
-    unconditional = set(values(_THRESHOLDS.sub(" ", fold(answer))))
+    unconditional = set(values(_THRESHOLDS.sub(" ", fold(_digits(answer)))))
     required = sorted(reference)
     given |= {value for text in also for value, _ in values(text)}
     known = {value for value, _ in reference} | given

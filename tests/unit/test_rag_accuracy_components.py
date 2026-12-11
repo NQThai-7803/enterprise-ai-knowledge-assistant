@@ -6781,6 +6781,20 @@ def test_answer_missing_requested_unit(question: str, answer: str, missing: bool
     assert answer_missing_requested_unit(question=question, answer=answer) is missing
 
 
+# Known limitation (2026-12-12), to fix after held-out v5 so the measured system does not change:
+# the guard reads number words folded, so "sau" (after) counts as "sáu" (six), "bây" as "bảy".
+@pytest.mark.xfail(strict=True, reason="number words read without diacritics; fix after v5")
+@pytest.mark.parametrize(
+    ("question", "answer"),
+    [
+        ("Được dùng bao nhiêu ngày?", "Được dùng sau ngày nghỉ việc [1]."),
+        ("Ca làm kéo dài bao nhiêu giờ?", "Bây giờ ca làm bắt đầu lúc mở cửa [1]."),
+    ],
+)
+def test_answer_unit_guard_reads_number_words_with_diacritics(question: str, answer: str) -> None:
+    assert answer_missing_requested_unit(question=question, answer=answer)
+
+
 def test_agreement_is_not_money_only_when_the_guard_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
     question = "Neu khong dong y voi bien ban thi co bao nhieu ngay de phan doi?"
     money = "Tien phat khi khong dong y voi bien ban la bao nhieu?"
