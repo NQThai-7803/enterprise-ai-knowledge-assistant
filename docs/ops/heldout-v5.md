@@ -145,6 +145,9 @@ The report quotes it whole. It holds no question, answer or gold.
   - `draft_identity.py`: the same prompt and the same first draft on all 80 corpus v3 items, `final` against `final2` and `final2` against `base`. The reading under DEC-056 is in DEC-056.
   - Per-item time: median 1.1-1.3 s in each run, as in rental 3: the runs used the GPU.
 - **The next rental is a new VM:** it runs the dev batch again before held-out, and held-out v5 is read against those runs (DEC-016, DEC-056).
+- **The lock was committed again (owner, 2026-12-13).** The VM checks out the lock's own commit, and `c00d395` holds the `vm.sh` from before the NVIDIA incident, without `freeze_apt`, `gpu_ready` or the `seal` fix (#123).
+  - The new lock commit sits on top of #123. Only `frozen_at` changed, to 2026-12-13.
+  - The workbook, its sha256, the count, the test team's key and the configuration are unchanged, so the team does not encrypt anything again.
 
 ## The report
 
