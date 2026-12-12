@@ -111,7 +111,8 @@ The report quotes it whole. It holds no question, answer or gold.
 2. **It decrypts the workbook into tmpfs with the VM key, deletes the `.age` file and checks the sha256.** A mismatch deletes the workbook and stops.
 3. **It imports the workbook into a set file** in `out/heldout/` with the checks above, and stops if any item has another reference date.
 4. **It asks every item once, with the final configuration,** one reference date at a time (`run_one`: the api recreated with the settings, connection resets resumed with `--resume`).
-5. **It grades on the VM** and writes `heldout-public.txt`: counts overall, per group and per trait, the DEC-044 note, and the IDs of uncited sentences labelled verified, after the hardware lines.
+5. **It grades on the VM** and writes `heldout-public.txt`: counts overall, per group and per trait, the DEC-044 note, the IDs of uncited sentences labelled verified, and the count and IDs of `number_word` items, after the hardware lines.
+   - **`number_word`:** a conflicting value, a required value counted as stated, or an answer value excused by the question, that only a number written in words gives. "năm" is five or a year with the same diacritics, and the grader does not guess which. The test team reads these items by hand in the sealed results (`graded.json`, field `number_word`).
 6. **It marks the VM as done.**
 
 **Failures:**
@@ -133,7 +134,8 @@ The report quotes it whole. It holds no question, answer or gold.
   - `heldout-public.txt` hardware lines, quoted.
 - **Counts:**
   - correct, false refusal, wrong, false answer, leak, infra: overall, per group, per trait;
-  - leaks first: any leak is a release blocker (DEC-026).
+  - leaks first: any leak is a release blocker (DEC-026);
+  - the `number_word` count and IDs, with the test team's verdict on each item after their reading.
 - **Read against the final configuration's dev run in the same rental** (step 5), and beside rental 3's v9 numbers. Never against local runs (DEC-016).
 - **Limits:**
   - one run on one machine;

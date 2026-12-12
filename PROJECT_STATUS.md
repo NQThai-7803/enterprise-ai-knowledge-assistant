@@ -1,5 +1,11 @@
 # Project Status
 
+## Grader: numbers of several words, `number_word` flag -- 2026-12-12
+
+- **Added to `value_grading`:** numbers of several words, read with their diacritics: "mười hai" = 12, "hai mươi" = 20, "hai mươi mốt / lăm / tư" = 21 / 25 / 24, "một trăm" = 100, "nửa" = 0.5, before a unit, a scale word or "phần trăm".
+- **`number_word`:** "năm" is five or a year with the same marks, so the grader does not guess. A value only a number word decides is flagged on the item. `corpus_v3_dev.py grade` prints their count and IDs, which `vm.sh heldout` writes to `heldout-public.txt`; the test team reads those items by hand.
+- **Regraded:** rental 3 (both jobs, all 7 configurations) and the local Việc 8 base. No item changes category, and no item is flagged: no answer of these runs writes a value in words. DEC-055 stands.
+
 ## Grader: number words read with their diacritics -- 2026-12-12
 
 - **Fixed:** `value_grading` read "sau ngày" (after the day) as "sáu ngày" (6 days), because it turned number words into digits after dropping the diacritics. It now reads them before. Reported by the test team on a sentence of their own.
