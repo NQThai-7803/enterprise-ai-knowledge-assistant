@@ -1,5 +1,11 @@
 # Project Status
 
+## Held-out v5 lock committed -- 2026-12-12
+
+- **`docs/eval/heldout-v5.lock`:** 80 items, the workbook's sha256, the test team's X25519 key, the configuration of DEC-055, frozen 2026-12-12. It sits on top of the grader fixes (#120, #121), and the VM checks out its commit.
+- **Read by hand after the run (owner):** the test team reads every item graded wrong or false refusal, and every `number_word` item, since the grader compares units without diacritics ("dòng" / "đồng", "quy định" / "quý"). They send item IDs with the automatic category, the category after reading and a reason. The report shows both columns. The grader code is not changed for v5.
+- **Checked:** `age` 1.1.1 from Ubuntu 24.04's apt encrypts to the team's key (`seal`).
+
 ## Grader: numbers of several words, `number_word` flag -- 2026-12-12
 
 - **Added to `value_grading`:** numbers of several words, read with their diacritics: "mười hai" = 12, "hai mươi" = 20, "hai mươi mốt / lăm / tư" = 21 / 25 / 24, "một trăm" = 100, "nửa" = 0.5, before a unit, a scale word or "phần trăm".

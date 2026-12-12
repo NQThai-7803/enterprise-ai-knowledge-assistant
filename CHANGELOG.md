@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Held-out v5 lock -- 2026-12-12
+
+- **Added:** `docs/eval/heldout-v5.lock`: the test team's count (80), workbook sha256 and X25519 `age1…`, the configuration of DEC-055 (`final`, the four Việc 9 flags), frozen 2026-12-12. Committed on its own, last, so `git log -1 -- docs/eval/heldout-v5.lock` is the commit the VM checks out.
+- **Changed (owner):** `docs/ops/heldout-v5.md` step 12: the test team reads by hand every item graded wrong or false refusal, and every `number_word` item (units are compared without diacritics: "dòng" / "đồng", "quy định" / "quý"), and reports by item ID. The report has two columns, automatic and after reading. The owner's report is now step 13. No grader code change.
+
 ### Grader: numbers of several words, `number_word` flag -- 2026-12-12
 
 - **Added:** `value_grading` reads numbers of several words, with their diacritics, before a unit, a scale word or "phần trăm": "mười hai" = 12, "hai mươi lăm" = 25, "hai mươi mốt" = 21, "hai mươi tư" = 24, "một trăm linh năm" = 105, "nửa" = 0.5. "hai mươi năm" is 20 years (25 is "hai mươi lăm").
