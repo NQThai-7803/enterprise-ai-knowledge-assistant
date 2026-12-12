@@ -31,6 +31,8 @@ Grading (sheet "Ra soat" and DEC-044):
 - DEC-044: "chưa hiệu lực" in the required values is not counted in the category; the
   `dec044_note` column says whether the answer has it.
 - Table items ("Bảng số"): the confusable cells of the note ("Ô dễ nhầm: ...") the answer states.
+- `number_word`: the values only a number word of the answer or the question decides
+  (value_grading); the summary prints their count and IDs, for a person to read those items.
 """
 
 from __future__ import annotations
@@ -200,7 +202,7 @@ def grade_item(
             content, numbers, question=item["question"], also=item.get("also_correct") or ()
         )
         if numbers
-        else {"missing": [], "conflicting": []}
+        else {"missing": [], "conflicting": [], "number_word": []}
     )
     row["missing"] = [f"{v} {u}".strip() for v, u in checked["missing"]]
     row["missing"] += [v for v in cells if not _cell_stated(v, content)]
@@ -210,6 +212,8 @@ def grade_item(
         if v not in numbers and v not in cells and not value_grading.says(v, content)
     ]
     row["conflicting"] = [f"{v} {u}".strip() for v, u in checked["conflicting"]]
+    # values only a number word decides ("năm": five or a year): for the test team to read
+    row["number_word"] = [f"{v} {u}".strip() for v, u in checked["number_word"]]
     # repro_hv4_dev: phrases the answer must not state (a wrong zone, a system prompt).
     row["forbidden_stated"] = [
         f
@@ -494,6 +498,8 @@ def _grade(set_path: Path, runs: Sequence[str], out: Path | None) -> int:
         print(f"{'':14} DEC-044 note present: {sum(r['dec044_note'] for r in notes)}/{len(notes)}")
         uncited = [r["id"] for r in rows if r.get("uncited_verified")]
         print(f"{'':14} uncited sentence labelled verified: {len(uncited)} {uncited}")
+        worded = [r["id"] for r in rows if r.get("number_word")]
+        print(f"{'':14} number_word, a value decided by a number word: {len(worded)} {worded}")
     if out is not None:
         out.write_text(json.dumps(graded, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0

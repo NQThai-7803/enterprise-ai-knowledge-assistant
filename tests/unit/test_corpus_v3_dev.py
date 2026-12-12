@@ -215,3 +215,13 @@ def test_run_stops_at_the_first_infra_error_and_resume_asks_it_again(
     rows = json.loads(out.read_text(encoding="utf-8"))["results"]
     assert asked[2:] == ["DEV3-902", "DEV3-903"]
     assert {r["execution_status"] for r in rows.values()} == {"OK"}
+
+
+def test_a_value_a_number_word_decides_is_flagged() -> None:
+    wanted = item(question="Được nghỉ mấy ngày?", required=["12 ngày"])
+    digits = grade_item(wanted, result("Được nghỉ 12 ngày. [1]"))
+    words = grade_item(wanted, result("Được nghỉ mười hai ngày. [1]"))
+    year_or_five = grade_item(wanted, result("Mỗi năm ngày nghỉ là 12 ngày. [1]"))
+    assert digits["category"] == words["category"] == "correct"
+    assert digits["number_word"] == [] and words["number_word"] == ["12 ngay"]
+    assert year_or_five["category"] == "wrong" and year_or_five["number_word"] == ["5 ngay"]

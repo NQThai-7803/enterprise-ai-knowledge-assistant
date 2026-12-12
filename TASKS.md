@@ -574,9 +574,10 @@ These are open items. Each one can make a right answer count as wrong, or the re
 - [ ] **Values inside a condition are required.** Every value of the reference must be stated, so a condition counts as well as the answer itself.
   - Q039: the reference "12 ngày … khi đủ 12 tháng" also requires "12 tháng".
   - A fix needs to tell the answer value from the condition values in the reference: by its unit and the question's unit, or by a `required` list in the gold.
-- [ ] **Numbers written in words** count only for 1-10, and only right before a unit ("ba ngày").
-  - "nửa ngày", "hai mươi ngày" and "hai mươi phần trăm" are missed; "mười hai ngày" reads as 2 days.
-  - Read with their diacritics since 2026-12-12 ("sau ngày" is not "sáu ngày", "bây giờ" not "bảy giờ"). "năm" (five, or year) and "chín" (nine, or ripe) have the same marks either way: "mỗi năm ngày phép" still reads 5 days.
+- [x] **Numbers written in words** (2026-12-12): read with their diacritics ("sau ngày" is not "sáu ngày", "bây giờ" not "bảy giờ"), up to 999 ("mười hai", "hai mươi mốt / lăm / tư", "một trăm linh năm"), "nửa" = 0.5, right before a unit, a scale word or "phần trăm".
+  - Still open: "năm" (five, or year) and "chín" (nine, or ripe) have the same marks: "mỗi năm ngày phép" reads 5 days. Such a value is flagged `number_word` and read by a person, never guessed.
+  - Not read: "rưỡi" ("một tháng rưỡi"), "chục", numbers in words for times ("hai giờ ba mươi" reads 2 hours).
+  - Units are read folded, for digits and words alike: "2 dòng" reads as 2 đồng, "ba quy định" as 3 quý.
 - [ ] **False conflicts.** A second, correct value in a reference unit, about another case, is a conflict.
   - Q069 with row chunks: "30 %" plus the separate night-overtime rule "20 %".
   - Only thresholds ("từ X trở lên", "trên X") are exempt today.

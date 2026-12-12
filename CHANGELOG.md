@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Grader: numbers of several words, `number_word` flag -- 2026-12-12
+
+- **Added:** `value_grading` reads numbers of several words, with their diacritics, before a unit, a scale word or "phần trăm": "mười hai" = 12, "hai mươi lăm" = 25, "hai mươi mốt" = 21, "hai mươi tư" = 24, "một trăm linh năm" = 105, "nửa" = 0.5. "hai mươi năm" is 20 years (25 is "hai mươi lăm").
+- **Added:** `check` returns `number_word`, the values only a number word decides: a conflict, a required value counted as stated, an answer value excused by the question. `corpus_v3_dev.py grade` keeps it per item and prints the count and IDs (for held-out v5, in `heldout-public.txt`).
+- **Fixed:** the threshold pass no longer reads number words a second time on folded text, where "bà" had become "ba" (3).
+- **Regraded:** rental 3 and the local Việc 8 base: no item changes category, none is flagged; DEC-055 stands.
+
 ### Grader: number words read with their diacritics -- 2026-12-12
 
 - **Fixed:** `scripts/eval/value_grading.py` turns a number word before a unit into its digit before folding, so it needs the word's diacritics. "sau ngày" (after the day) is no longer "sáu ngày", nor "bây giờ" "bảy giờ", "mươi" "mười", "tạm" "tám", "bọn" "bốn". A number-word threshold ("từ năm ngày trở lên") is now a threshold like its digit form. Tests with sentences written for them.

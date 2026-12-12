@@ -146,7 +146,7 @@ def test_dev_set_regrade_adds_the_conflict_check_and_is_idempotent(monkeypatch) 
         ("Được dùng 30 ngày sau ngày nghỉ việc.", (("30", "ngay"),)),
         ("Bây giờ nộp đơn, duyệt trong 2 ngày.", (("2", "ngay"),)),
         ("Lưu tạm tuần này, tầm giờ trưa.", ()),
-        ("Bọn người mới học hai mươi ngày.", ()),
+        ("Bọn người mới học hai mươi ngày.", (("20", "ngay"),)),
         ("Được nghỉ sáu ngày.", (("6", "ngay"),)),
         (
             "Sáu ngày, bảy giờ, tám tháng, mười lần.",
@@ -164,6 +164,41 @@ def test_after_the_day_is_not_six_days() -> None:
     result = check("Được dùng sáu ngày sau ngày nghỉ việc.", "30 ngày")
     assert result["missing"] == [("30", "ngay")]
     assert result["conflicting"] == [("6", "ngay")]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Hạn là mười hai tháng.", (("12", "thang"),)),
+        ("Trong hai mươi ngày.", (("20", "ngay"),)),
+        (
+            "Hai mươi mốt ngày, hai mươi lăm ngày, hai mươi tư giờ.",
+            (("21", "ngay"), ("25", "ngay"), ("24", "gio")),
+        ),  # fmt: skip
+        ("Một trăm ngày, một trăm linh năm ngày.", (("100", "ngay"), ("105", "ngay"))),
+        ("Nghỉ nửa ngày.", (("0.5", "ngay"),)),
+        (
+            "Mức hai trăm năm mươi nghìn đồng, tối đa năm triệu đồng.",
+            (("250000", "dong"), ("5000000", "dong")),
+        ),  # fmt: skip
+        ("Giảm hai mươi phần trăm.", (("20", "%"),)),
+        ("Sau hai mươi năm, năm năm một lần.", (("20", "nam"), ("5", "nam"), ("1", "lan"))),
+        ("Tăng ba tỷ lệ.", ()),
+        ("Mười mốt ngày.", ()),  # 11 is "mười một"
+    ],
+)
+def test_numbers_of_several_words(text: str, expected: tuple) -> None:
+    assert values(text) == expected
+
+
+def test_a_number_word_is_flagged_where_it_decides() -> None:
+    assert check("Được nghỉ 12 ngày.", "12 ngày")["number_word"] == []
+    assert check("Được nghỉ mười hai ngày.", "12 ngày")["number_word"] == [("12", "ngay")]
+    conflict = check("Mỗi năm ngày nghỉ là 12 ngày.", "12 ngày")  # "năm": five, or a year
+    assert conflict["conflicting"] == conflict["number_word"] == [("5", "ngay")]
+    excused = check("Được 5 ngày.", "12 ngày", "Mỗi năm ngày nghỉ là bao nhiêu?")
+    assert excused["conflicting"] == [] and excused["number_word"] == [("5", "ngay")]
+    assert check("Bà ngày nào cũng đi, 3 ngày.", "3 ngày")["number_word"] == []
 
 
 def test_a_number_word_threshold_is_no_conflict() -> None:
