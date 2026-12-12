@@ -142,4 +142,4 @@ $PY scripts/diagnostics/draft_identity.py --set $P/corpus-v3-dev/corpus_v3_dev.y
 $PY scripts/diagnostics/draft_identity.py --set $P/corpus-v3-dev/corpus_v3_dev.yaml --a "$(t final2)" --b "$(t base)"
 ```
 
-Then write the report as `docs/ops/heldout-v5.md` "The report" describes. It contains counts, hardware and item IDs only.
+Wait for the test team's reading (`docs/ops/heldout-v5.md`, step 12): per item ID, the automatic category, the category after reading and the reason. Then write the report as "The report" there describes, with two columns, automatic and after reading. It contains counts, hardware and item IDs only.

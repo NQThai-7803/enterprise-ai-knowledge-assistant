@@ -99,7 +99,8 @@ The report quotes it whole. It holds no question, answer or gold.
 | 9 | VM | | `bash scripts/cloud/vm.sh seal <team age1…>` |
 | 10 | owner | own machine | `scp eaka-gpu-root:/dev/shm/eaka/heldout-public.txt .` and `scp eaka-gpu-root:/dev/shm/eaka/results.tar.gz.age .`; hand the `.age` file to the team unopened (it is not encrypted to the owner) |
 | 11 | VM, EzyCloudX | | `bash scripts/cloud/vm.sh wipe`, then the deletion checklist of `docs/ops/cloud-eval.md` |
-| 12 | owner | repository | the report (below) and its decision record. Also grade the dev runs of step 5, and compare `final` with `final2` and `final2` with `base` using `scripts/diagnostics/draft_identity.py` (DEC-056) |
+| 12 | test team | their machine | decrypt the results and read by hand every item graded wrong or false refusal, and every `number_word` item (step 5 of "What `vm.sh heldout` does"). Send back, per item ID only: the automatic category, the category after reading, and the reason: `unit` (a unit read without diacritics), `number_word`, or `other`. No question, gold or answer |
+| 13 | owner | repository | the report (below) and its decision record. Also grade the dev runs of step 5, and compare `final` with `final2` and `final2` with `base` using `scripts/diagnostics/draft_identity.py` (DEC-056) |
 
 **What `vm.sh heldout` does:**
 
@@ -113,6 +114,7 @@ The report quotes it whole. It holds no question, answer or gold.
 4. **It asks every item once, with the final configuration,** one reference date at a time (`run_one`: the api recreated with the settings, connection resets resumed with `--resume`).
 5. **It grades on the VM** and writes `heldout-public.txt`: counts overall, per group and per trait, the DEC-044 note, the IDs of uncited sentences labelled verified, and the count and IDs of `number_word` items, after the hardware lines.
    - **`number_word`:** a conflicting value, a required value counted as stated, or an answer value excused by the question, that only a number written in words gives. "năm" is five or a year with the same diacritics, and the grader does not guess which. The test team reads these items by hand in the sealed results (`graded.json`, field `number_word`).
+   - **Read by hand as well (owner, 2026-12-12): every item graded wrong or false refusal.** The grader compares units without diacritics, for digits and words alike: "2 dòng" reads as 2 đồng, "ba quy định" as 3 quý. So an automatic grade can be wrong. The grader code is not changed for v5.
 6. **It marks the VM as done.**
 
 **Failures:**
@@ -132,10 +134,11 @@ The report quotes it whole. It holds no question, answer or gold.
   - configuration (as in the lock);
   - workbook sha256 and item count;
   - `heldout-public.txt` hardware lines, quoted.
-- **Counts:**
+- **Counts, in two columns: automatic (the grader on the VM, `heldout-public.txt`) and after the test team's reading (step 12):**
   - correct, false refusal, wrong, false answer, leak, infra: overall, per group, per trait;
   - leaks first: any leak is a release blocker (DEC-026);
-  - the `number_word` count and IDs, with the test team's verdict on each item after their reading.
+  - every item whose category changed on reading, by ID, with the reason (`unit`, `number_word`, `other`);
+  - the `number_word` count and IDs.
 - **Read against the final configuration's dev run in the same rental** (step 5), and beside rental 3's v9 numbers. Never against local runs (DEC-016).
 - **Limits:**
   - one run on one machine;
