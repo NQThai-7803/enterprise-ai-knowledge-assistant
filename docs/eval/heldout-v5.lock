@@ -6,6 +6,6 @@
  "team_age_recipient": "age1awtdez5gwygj7grf26gemejychnafrdn8j5kk3lcdcgp579dfdhqkqswke",
  "configuration": "final=qwen3.5-text:4b,RAG_POLARITY_TOPIC_SENTENCES_ENABLED=true,RAG_QUESTION_PERSON_CUES_ENABLED=true,RAG_NUMBERS_QUESTION_PREMISE_ENABLED=true,RAG_GROUNDING_WORD_PAIRS_ENABLED=true",
  "decided_by": "DEC-055, DEC-056",
- "frozen_at": "2026-12-12",
+ "frozen_at": "2026-12-13",
  "rule": "runs once (docs/ops/heldout-v5.md); a changed workbook needs a new sha256 and a new lock commit"
 }
