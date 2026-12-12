@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Eval on a rented GPU VM (docs/ops/cloud-eval.md). Runs on a fresh Ubuntu VM, as root, from the clone:
-#   vm.sh setup                     GPU driver check first (stops, installs nothing), Docker, age, Ollama
+#   vm.sh setup                     no package upgrades (unattended-upgrades off, NVIDIA packages held),
+#                                   GPU driver check (stops, installs nothing), Docker, age, Ollama
 #   vm.sh models <model>...         pull, check 100% on the GPU; <name>-text:<tag> is <name>:<tag> without vision
 #   vm.sh key                       this VM's age key (tmpfs); prints the public key for push
 #   vm.sh stack <cv3|repro>         eval stack eaka-<set>: image, accounts, corpus
@@ -50,10 +51,28 @@ EOF
   exit 1
 }
 
-gpu_check() {  # first step of setup: the image must bring a driver for this GPU; nothing is installed here
+freeze_apt() {  # first step of setup: nothing upgrades a package during the rental. On 2026-12-12
+  # unattended-upgrades took the NVIDIA libraries from 595.99.02 to 595.112.07 mid-rental; the loaded
+  # kernel module stayed 595.99, so nvidia-smi failed (NVML version mismatch) and seal stopped.
+  local i held
+  systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service 2> /dev/null || true
+  for i in $(seq 1 60); do  # an upgrade already running holds the dpkg lock: let it finish, not kill it
+    pgrep -f 'bin/unattended-upgrade|apt.systemd.daily|/usr/bin/dpkg ' > /dev/null || break
+    [ "$i" = 1 ] && echo "waiting for a running apt / dpkg to finish (at most 10 min)"
+    sleep 10
+  done
+  held=$(dpkg-query -W -f '${Package} ${db:Status-Abbrev}\n' '*nvidia*' 2> /dev/null | awk '$2 ~ /^[hi]i/ {print $1}') || true
+  [ -z "$held" ] || xargs apt-mark hold <<< "$held" > /dev/null
+  echo "apt timers off; held: $(apt-mark showhold | tr '\n' ' ')"
+}
+
+gpu_check() {  # in setup, after freeze_apt: the image must bring a driver for this GPU; nothing is installed here
   local line name driver cap memory need=550  # Ollama's floor (docs.ollama.com/gpu)
-  line=$(nvidia-smi --query-gpu=name,driver_version,compute_cap,memory.total --format=csv,noheader 2> /dev/null | head -1) ||
+  line=$(nvidia-smi --query-gpu=name,driver_version,compute_cap,memory.total --format=csv,noheader 2> /dev/null | head -1) || {
+    ! grep -q mismatch <<< "$(nvidia-smi 2>&1)" || { echo "STOP: NVIDIA driver/library version mismatch: the" \
+      "libraries were upgraded under the loaded kernel module. Reboot the VM (the holds stay), then run setup again."; exit 1; }
     driver_help "nvidia-smi does not run: this image has no working NVIDIA driver" 570
+  }
   [ -n "$line" ] || driver_help "nvidia-smi lists no GPU" 570
   IFS=, read -r name driver cap memory <<< "$line"
   driver=${driver// /} cap=${cap// /} memory=${memory# }
@@ -64,6 +83,7 @@ gpu_check() {  # first step of setup: the image must bring a driver for this GPU
 }
 
 setup() {
+  freeze_apt
   gpu_check
   [ -s "$MARK" ] || date +%s > "$MARK"  # the rental's clock starts at the first setup; wipe removes it
   command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh
@@ -273,13 +293,27 @@ headers() {  # phase C (docs/ops/cloud-eval.md, "Rental 3"): retrieval only, the
   done
 }
 
-hardware() {  # what a report names; the digests: floating tags such as pgvector:pg17 move
+hardware() {  # what a report names; the digests: floating tags such as pgvector:pg17 move.
+  # A failed command leaves a WARNING line and the rest still runs (2026-12-12: seal stopped here).
   hostname
-  nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
+  nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2>&1 ||
+    echo "WARNING: nvidia-smi failed (exit $?): the GPU and driver are not as the runs had them"
   lscpu | sed -n 's/^Model name: *//p'
   free -g | awk '/^Mem:/ {print $2 " GiB RAM"}'
-  ollama --version; ollama list
-  git -C "$REPO" rev-parse HEAD; docker image ls --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}'
+  { ollama --version && ollama list; } 2>&1 || echo "WARNING: ollama failed (exit $?)"
+  git -C "$REPO" rev-parse HEAD
+  docker image ls --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}' 2>&1 || echo "WARNING: docker image ls failed (exit $?)"
+}
+
+gpu_ready() {  # gpu_ready <model>: the driver answers and the model runs 100% on the GPU (held-out v5)
+  local smi ps
+  smi=$(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>&1) ||
+    { echo "GPU check: nvidia-smi fails: $smi"; return 1; }
+  curl -sf "http://$OLLAMA_HOST/api/generate" -d "{\"model\": \"$1\", \"prompt\": \"\"}" > /dev/null ||
+    { echo "GPU check: Ollama does not load $1"; return 1; }
+  ps=$(ollama ps 2>&1) || { echo "GPU check: ollama ps fails: $ps"; return 1; }
+  grep -q "^$1 .*100% GPU" <<< "$ps" || { echo "GPU check: $1 is not 100% on the GPU:"; echo "$ps"; return 1; }
+  echo "GPU check: $smi; $1 100% GPU"
 }
 
 heldout() {  # held-out v5 (docs/ops/heldout-v5.md): the owner never sees a question, an answer or gold
@@ -300,6 +334,8 @@ heldout() {  # held-out v5 (docs/ops/heldout-v5.md): the owner never sees a ques
     grep -qx "${kv%%=*}" <<< "$FLAGS" || { echo "$spec: ${kv%%=*} is not a setting of $OVERLAY"; exit 1; }
   done
   docker inspect eaka-cv3-api-1 > /dev/null 2>&1 || { echo "run stack cv3 first"; exit 1; }
+  gpu_ready "${settings[0]}" || { echo "STOP: no question asked, and the workbook not decrypted unless an" \
+    "earlier try did. Fix the GPU first (docs/ops/heldout-v5.md, Failures)."; exit 1; }
   install -d -m 700 "$W/private" "$W/out/heldout"
   if [ ! -f "$book" ]; then  # a run the infrastructure stopped resumes: --resume asks only the rest
     age -d -i "$W/vm.key" -o "$book" "$1"
@@ -312,6 +348,8 @@ sys.exit(f"reference dates {sorted(dates)}: only 2026-12-15 and 2027-01-15 run" 
   fi
   for d in 2026-12-15 2027-01-15; do
     SET=$set run_one cv3 "$d" "heldout-$name" "${settings[@]}"
+    gpu_ready "${settings[0]}" || { echo "STOP after $d: its answers stay in out/ for seal, nothing is" \
+      "graded, and the report says the GPU failed (docs/ops/heldout-v5.md, Failures)."; exit 1; }
     files+=("/out/cv3-heldout-$name-$d.json")
   done
   {
@@ -327,7 +365,8 @@ sys.exit(f"reference dates {sorted(dates)}: only 2026-12-15 and 2027-01-15 run" 
 seal() {
   [[ "$1" =~ ^age1[0-9a-z]{58}$ ]] || { echo "give the owner's age public key"; exit 1; }
   compgen -G "$W/out/*.json" > /dev/null || { echo "no results in $W/out: run batch first"; exit 1; }
-  hardware > "$W/out/vm.txt"
+  hardware > "$W/out/vm.txt" || true  # a hardware failure never stops seal: it warns, then seals
+  if grep '^WARNING' "$W/out/vm.txt" >&2; then echo "WARNING: out/vm.txt is incomplete (above); sealing anyway" >&2; fi
   tar -czf - -C "$W" out | age -r "$1" -o "$W/results.tar.gz.age"
   sha256sum "$W/results.tar.gz.age"
 }

@@ -1,5 +1,16 @@
 # Project Status
 
+## First v5 rental postponed; vm.sh guards the GPU -- 2026-12-12
+
+- **Held-out v5 did not run.** unattended-upgrades upgraded the NVIDIA packages from 595.99.02 to 595.112.07 mid-rental, under the 595.99 kernel module: `nvidia-smi` failed and `seal` stopped. The dev results were sealed by hand and pulled.
+- **`vm.sh` for the next rental:**
+  - `setup` first turns off the apt timers and unattended-upgrades and holds every `*nvidia*` package; a mismatch already present stops it with "reboot";
+  - `heldout` checks `nvidia-smi` and `100% GPU` in `ollama ps` before decrypting the workbook and after each reference date, and stops on a failure;
+  - `seal` prints the hardware lines that fail as `WARNING` and seals anyway.
+- **Dev runs graded:** corpus v3 `final` = `final2` 52 / 14 / 14 / 0 / 0, `base` 47 / 19 / 14 / 0 / 0; repro 10 / 1 / 0 and 8 / 3 / 0.
+  - The same first drafts in all three runs, and the same as rental 3's base. The split did not occur (DEC-056).
+  - `final` against `base` differs only by the 7 items of DEC-055's replay, false refusal to correct.
+
 ## Held-out v5 lock committed -- 2026-12-12
 
 - **`docs/eval/heldout-v5.lock`:** 80 items, the workbook's sha256, the test team's X25519 key, the configuration of DEC-055, frozen 2026-12-12. It sits on top of the grader fixes (#120, #121), and the VM checks out its commit.

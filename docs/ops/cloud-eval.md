@@ -24,6 +24,9 @@ Rental 1 ran (a) on 2026-12-10, and rental 2 ran (b) the same day: see "Rental 1
   - The RTX 50xx needs CUDA 12.8, whose Linux driver floor is 570.26 (CUDA release notes).
   - Ollama lists the RTX 5080 (compute 12.0) and needs a driver of 550 or newer (docs.ollama.com/gpu).
   - `vm.sh setup` runs `nvidia-smi` before anything else. With no driver, no GPU listed or a driver older than 570, it stops and prints what to do. It never installs a driver. Ask EzyCloudX for an image with the driver before renting.
+  - **No package changes during the rental (2026-12-12):** before that check, `setup` stops and disables the apt-daily timers and `unattended-upgrades`, waits for an upgrade already running to finish, and holds every installed `*nvidia*` package (`apt-mark hold`).
+    - Why: in the first held-out v5 rental, unattended-upgrades upgraded `nvidia-driver-595-open`, `libnvidia-*` and `nvidia-utils` from 595.99.02 to 595.112.07 mid-rental. The loaded kernel module stayed 595.99, so `nvidia-smi` failed ("Driver/library version mismatch", exit 18) and `seal` stopped.
+    - If the mismatch is already there at `setup`, it stops and says to reboot; the holds stay.
 - **No NVIDIA Container Toolkit:** Ollama runs on the host, and no container uses the GPU.
 - **RAM:** the two stacks plus Ollama's prompt cache, which grows in host RAM up to 8 GiB (`docs/design/s3-q35-candidate.md`), fit in 28 GB.
 
@@ -79,7 +82,7 @@ Host eaka-gpu-root
 | 2 | owner | `ssh eaka-gpu`, then `sudo -i` | |
 | 3 | VM, root | Give root the same key, for push and pull: `install -d -m 700 /root/.ssh && cat /home/$SUDO_USER/.ssh/authorized_keys >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys`. Check with `ssh eaka-gpu-root true` from the owner's machine. | 1 min |
 | 4 | VM, root | `git clone https://github.com/NQThai-7803/enterprise-ai-knowledge-assistant eaka && cd eaka && git checkout <commit>` | 1 min |
-| 5 | VM | `bash scripts/cloud/vm.sh setup` (GPU check first, then Docker, age, Ollama 0.40.15) | 5 min |
+| 5 | VM | `bash scripts/cloud/vm.sh setup` (apt frozen and NVIDIA packages held, GPU check, then Docker, age, Ollama 0.40.15) | 5 min |
 | 6 | VM | `bash scripts/cloud/vm.sh models qwen3.5-text:4b` | 3-5 min |
 | 7 | VM | `bash scripts/cloud/vm.sh key` prints `age1…` | |
 | 8 | owner | `.\scripts\cloud\cloud-eval.ps1 push -Vm eaka-gpu-root -Recipient age1…` | 1 min |
