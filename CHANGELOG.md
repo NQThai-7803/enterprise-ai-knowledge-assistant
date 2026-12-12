@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### vm.sh: no upgrades during a rental, GPU checks around held-out, seal never stops -- 2026-12-12
+
+- **Fixed:** `vm.sh setup` first stops and disables the apt-daily timers and unattended-upgrades, waits for an upgrade already running, and holds every installed `*nvidia*` package. On 2026-12-12 unattended-upgrades took the NVIDIA libraries to 595.112.07 under the 595.99 kernel module mid-rental. A mismatch already present stops `setup` with "reboot".
+- **Added:** `vm.sh heldout` checks `nvidia-smi` and `100% GPU` in `ollama ps` (`gpu_ready`) before decrypting the workbook, and again after each reference date. A failure stops it: before, nothing of v5 is touched; after a date, nothing is graded.
+- **Fixed:** `vm.sh seal` no longer stops at a failing hardware command. The line becomes a `WARNING` in `vm.txt` and on the screen, and the results are sealed.
+- **Recorded:** the first v5 rental's dev runs, graded, and their draft identity under DEC-056 (`docs/ops/heldout-v5.md`, DECISIONS.md).
+
 ### Held-out v5 lock -- 2026-12-12
 
 - **Added:** `docs/eval/heldout-v5.lock`: the test team's count (80), workbook sha256 and X25519 `age1…`, the configuration of DEC-055 (`final`, the four Việc 9 flags), frozen 2026-12-12. Committed on its own, last, so `git log -1 -- docs/eval/heldout-v5.lock` is the commit the VM checks out.

@@ -108,10 +108,11 @@ The report quotes it whole. It holds no question, answer or gold.
    - it ran on this VM already;
    - an argument is missing or malformed;
    - `out/` holds another run's results, which `seal` would hand to the test team;
-   - or a setting is not one `compose.cloud-eval.yaml` lists.
+   - or a setting is not one `compose.cloud-eval.yaml` lists;
+   - or the GPU check fails, **before the workbook is decrypted**: `nvidia-smi` errors, or the final configuration's model, once loaded, is not `100% GPU` in `ollama ps`. Nothing of v5 is touched.
 2. **It decrypts the workbook into tmpfs with the VM key, deletes the `.age` file and checks the sha256.** A mismatch deletes the workbook and stops.
 3. **It imports the workbook into a set file** in `out/heldout/` with the checks above, and stops if any item has another reference date.
-4. **It asks every item once, with the final configuration,** one reference date at a time (`run_one`: the api recreated with the settings, connection resets resumed with `--resume`).
+4. **It asks every item once, with the final configuration,** one reference date at a time (`run_one`: the api recreated with the settings, connection resets resumed with `--resume`). **The GPU check runs again after each reference date**; a failure stops before the next date and before grading.
 5. **It grades on the VM** and writes `heldout-public.txt`: counts overall, per group and per trait, the DEC-044 note, the IDs of uncited sentences labelled verified, and the count and IDs of `number_word` items, after the hardware lines.
    - **`number_word`:** a conflicting value, a required value counted as stated, or an answer value excused by the question, that only a number written in words gives. "năm" is five or a year with the same diacritics, and the grader does not guess which. The test team reads these items by hand in the sealed results (`graded.json`, field `number_word`).
    - **Read by hand as well (owner, 2026-12-12): every item graded wrong or false refusal.** The grader compares units without diacritics, for digits and words alike: "2 dòng" reads as 2 đồng, "ba quy định" as 3 quý. So an automatic grade can be wrong. The grader code is not changed for v5.
@@ -124,7 +125,26 @@ The report quotes it whole. It holds no question, answer or gold.
   - **An INFRA_ERROR stops the run at that item.** The api answered with an error status, and the screen shows the item ID, the status and the API's error code, never the question.
   - Once the stack is fixed, the same command asks that item again.
   - An item still failing when the owner stops is graded `infra` and reported as such.
+- **The GPU check fails after a reference date:** that date's answers stay in `out/`, and nothing is graded. `seal` still seals them for the test team: a hardware command that fails leaves a `WARNING` line in `vm.txt` and on the screen, and never stops `seal`. A driver/library mismatch needs a reboot, which empties tmpfs: the VM is lost (below). The report says it happened.
 - **The VM lost** (tmpfs gone): no partial result is used. A new run needs the team to encrypt again to a new VM's key. That is their decision, and the report says it happened.
+
+## 2026-12-12: the first v5 rental, postponed before held-out
+
+- **Held-out v5 was not run:** the rental stopped before `vm.sh heldout`, so nothing of v5 was decrypted or asked.
+- **Why:** unattended-upgrades upgraded the NVIDIA packages from 595.99.02 to 595.112.07 during the rental, under the loaded 595.99 kernel module. `nvidia-smi` then failed, and `vm.sh seal` stopped at its hardware lines; the dev results were sealed by hand. `setup`, `heldout` and `seal` were changed for the next rental (`docs/ops/cloud-eval.md`, "Driver").
+- **The dev runs (`final`, `base`, `final2`) ran and were graded** (`$P/cloud-eval/heldout-v5-dev`):
+
+  | Set | Run | Correct | False refusal | Wrong | False answer | Leak |
+  |---|---|---|---|---|---|---|
+  | corpus v3 dev | `final`, `final2` | 52 | 14 | 14 | 0 | 0 |
+  | corpus v3 dev | `base` | 47 | 19 | 14 | 0 | 0 |
+  | `repro_hv4_dev` | `final`, `final2` | 10 | 1 | 0 | 0 | 0 |
+  | `repro_hv4_dev` | `base` | 8 | 3 | 0 | 0 | 0 |
+
+  - `final` and `final2` have the same category on every item. `final` against `base`: DEV3-003, 034, 043, 045, 051, RH-010 and RH-011 go from false refusal to correct, the 7 items of DEC-055's replay; nothing else changes.
+  - `draft_identity.py`: the same prompt and the same first draft on all 80 corpus v3 items, `final` against `final2` and `final2` against `base`. The reading under DEC-056 is in DEC-056.
+  - Per-item time: median 1.1-1.3 s in each run, as in rental 3: the runs used the GPU.
+- **The next rental is a new VM:** it runs the dev batch again before held-out, and held-out v5 is read against those runs (DEC-016, DEC-056).
 
 ## The report
 

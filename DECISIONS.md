@@ -1578,3 +1578,9 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
     - **Place, through another start-up state:** `final2`, because held-out v5 is not the first run either.
     - In rental 3, that difference of state changed the category of 1 item in 91 (DEV3-053).
     - The report says which case occurred and which run it reads against.
+  - **First v5 rental, 2026-12-12 (postponed before held-out; dev runs only, `docs/ops/heldout-v5.md`):**
+    - `final`, `base` and `final2` have the same prompt and the same first draft on all 80 corpus v3 items. The split did not occur.
+    - All three have rental 3's base drafts: the same first draft as rental 3's base on every item whose prompt is the same (68 of 80), and another first draft than rental 3's v9 on 16 of those 68.
+    - So in this rental neither the settings (`final` carries them) nor running first after Ollama starts (`final2` ran third, after `base`) gave the other drafts. What put rental 3's later configurations in another state is not known.
+    - By the rule, `final2` matches `final`, the "settings" case, read against either. With identical drafts, `final` against `base` shows the settings alone: 7 false refusals become correct, nothing else changes.
+    - The next rental reruns the dev batch on its own VM, and its runs decide again.
