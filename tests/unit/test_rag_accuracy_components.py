@@ -75,12 +75,13 @@ from app.services.grounded_answer_service import (
     _structured_value_repair_generation,
 )
 
-# Việc 9 validator flags a SimpleNamespace settings stub must carry, off.
+# Việc 9 (and L17) validator flags a SimpleNamespace settings stub must carry, off.
 VIEC9_OFF = dict.fromkeys(
     (
         "rag_polarity_topic_sentences_enabled",
         "rag_grounding_word_pairs_enabled",
         "rag_numbers_question_premise_enabled",
+        "rag_claim_numbers_in_evidence_enabled",
     ),
     False,
 )

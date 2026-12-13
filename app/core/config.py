@@ -234,6 +234,10 @@ class Settings(BaseSettings):
     rag_question_person_cues_enabled: bool = True
     # two word pairs of a claim found in its evidence are a grounded signal (DEC-042 v2 piece);
     rag_grounding_word_pairs_enabled: bool = True
+    # L17 (2026-12-13, off until measured): every number of the answer must be in a cited source,
+    # not just one of them; one the answer repeats from the question must meet every bound of
+    # its unit in the cited sources;
+    rag_claim_numbers_in_evidence_enabled: bool = False
     # Việc 10, simple path, measured on a rented GPU (today's behaviour by default):
     # (a) packing: sources in the prompt, and chunks of one document among them
     # (RAG_PROMPT_CHUNK_SELECTION=per_document_3 still allows at least 3);

@@ -2,7 +2,8 @@
 
 usage: python scripts/diagnostics/replay_claims.py --set <set.yaml> --trace <a.jsonl>[,<b.jsonl>]
        python scripts/diagnostics/replay_claims.py --rules --set <set.yaml>
-           --trace <simple_trace-...-YYYY-MM-DD.jsonl>[,...] [--fix <flag>]... [--out <json>]
+           --trace <simple_trace-...-YYYY-MM-DD.jsonl>[,...] [--fix <flag>]... [--off <flag>]...
+           [--out <json>]
 
 Without --rules (Việc 8, 2b): the claim validator with RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED off
 and on, and the drafts whose status changes. For each draft that reached the claim validator (it
@@ -11,9 +12,10 @@ them, from the recorded sources. The replay with the flag off must give the reco
 (checked). A draft whose status changes is graded on its own text with the grader's value test.
 
 --rules (Việc 9): every recorded draft of every item goes through _simple_validate's checks in
-its order, with the default settings and each --fix flag on (a Settings field, e.g.
-rag_simple_...): sentinel, shown instructions, refusal_text, citation_missing, claim relevance
-(the similarities the run recorded; a claim the run did not measure counts as unmeasured),
+its order, with the default settings, each --fix flag on and each --off flag off (a Settings
+field, e.g. rag_simple_...; --off replays a run made before a flag's default changed):
+sentinel, shown instructions, refusal_text, citation_missing, claim relevance (the similarities
+the run recorded; a claim the run did not measure counts as unmeasured),
 citation labels, then the claim validator with the rule that decided. Each draft is graded as if
 it were the answer (corpus_v3_dev.grade_item, its markers as citations): right, wrong, or either
 (a refusal is correct too). A draft with no marker is graded on its content, each claim cited
@@ -543,7 +545,7 @@ def graded_otherwise(args: argparse.Namespace, rows: Sequence[Mapping[str, Any]]
 def rules_main(args: argparse.Namespace) -> int:
     if args.out is not None and args.out.resolve().is_relative_to(ROOT):
         raise SystemExit("--out must be outside the repository: the detail holds drafts")
-    overrides = {name: True for name in args.fix or ()}
+    overrides = {name: True for name in args.fix or ()} | {name: False for name in args.off or ()}
     settings = Settings(_env_file=None, **overrides)
     note_rules()
     items = cv3.load_set(args.set)
@@ -553,7 +555,8 @@ def rules_main(args: argparse.Namespace) -> int:
     drafts = result["drafts"]
     mismatched = [f"{d['id']}#{d['attempt']}" for d in drafts if d["recorded"] != d["reason"]]
     summary = {
-        "fix": sorted(overrides),
+        "fix": sorted(args.fix or ()),
+        "off": sorted(args.off or ()),
         "drafts": len(drafts),
         "replayed_outcome_differs_from_recorded": mismatched,
         "rules": rule_table(drafts),
@@ -574,6 +577,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--trace", required=True)
     parser.add_argument("--rules", action="store_true", help="Việc 9: every check, every draft")
     parser.add_argument("--fix", action="append", help="a Settings flag turned on (--rules)")
+    parser.add_argument("--off", action="append", help="a Settings flag turned off (--rules)")
     parser.add_argument(
         "--attach", action="store_true",
         help="a draft with no marker gets supporting sources instead of a retry (--rules)",

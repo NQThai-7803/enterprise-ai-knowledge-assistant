@@ -39,6 +39,7 @@ FLAGS = (
     "rag_numbers_question_premise_enabled",
     "rag_grounding_word_pairs_enabled",
 )
+L17 = "rag_claim_numbers_in_evidence_enabled"  # the L17 fix, off by default
 COMBOS = {
     "all off": dict.fromkeys(FLAGS, False),
     "all on": dict.fromkeys(FLAGS, True),
@@ -115,7 +116,8 @@ CASES = [
     ),
 ]
 
-# Open on 2026-12-13 under all six combinations alike, so no flag causes them (phase B, TASKS.md):
+# Open on 2026-12-13 under all six combinations alike, so no flag causes them (phase B, TASKS.md);
+# closed with RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED (L17), still open with it off, its default:
 KNOWN_GAPS = {
     # the claim validator reads an answer of two parts as one: a supported part carries the other,
     # whose number no source gives (each part alone is CONTRADICTED)
@@ -165,16 +167,23 @@ def outcome(question: str, answer: str, combo: dict[str, bool]) -> tuple[Groundi
     return result.grounding_status, result.assistant_message.content
 
 
+@pytest.mark.parametrize("l17", [False, True], ids=["l17 off", "l17 on"])
 @pytest.mark.parametrize("combo", list(COMBOS))
 @pytest.mark.parametrize(
     ("case", "question", "answer", "invented"), CASES, ids=[c[0] for c in CASES]
 )
 def test_an_invented_number_is_blocked(
-    request: pytest.FixtureRequest, combo: str, case: str, question: str, answer: str, invented: str
+    request: pytest.FixtureRequest,
+    l17: bool,
+    combo: str,
+    case: str,
+    question: str,
+    answer: str,
+    invented: str,
 ) -> None:
-    if case in KNOWN_GAPS:
+    if case in KNOWN_GAPS and not l17:
         request.applymarker(pytest.mark.xfail(strict=True, reason=KNOWN_GAPS[case]))
-    status, content = outcome(question, answer, COMBOS[combo])
+    status, content = outcome(question, answer, {**COMBOS[combo], L17: l17})
     # the number alone, not a digit run inside another number
     assert not re.search(rf"(?<![\d.,]){re.escape(invented)}(?![\d]|[.,]\d)", content), (
         case,
@@ -205,8 +214,11 @@ TRUE_ANSWERS = [
 ]
 
 
+@pytest.mark.parametrize("l17", [False, True], ids=["l17 off", "l17 on"])
 @pytest.mark.parametrize("combo", list(COMBOS))
 @pytest.mark.parametrize(("question", "answer"), TRUE_ANSWERS)
-def test_the_sources_own_number_is_answered(combo: str, question: str, answer: str) -> None:
-    status, _ = outcome(question, answer, COMBOS[combo])
+def test_the_sources_own_number_is_answered(
+    l17: bool, combo: str, question: str, answer: str
+) -> None:
+    status, _ = outcome(question, answer, {**COMBOS[combo], L17: l17})
     assert status == GroundingStatus.ANSWERED, (question, combo)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import operator
 import re
 import unicodedata
 from collections.abc import Iterator, Sequence
@@ -1440,6 +1441,11 @@ def _validate_answer_against_evidence(
         if question and not is_yes_no and get_settings().rag_numbers_question_premise_enabled
         else folded_answer,
         folded_evidence,
+    ):
+        return ClaimEvidenceStatus.CONTRADICTED
+
+    if get_settings().rag_claim_numbers_in_evidence_enabled and _number_missing_from_evidence(
+        question=question, answer=folded_answer, evidence=folded_evidence
     ):
         return ClaimEvidenceStatus.CONTRADICTED
 
@@ -3052,6 +3058,68 @@ def _without_question_premises(*, question: str, answer: str, evidence: str) -> 
         if stated and all(met(number, bound) for met, bound in stated):
             answer = answer.replace(match.group(0), " ", 1)
     return answer
+
+
+# L17: a bound a cited source states on a value ("toi da 5.000.000 dong"), any unit.
+_SOURCE_BOUND_RE = re.compile(
+    r"\b(tren|vuot|hon|tu|toi thieu|it nhat|duoi|toi da|khong qua|den)\s+"
+    r"(\d+(?:[.,]\d+)*)\s*(%|[^\W\d_]+)"
+)
+_SOURCE_BOUND_MET = {
+    "tren": operator.gt,
+    "vuot": operator.gt,
+    "hon": operator.gt,
+    "tu": operator.ge,
+    "toi thieu": operator.ge,
+    "it nhat": operator.ge,
+    "duoi": operator.lt,
+    "toi da": operator.le,
+    "khong qua": operator.le,
+    "den": operator.le,
+}
+_CITATION_LABEL_RE = re.compile(r"\[\s*(?:source_)?\d+\s*\]")
+# a list item's number ("1. ", "2) ") where a line or a sentence starts
+_LIST_NUMBER_RE = re.compile(r"(?:^|(?<=[\n.:;!?])\s*)\d{1,2}[.)](?=\s)")
+
+
+def _number_missing_from_evidence(*, question: str | None, answer: str, evidence: str) -> bool:
+    """L17 (RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED): True when a number of the folded answer is
+    in no cited source. _numbers_are_contradicted fails an answer only when none of its numbers
+    is there, so a right part let an invented one through, and it reads "8.000.000" and
+    "5.000.000" alike. Numbers are compared by value ("03" is 3), units aside; dates and clock
+    times are left to their own rules. A number the answer repeats from the question passes
+    unless it falls outside the bounds of its unit in every cited sentence about the question
+    (one sharing a word pair with it) that states such bounds: "toi da 5.000.000 dong" fails
+    9.000.000 dong; "den 20%" and "tren 20%" are two bands, and 25% is in the second; "it nhat
+    7 ngay" to book a ticket is no bound on the days of a trip."""
+    in_evidence = {number for number, _ in _subject_values(evidence)}
+    in_question = {number for number, _ in _subject_values(question)} if question else set()
+    words = re.findall(r"[^\W\d_]+", fold_text(question or ""))
+    pairs = {
+        f" {a} {b} "
+        for a, b in zip(words, words[1:], strict=False)
+        if not {a, b} <= _GROUNDING_PAIR_FILLERS
+    }
+    bands = [  # per sentence about the question: (met, bound, unit) of each bound it states
+        [(_SOURCE_BOUND_MET[word], _number_key(value), unit) for word, value, unit in found]
+        for sentence in re.split(r"(?<=[.!?;])\s+|\n+", evidence)
+        if (found := _SOURCE_BOUND_RE.findall(sentence))
+        and any(pair in f" {' '.join(re.findall(r'[^\W\d_]+', sentence))} " for pair in pairs)
+    ]
+    claim = _LIST_NUMBER_RE.sub(" ", _CITATION_LABEL_RE.sub(" ", _CLOCK_VALUE_RE.sub(" ", answer)))
+    for number, unit in _subject_values(claim):
+        if number in in_evidence:
+            continue
+        if number not in in_question:
+            return True
+        stated = [
+            kept
+            for band in bands
+            if (kept := [(met, b) for met, b, u in band if u == unit and b is not None])
+        ]
+        if stated and not any(all(met(number, b) for met, b in band) for band in stated):
+            return True
+    return False
 
 
 def _numbers_are_contradicted(answer: str, evidence: str) -> bool:
