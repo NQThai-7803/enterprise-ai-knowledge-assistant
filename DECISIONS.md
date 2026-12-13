@@ -1614,6 +1614,10 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - **No leak, so no release blocker** (DEC-026).
   - **Read against `final2` of the same rental** (DEC-056): 52 / 14 / 14 / 0 / 0 on corpus v3 dev. On the totals, v5 is not below dev on any count.
   - **The test team's reading fills the report's second column when it arrives.** It covers grader errors only (`unit`, `number_word`), by item ID with the reason.
+  - **The reading, 2026-12-13:**
+    - There was no grader error. After reading the counts are 61 / 12 / 7 / 0 / 0, unchanged.
+    - Two errors in the test team's own gold, HO5-024 (wrong → correct) and HO5-044 (correct → wrong), go in opposite directions and cancel out. They are outside the rule.
+    - The mechanisms the team reports are in the report and in phase B (`TASKS.md`).
 - **v5 is spent,** as v3.1 was (DEC-040).
   - It is not run again, and no change is designed or tuned on it (DEC-012).
   - The next independent measurement needs held-out v6.
@@ -1660,6 +1664,15 @@ Each one can still be set to `false`.
     - Its rollback is the current image.
   - A cloud-eval `base` (a configuration without settings) now carries the four flags. The base from before DEC-058 needs the four set to `false`.
 - **Rollback without a new image:** set the four to `false` in the stack's `.env`, then recreate the api and the workers.
+- **Checked 2026-12-13, before the pilot update (owner): no flag lets an invented number through.** Test: `tests/unit/test_invented_numbers_blocked.py`, on the whole simple path with invented items.
+  - **Combinations:** all four flags off, all four on, and each one on alone. All six give the same result on every case.
+  - **Blocked:** a number that no source gives, in an answer of one part, in six cases (an amount with and without its unit, days, a percentage, a count, and a bare number). In each, the true answer is answered.
+  - **Passes under every combination, so the flags are not the cause:**
+    - an invented number in one part of a two-part answer whose other part is supported, whichever part it is. The claim validator reads the two parts as one, and each part alone is CONTRADICTED.
+    - a number the answer repeats from the question, past the source's bound in another sentence.
+
+    These cases are strict xfail and listed in phase B (`TASKS.md`).
+  - **No flag is turned off for the pilot.**
 - **The unit tests that followed the old defaults** (7, all caused by the flags; they pass with the four set to `false`):
   - **Five test a rule without its later fix:** `test_validator_v2.py` (3) and `test_viec8_accuracy.py` (1), where the polarity topic sentences or the word pairs now also fix the misfire, and `test_simple_answer_mode.py` (1). They now pin the Việc 9 flags they need to `false`.
   - **Two rollback paths were not measured with the flags:**
