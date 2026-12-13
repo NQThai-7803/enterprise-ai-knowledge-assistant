@@ -1,5 +1,18 @@
 # Project Status
 
+## DEC-058: the four Việc 9 flags on by default -- 2026-12-13
+
+- **On by default** in `app/core/config.py` and `.env.example`:
+  - `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`;
+  - `RAG_QUESTION_PERSON_CUES_ENABLED`;
+  - `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`;
+  - `RAG_GROUNDING_WORD_PAIRS_ENABLED`.
+- **Basis:**
+  - rental 3's two jobs (false refusals −7 / −8, false answers + wrong a tie, leaks 0);
+  - the dev runs of 2026-12-12 and 2026-12-13: with the same drafts, exactly the 7 replayed items go from false refusal to correct, and nothing else changes;
+  - held-out v5: 61 / 12 / 7 / 0 / 0.
+- **The pilot** still runs `demo-6d3e1f5`. The owner updates it before 2026-12-17; the rollback is that image.
+
 ## Held-out v5 ran: 61 / 12 / 7 / 0 / 0 of 80 -- 2026-12-13
 
 - **Held-out v5 ran once** on the lock's commit `da57040`, with DEC-055's configuration, on a rented RTX 5080 VM.

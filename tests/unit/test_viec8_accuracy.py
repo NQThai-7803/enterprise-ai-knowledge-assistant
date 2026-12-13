@@ -14,6 +14,7 @@ from app.chat.models import GroundingStatus
 from app.chat.output_safety import reveals_instructions, strip_active_markup
 from app.chat.prompt_builder import build_simple_grounded_prompt, build_simple_system_prompt
 from app.citations.models import PromptSourceRegistry
+from app.core.config import Settings
 from app.observability.metrics import GLOBAL_METRICS
 from app.retrieval.subclaims import answer_parts
 from app.services import claim_evidence_validation_service as validation
@@ -97,7 +98,12 @@ def _status(answer: str, evidence: str, **flags: bool) -> bool:
         )
 
 
-def test_polarity_reads_the_supporting_sentence_with_the_flag() -> None:
+def test_polarity_reads_the_supporting_sentence_with_the_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Việc 9's topic sentences (on by default, DEC-058) also fix this misfire: off here.
+    old = Settings(_env_file=None, rag_polarity_topic_sentences_enabled=False)
+    monkeypatch.setattr(validation, "get_settings", lambda: old)
     claim = "Nhan vien moi phai hoan thanh khoa an toan trong tuan dau."
     assert _status(claim, SOURCE_WITH_CUES)  # a "khong yeu cau" elsewhere in the chunk
     assert not _status(claim, SOURCE_WITH_CUES, polarity_evidence_sentence=True)

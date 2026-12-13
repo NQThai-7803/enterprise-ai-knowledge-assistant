@@ -299,11 +299,17 @@ def test_s1_an_unverified_part_is_never_a_claim_marked_or_not() -> None:
     assert _simple_split_absences(fact, question=q)[1] == (fact,)
 
 
-def test_s1_an_answer_of_unverified_parts_only_is_no_answer_without_a_retry() -> None:
+def test_s1_an_answer_of_unverified_parts_only_is_no_answer_without_a_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     marked = f"{UNVERIFIED}: tai trong cua xe [SOURCE_1]."
     result, llm = _ask(marked, **S1)
     assert result.grounding_status == GroundingStatus.NO_ANSWER and llm.calls == 1
     assert GLOBAL_METRICS.answer_branch_counts()["simple_no_answer_refusal_text"] == 1
+    # Flag off, as before DEC-058: with the word pairs on, the marked sentence's own pairs
+    # ground it as a claim, and nothing is retried. S1 off with the pairs on was not measured.
+    old_rules = Settings(_env_file=None, rag_grounding_word_pairs_enabled=False)
+    monkeypatch.setattr(validation, "get_settings", lambda: old_rules)
     _, old = _ask(marked, marked)  # flag off: the marked sentence is a claim and is retried
     assert old.calls == 2
 

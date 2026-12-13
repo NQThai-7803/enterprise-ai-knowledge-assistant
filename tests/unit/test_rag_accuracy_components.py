@@ -662,7 +662,13 @@ def test_question_analysis_does_not_read_public_ai_as_vietnamese_who() -> None:
     assert analysis.asks_for_person is False
 
 
-def test_structured_policy_repair_copies_sensitive_action_and_reporting_clauses() -> None:
+def test_structured_policy_repair_copies_sensitive_action_and_reporting_clauses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The legacy path, measured without DEC-058's flags: with the person cues on, "... bao ai?"
+    # asks for a person, and this repair declines it.
+    old = Settings(_env_file=None, rag_question_person_cues_enabled=False)
+    monkeypatch.setattr(question_analysis, "get_settings", lambda: old)
     registry = source(
         "Ma nguon phai luu trong kho duoc phe duyet; khong dua ma nguon len kho ca nhan.\n"
         "Bao ngay cho Service Desk va Security Operations khi nghi ngo lo thong tin xac thuc."

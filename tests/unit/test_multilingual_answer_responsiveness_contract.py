@@ -27,11 +27,13 @@ _S01_OPEN = frozenset(
         "K_conditional_requirement",
         "L_unrelated_same_number",
         "M_repaired_claim_recheck",
+        "N_missing_condition",
     }
 )
 # N_missing_condition left this set in FIX 2d: with REL-303 on by default the paraphrased answer
-# cannot be located next to the asked terms, so it is INSUFFICIENT as expected. The missing
-# condition itself is still not detected.
+# could not be located next to the asked terms, so it was INSUFFICIENT as expected. The missing
+# condition itself was never detected, and it is back in the set with DEC-058: the grounding word
+# pairs (on by default) find two pairs of the claim in its evidence, so the claim is SUPPORTED.
 
 
 @pytest.mark.parametrize(

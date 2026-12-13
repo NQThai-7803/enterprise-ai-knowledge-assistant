@@ -221,18 +221,19 @@ class Settings(BaseSettings):
     # Việc 8 proposal 2b, simple path: the polarity rule reads the cited sentence that supports
     # the claim, not the whole chunk (the DEC-042 v2 piece on its own).
     rag_polarity_evidence_sentence_enabled: bool = False
-    # Việc 9, offline replay of the validator on saved drafts (all off by default):
+    # Việc 9, found by offline replay of the validator on saved drafts; on by default since
+    # DEC-058 (rental 3, held-out v5), and false rolls one back:
     # the polarity rule reads only the evidence sentences that share a content word pair with
     # the claim, so a "không yêu cầu" about another topic in a wide chunk is no contradiction;
-    rag_polarity_topic_sentences_enabled: bool = False
+    rag_polarity_topic_sentences_enabled: bool = True
     # a number a claim repeats from a question that is not yes/no passes the number check only
     # when it meets every bound of its unit in the supporting sentence ("trên 10%" for 15%);
-    rag_numbers_question_premise_enabled: bool = False
+    rag_numbers_question_premise_enabled: bool = True
     # a question asks for a person only through a real cue: "AI" in capitals is the acronym,
     # not the question word "ai" (who), and a cue right before "?" ("phê duyệt?") counts;
-    rag_question_person_cues_enabled: bool = False
+    rag_question_person_cues_enabled: bool = True
     # two word pairs of a claim found in its evidence are a grounded signal (DEC-042 v2 piece);
-    rag_grounding_word_pairs_enabled: bool = False
+    rag_grounding_word_pairs_enabled: bool = True
     # Việc 10, simple path, measured on a rented GPU (today's behaviour by default):
     # (a) packing: sources in the prompt, and chunks of one document among them
     # (RAG_PROMPT_CHUNK_SELECTION=per_document_3 still allows at least 3);
