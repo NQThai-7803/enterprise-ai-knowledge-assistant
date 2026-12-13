@@ -14,3 +14,14 @@ The pilot runs DEC-058's configuration: `qwen3.5-text:4b` with the four Việc 9
 | Unit guard | The answer unit guard reads number words without diacritics ("sau ngày" counts as a number of days). Claim validation still runs after it. | Rare: an answer without the number asked for is not retried. | Strict-xfail `test_answer_unit_guard_reads_number_words_with_diacritics`. | After v5, not yet fixed. |
 | Latency | One answer at a time (`--concurrency=1`). The first answer after idle or after `up` is slower. | Warm p50 22 s and p95 46 s. About 30 s more after 30 minutes idle. Questions asked together wait in turn. | `docs/ops/pilot-latency.md`. | Unchanged. `pilot-open.ps1` warms up first. |
 | Measurement | Held-out v5 ran once, on a rented RTX 5080, not on the pilot machine. Small groups have wide intervals. | n/a | `docs/eval/heldout-v5-report.md`, "Limits". | v5 is spent; the next measurement needs v6. |
+
+## Seen in the smoke test, 2026-12-13: for analysis after the pilot
+
+The owner's smoke test on the 10 pilot accounts: 10 of 10 logged in and got answers, 0 leaks. Four answers were wrong. They are **not fixed before the pilot** (owner, 2026-12-13): the same situations are in the pilot script, so pilot users may meet them. The smoke test's chat history was deleted, so there is no trace; after the pilot, ask them again on a dev stack, never on the pilot. Topic and account only, never a question or an answer.
+
+| ID | Topic (document) | Accounts | What the user saw | Group for the analysis |
+|---|---|---|---|---|
+| SMK-1 | Support for buying ergonomic equipment (ND-HR-006, section 6.3) | p01, p02 | A no-answer. Not permissions (owner): p02 answered another question. | False refusal |
+| SMK-2 | Support when a relative dies | p04 | A no-answer. | False refusal |
+| SMK-3 | A gift from a customer | p02 | A no-answer. | False refusal |
+| SMK-4 | Who approves sharing data | p06 | A general answer that names no approver. | Person (the row "Yes/no, person" above) |

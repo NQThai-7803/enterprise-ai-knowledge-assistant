@@ -1,5 +1,10 @@
 # Project Status
 
+## Pilot smoke test -- 2026-12-13
+
+- **The owner's smoke test on the 10 pilot accounts:** 10 of 10 logged in and got answers, 0 leaks.
+- **Four answers for the analysis after the pilot** (`docs/ops/pilot-known-limits.md`, SMK-1 to 4): three false refusals and one person answer that names no approver. Not fixed before the pilot, since the pilot script has the same situations. The test chat history is deleted.
+
 ## L17 fix ready behind a flag, off -- 2026-12-13
 
 - **`RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` (default `false`, DEC-059):** every number of an answer must be in a cited source. A number repeated from the question is checked against the bounds of every cited sentence about it, not only the supporting one.

@@ -95,6 +95,7 @@
     - pgvector hypothesis rejected: on 0.8.6 the same 4 items differ from the local base as on rental 1.
 - **2026-12-16:** the demo runs main with the approved flags; the matrix passes.
 - **Pilot, 2026-12-17 to 23:**
+  - Owner's smoke test, 2026-12-13, on the 10 accounts with DEC-058's flags: 10 of 10 logged in and got answers, 0 leaks. Three false refusals (SMK-1 to 3) and one person answer that names no approver (SMK-4); not fixed before the pilot, listed for the analysis after it in `docs/ops/pilot-known-limits.md`.
   - DONE (PR): stack `eaka-pilot`, 10 pilot accounts, `deploy/pilot/pilot.ps1` and its check (71/71 on 2026-12-04).
   - Access: Tailscale Funnel (DEC-050). `pilot-open.ps1` / `pilot-close.ps1` and `pilot.ps1 host | rotate | lock` DONE (#96).
   - UAT accounts on the pilot: `manager.uat` and `staff.uat` locked, `admin.uat` on its own 30-character password, applied again by `up` and checked by `check` (DEC-050, 2026-12-07). DONE (#98).
