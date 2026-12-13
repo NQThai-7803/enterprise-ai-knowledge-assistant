@@ -1,5 +1,15 @@
 # Project Status
 
+## Held-out v5 ran: 61 / 12 / 7 / 0 / 0 of 80 -- 2026-12-13
+
+- **Held-out v5 ran once** on the lock's commit `da57040`, with DEC-055's configuration, on a rented RTX 5080 VM.
+  - **Automatic grade (official):** 61 correct (76.2%, Wilson 95% 65.9-84.2), 12 false refusals, 7 wrong, 0 false answers, 0 leaks.
+  - **Report:** `docs/eval/heldout-v5-report.md`. Its "after reading" column waits for the test team (grader errors only: `unit`, `number_word`).
+- **Dev runs of the same rental:** `final` 53 / 14 / 13, `base` 47 / 19 / 14, `final2` 52 / 14 / 14.
+  - DEC-056 case "place": `final`, the first run after Ollama starts, drafts like rental 3's base; `base` and `final2` draft like rental 3's v9. Only DEV3-053 changes category.
+  - v5 is read against `final2`.
+- **DEC-057:** v5 is spent, and the next independent measurement needs v6. Phase B priorities: group E (versions), group B (several documents), yes/no, person.
+
 ## Held-out v5 lock committed again -- 2026-12-13
 
 - **`docs/eval/heldout-v5.lock`, `frozen_at` 2026-12-13,** committed on top of #123, so the VM checks out the fixed `vm.sh` (`freeze_apt`, `gpu_ready`, `seal` that warns). It replaces `c00d395`. The sha256, the count, the team's key and the configuration are unchanged: the workbook stays as the team sent it.

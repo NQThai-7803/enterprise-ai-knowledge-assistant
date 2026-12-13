@@ -1,4 +1,6 @@
-# Held-out v5: runbook (prepared 2026-12-10, final configuration 2026-12-11, not run)
+# Held-out v5: runbook (prepared 2026-12-10, final configuration 2026-12-11, ran 2026-12-13)
+
+**Ran once on 2026-12-13: v5 is spent (DEC-057).** The report is `docs/eval/heldout-v5-report.md`.
 
 **What it is:** one independent measurement of the configuration chosen after rental 3 (DEC-055: `qwen3.5-text:4b` with the four Việc 9 flags; its condition checked on 2026-12-11), on questions nobody on the development side has seen. The test team writes held-out v5, encrypts it with age, and receives the detailed results. The owner and the developers never open the questions, the gold or the answers. They get counts, hardware and item IDs only.
 
@@ -160,7 +162,7 @@ The report quotes it whole. It holds no question, answer or gold.
 - **Counts, in two columns: automatic (the grader on the VM, `heldout-public.txt`) and after the test team's reading (step 12):**
   - correct, false refusal, wrong, false answer, leak, infra: overall, per group, per trait;
   - leaks first: any leak is a release blocker (DEC-026);
-  - every item whose category changed on reading, by ID, with the reason (`unit`, `number_word`, `other`);
+  - every item whose category changed on reading, by ID, with the reason. Only grader errors count: `unit` or `number_word` (owner, 2026-12-13). Any other disagreement keeps the automatic category, which is the official number;
   - the `number_word` count and IDs.
 - **Read against the final configuration's dev run in the same rental** (step 5), and beside rental 3's v9 numbers. Never against local runs (DEC-016).
 - **Limits:**
