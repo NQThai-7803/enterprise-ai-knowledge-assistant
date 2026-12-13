@@ -1588,3 +1588,41 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
     - So in this rental neither the settings (`final` carries them) nor running first after Ollama starts (`final2` ran third, after `base`) gave the other drafts. What put rental 3's later configurations in another state is not known.
     - By the rule, `final2` matches `final`, the "settings" case, read against either. With identical drafts, `final` against `base` shows the settings alone: 7 false refusals become correct, nothing else changes.
     - The next rental reruns the dev batch on its own VM, and its runs decide again.
+  - **Second v5 rental, 2026-12-13 (held-out v5 ran after it; `docs/eval/heldout-v5-report.md`):**
+    - **The case is place.**
+      - `final2` matches `base` on every item, in first draft and in category.
+      - `final` has another first draft under an identical prompt on 20 of 91 items: 19 in corpus v3, plus RH-001.
+      - It has another category on 1 item: DEV3-053, correct in `final` and wrong in `base` and `final2`.
+    - **The same split as in rental 3, with the runs' order reversed.**
+      - Where the prompt is the same (62 of 80 corpus v3 items, 9 of 11 repro items), `final` has rental 3's base drafts, and `base` and `final2` have rental 3's v9 drafts.
+      - So in both rentals, the first run after Ollama starts drafts one way and the later runs draft the other way.
+      - On 2026-12-12, all three runs drafted the first way.
+    - **Prompt cache or another start-up state:** restoring a whole prompt from the RAM cache would skip evaluating it, so later runs would be faster.
+      - On the 61 corpus v3 items with one draft in all three runs, `base` and `final2` are not faster than `final`.
+      - The median difference is 0.0 s. `base` was faster on 26 items and slower on 23; `final2` was faster on 23 and slower on 24.
+      - As in rental 3, this is a hint against the prompt cache, not a proof.
+    - **So held-out v5 is read against `final2`** ("another start-up state"): v5 ran after `final2`, on the same Ollama, with the model still loaded. Against `final`, the reading would change by DEV3-053 only.
+    - **`final2` against `base`, with the same drafts on all 91 items:** they differ only on DEC-055's 7 replayed items, each from false refusal to correct, as on 2026-12-12.
+
+## DEC-057 — Held-out v5 ran and is spent; phase B priorities (2026-12-13)
+
+**Written 2026-12-13 from the held-out v5 report** (`docs/eval/heldout-v5-report.md`). The owner confirms it by merging.
+
+- **Held-out v5 ran once, on 2026-12-13.** It used commit `da57040` and DEC-055's configuration, on a rented RTX 5080 VM.
+  - **Automatic grade, the official number:** 61 correct / 12 false refusals / 7 wrong / 0 false answers / 0 leaks, out of 80.
+  - **No leak, so no release blocker** (DEC-026).
+  - **Read against `final2` of the same rental** (DEC-056): 52 / 14 / 14 / 0 / 0 on corpus v3 dev. On the totals, v5 is not below dev on any count.
+  - **The test team's reading fills the report's second column when it arrives.** It covers grader errors only (`unit`, `number_word`), by item ID with the reason.
+- **v5 is spent,** as v3.1 was (DEC-040).
+  - It is not run again, and no change is designed or tuned on it (DEC-012).
+  - The next independent measurement needs held-out v6.
+- **Phase B priorities from v5's group and trait counts (owner, 2026-12-13):**
+  1. **Group E, versions:** 2 of 6 correct, 4 false refusals (dev `final2`: 3 of 6).
+  2. **Group B, several documents:** 7 of 11 correct, 3 wrong (dev: 4 of 11, 5 wrong).
+  3. **yes/no:** 6 of 11 correct, 2 wrong, 3 false refusals (dev: 9 of 16, 5 wrong).
+  4. **person:** 1 of 4 correct, 1 wrong, 2 false refusals (dev: 10 of 13).
+
+  - Only these counts come from v5, and no v5 item is seen. The fixes are found on the dev sets and measured there, by DEC-026.
+  - The groups are small (E has 6 items, person 4), so this order is the owner's choice, not a statistical ranking.
+  - DEC-054's defect catalog (retrieval failures, L14) is unchanged.
+- **Not decided here:** the app defaults of the four flags, which DEC-055 kept `false` until v5 had run.

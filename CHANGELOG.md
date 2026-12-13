@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Held-out v5 report; DEC-057 -- 2026-12-13
+
+- **Added:** `docs/eval/heldout-v5-report.md`, held-out v5's report. It gives the counts, with Wilson 95% intervals, overall, per group and per trait. It also quotes the hardware lines verbatim and holds the dev runs of the same rental and the limits. The "after reading" column waits for the test team.
+- **Recorded:** DEC-056, the 2026-12-13 dev runs (case "place", read against `final2`). DEC-057: v5 ran and is spent, and the phase B priorities follow from its counts.
+- **Changed:** `docs/ops/heldout-v5.md`: the run is recorded, and the reading changes a category only for grader errors (`unit`, `number_word`).
+
 ### Held-out v5 lock committed again -- 2026-12-13
 
 - **Changed (owner):** `docs/eval/heldout-v5.lock` `frozen_at` 2026-12-13, committed on top of #123 so the VM runs the fixed `vm.sh`. Nothing else in the lock changed; the workbook is unchanged.
