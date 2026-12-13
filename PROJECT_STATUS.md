@@ -1,5 +1,10 @@
 # Project Status
 
+## Held-out v5 lock committed again -- 2026-12-13
+
+- **`docs/eval/heldout-v5.lock`, `frozen_at` 2026-12-13,** committed on top of #123, so the VM checks out the fixed `vm.sh` (`freeze_apt`, `gpu_ready`, `seal` that warns). It replaces `c00d395`. The sha256, the count, the team's key and the configuration are unchanged: the workbook stays as the team sent it.
+- **DEC-055, further evidence:** in the first v5 rental's dev runs, `final`, `base` and `final2` drafted alike on all 91 items. With the same drafts, the flags change exactly the 7 replayed items, from false refusal to correct, and nothing else.
+
 ## First v5 rental postponed; vm.sh guards the GPU -- 2026-12-12
 
 - **Held-out v5 did not run.** unattended-upgrades upgraded the NVIDIA packages from 595.99.02 to 595.112.07 mid-rental, under the 595.99 kernel module: `nvidia-smi` failed and `seal` stopped. The dev results were sealed by hand and pulled.

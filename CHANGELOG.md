@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Held-out v5 lock committed again -- 2026-12-13
+
+- **Changed (owner):** `docs/eval/heldout-v5.lock` `frozen_at` 2026-12-13, committed on top of #123 so the VM runs the fixed `vm.sh`. Nothing else in the lock changed; the workbook is unchanged.
+- **Recorded:** DEC-055, further evidence from the first v5 rental's dev runs (identical drafts on all 91 items; the flags change exactly the 7 replayed items). `docs/ops/heldout-v5.md`: why `c00d395` was replaced.
+
 ### vm.sh: no upgrades during a rental, GPU checks around held-out, seal never stops -- 2026-12-12
 
 - **Fixed:** `vm.sh setup` first stops and disables the apt-daily timers and unattended-upgrades, waits for an upgrade already running, and holds every installed `*nvidia*` package. On 2026-12-12 unattended-upgrades took the NVIDIA libraries to 595.112.07 under the 595.99 kernel module mid-rental. A mismatch already present stops `setup` with "reboot".

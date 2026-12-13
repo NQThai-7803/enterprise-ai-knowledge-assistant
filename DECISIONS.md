@@ -1520,6 +1520,10 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
       - Base's validators grade v9's drafts differently from v9's own on 7 items only, the same in both jobs, and every one goes from correct to false refusal: DEV3-003, 034, 043, 045, 051, RH-010 and RH-011. So v9's validators let through only correct answers that base's block.
       - Outside the condition, v9's one other wrong answer is RH-002 in job 2, where base is a false refusal. It is also an identical prompt with a different draft, and base's validators grade it wrong.
     - The condition holds, and v5 may run.
+  - **Further evidence, the first v5 rental's dev runs (2026-12-12, before held-out, `docs/ops/heldout-v5.md`):**
+    - `final`, `base` and `final2` have the same prompt and the same first draft on all 91 items, corpus v3 dev and `repro_hv4_dev` (`draft_identity.py`). So the flags are measured here on identical drafts, with no base split.
+    - Against `base`, `final` changes exactly the 7 items of the replay, each from false refusal to correct: DEV3-003, 034, 043, 045, 051, RH-010 and RH-011. No other item changes: false answers + wrong do not rise (14 on corpus v3 and 0 on repro, for both), and leaks stay 0.
+    - `final2` has the same category as `final` on every item.
   - **The app defaults stay `false` until held-out v5 has run** (DEC-012, DEC-026). The v5 run sets the four flags explicitly, and the pilot is not touched.
 - **Dropped**, each against base in both jobs:
   - **`a`** (6 sources, 3 per document): false answers + wrong +2 / +3. More values reach the prompt (54 items against 51), but the 4B model answers worse with more sources.
