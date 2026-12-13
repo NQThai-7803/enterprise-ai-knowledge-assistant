@@ -135,5 +135,11 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
 - **It runs once, so DEC-027 cannot apply** and the run's own spread is unknown. In this rental, the run's state alone (DEC-056) moved 1 dev item in 80.
 - **The groups are small:** one item is 17 points in group E (6 items) and 25 in person (4). The Wilson intervals above show the range.
 - **The automatic grade compares units without diacritics.** The test team's reading found no such error in v5.
+- **L17, found after the run: the claim validator can let an invented number through** (`TASKS.md`, phase B; DEC-059).
+  - In an answer of two parts, a number that no cited source gives passes when the other part is supported: the validator reads the answer as one.
+  - A number repeated from the question is checked only against the bound in the sentence the claim rests on, not against a bound in another sentence.
+  - v5's numbers were measured with this limit. A wrong answer of this kind counts as wrong, so the counts are right, but the validator did not block it.
+  - Whether HO5-039 is this case is not known: no v5 item was looked at.
+  - The fix is behind `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED`, off by default and off in the pilot.
 - **v5 is spent (DEC-057):** it is not run again, and nothing is designed or tuned on it. The next independent measurement needs held-out v6.
 - **Per-item analysis stays with the test team** (the sealed results). They may report item IDs with a mechanism, never a question or gold.

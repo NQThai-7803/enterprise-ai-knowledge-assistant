@@ -1684,3 +1684,31 @@ Each one can still be set to `false`.
     - The claim leaves out a material condition, and the validator has never detected that.
     - Since FIX 2d, the case passed only because REL-303 could not locate the paraphrased claim. The word pairs now locate it, so the claim is SUPPORTED.
     - The measured runs above show no rise in false answers + wrong, but this is the mechanism to watch.
+
+## DEC-059 — L17: every number of an answer must be in a cited source, behind a flag (2026-12-13)
+
+**Owner request, 2026-12-13: prepared for after the pilot; the pilot is not changed.** The fix is behind `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED`, default `false` (change guard).
+
+- **What it changes in the claim validator**, on every path that calls it:
+  - **Every number of the answer must be in a cited source,** compared by value with the unit ignored ("03" is 3). A number that is in none fails the claim (CONTRADICTED). Before, the number check failed an answer only when none of its numbers was in the evidence, so a supported part carried an invented one.
+  - **A number repeated from the question** passes unless it falls outside the bounds of its unit in every cited sentence that states such bounds and shares a word pair with the question.
+    - All cited sentences are read, not only the supporting one.
+    - Each sentence is a band: "đến 20%" and "trên 20%" both let 25% through.
+    - A bound on another topic ("ít nhất 7 ngày" to book a ticket) does not apply.
+  - **Not checked:** list numbers, citation labels, clock times and dates.
+- **The whole answer is blocked, not just the part (the owner's choice between the two):** the claim retry runs, then the fixed no-answer.
+  - Dropping only the part was not built. The rest would be shown as a complete answer with an asked-for part gone, which is how group B already fails (L15).
+- **Tests:**
+  - With the flag on, #128's three strict xfails pass under all six combinations of the Việc 9 flags. With it off they stay strict xfail.
+  - `tests/unit/test_claim_numbers_in_evidence.py` holds the helper's cases, all invented.
+- **Offline replay, with the rule set before measuring: propose turning it on only if 0 correct items are blocked wrongly.**
+  - **Drafts:** rental 3, both jobs, all seven configurations, and the dev runs of 2026-12-13 (`final`, `base`, `final2`), on corpus v3 dev (both dates) and `repro_hv4_dev`.
+    - In all, 34 runs, 1,826 drafts and 1,547 item runs.
+    - Each run is replayed under its own configuration's four Việc 9 flags (`replay_claims.py --rules`, its new `--off` for `base`, `a`, `b`, `c` and `g`), with the flag off and then on.
+  - **The replay is faithful:** with the flag off, it gives the recorded outcome on all 1,826 drafts. It also gives each run's grade on every item, except 3 in `g`, whose completeness retry is not replayed; those 3 are the same with the flag on.
+  - **First version, where every bound of every cited sentence had to hold: it fails the rule.** It wrongly blocks 1 correct item, DEV3-051, in 7 runs (`v9` j1 and j2, `v9a` j1 and j2, `a` j2, `final`, `final2`). The question's percentage is in the second of two bands, and the first band failed it.
+  - **The version in this record: 0 correct items blocked wrongly, 1 wrong item blocked rightly.**
+    - The wrong item is DEV3-023, in `b` j1 and j2 (wrong → false refusal): its second draft gives an invented number of days next to one the source gives.
+    - The check decided 2 of the 1,826 drafts.
+  - **Reading:** the rule is met. However, the band rule was written after DEV3-051, on the same drafts, so this 0 is not independent. The check also rarely fires on dev.
+- **Proposal:** turn it on after the pilot, once a fresh run confirms it: the next rental's dev runs, flag on against off (DEC-026), with 0 correct items blocked wrongly. It stays off in the pilot (owner).

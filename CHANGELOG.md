@@ -6,6 +6,14 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### L17: every number of an answer in a cited source, behind a flag (DEC-059) -- 2026-12-13
+
+- **Added:** `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED`, default `false`. The claim validator fails a claim when any number in it is in none of its cited sources. A number repeated from the question must fall within the bounds of its unit in at least one cited sentence about the question, and all cited sentences are read. A failure blocks the whole answer.
+- **Tests:** with the flag on, #128's three strict xfails pass (`tests/unit/test_invented_numbers_blocked.py`). New: `tests/unit/test_claim_numbers_in_evidence.py`.
+- **Added:** `replay_claims.py --rules --off <flag>` replays a run made before a flag's default changed.
+- **Measured offline** on 1,826 recorded drafts (rental 3 j1/j2, dev 2026-12-13): 0 correct items blocked wrongly, 1 wrong item blocked rightly. The flag stays off until a fresh run confirms it (DEC-059).
+- **Docs:** L17 is in the limits of `docs/eval/heldout-v5-report.md`. New: `docs/ops/pilot-known-limits.md`, the known-limits table for the pilot report.
+
 ### Held-out v5 reading; invented numbers under the Việc 9 flags -- 2026-12-13
 
 - **Changed:** `docs/eval/heldout-v5-report.md`, the "after reading" column. It holds 61 / 12 / 7 / 0 / 0, since the team found no grader error. The report also records the two gold errors that cancel out (HO5-024, HO5-044) and the mechanisms the team reports.

@@ -80,6 +80,7 @@
     - In an answer of two parts, a part whose number no source gives passes when the other part is supported: the claim validator reads the answer as one, and each part alone is CONTRADICTED.
     - A number the answer repeats from the question is checked only against the supporting sentence's bounds, not against the source's bound in another sentence.
     - This holds with the four Việc 9 flags off, on, and each one on alone. Held-out v5 reported one item with a number that no source gives (HO5-039, a mechanism only).
+    - READY 2026-12-13 (DEC-059): the fix is behind `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED`, off. It checks every number against the cited sources and a number from the question against every cited band. Offline replay on 1,826 drafts: 0 correct items blocked wrongly, 1 wrong item blocked rightly (DEV3-023). Turn it on after the pilot, once a fresh dev run (flag on against off) confirms the 0. Known limits for the pilot report: `docs/ops/pilot-known-limits.md`.
   - **L14, a value left out when the item needs several:** DEV3-006, 040, 041, 053.
     - Larger models do worse exactly here: `qwen3.5-text:9b` and `qwen3:14b` leave a value out on all 4, with every required value in the prompt, where 4B on the same VM is correct.
     - DEV3-040 is also in L1 (the local base leaves one of its two parts out).

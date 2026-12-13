@@ -1,5 +1,14 @@
 # Project Status
 
+## L17 fix ready behind a flag, off -- 2026-12-13
+
+- **`RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` (default `false`, DEC-059):** every number of an answer must be in a cited source. A number repeated from the question is checked against the bounds of every cited sentence about it, not only the supporting one.
+- **#128's three L17 strict xfails pass with it on.**
+- **Offline replay, 34 runs, 1,826 drafts:** 0 correct items blocked wrongly, 1 wrong item blocked rightly (DEV3-023).
+  - A first version blocked DEV3-051 wrongly and was changed: bands are alternatives. So the 0 comes from the same drafts.
+  - It is turned on only after the pilot and a fresh run.
+- **The pilot is unchanged.** Its known limits are in `docs/ops/pilot-known-limits.md`, and L17 is in the limits of the held-out v5 report.
+
 ## Held-out v5 read by hand; invented numbers checked under the flags -- 2026-12-13
 
 - **The test team's reading of v5 found no grader error,** so after reading the counts are 61 / 12 / 7 / 0 / 0, as in the automatic column. Two gold errors of their own (HO5-024, HO5-044) cancel out.
