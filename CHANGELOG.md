@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Pilot smoke test findings recorded -- 2026-12-13
+
+- **Docs:** `docs/ops/pilot-known-limits.md` lists the four wrong answers of the owner's smoke test (SMK-1 to 4: three false refusals, one person answer without the approver) for the analysis after the pilot. No code change; the pilot is unchanged.
+
 ### L17: every number of an answer in a cited source, behind a flag (DEC-059) -- 2026-12-13
 
 - **Added:** `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED`, default `false`. The claim validator fails a claim when any number in it is in none of its cited sources. A number repeated from the question must fall within the bounds of its unit in at least one cited sentence about the question, and all cited sentences are read. A failure blocks the whole answer.
