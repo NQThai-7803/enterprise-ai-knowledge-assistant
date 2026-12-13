@@ -6,6 +6,14 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Held-out v5 reading; invented numbers under the Việc 9 flags -- 2026-12-13
+
+- **Changed:** `docs/eval/heldout-v5-report.md`, the "after reading" column. It holds 61 / 12 / 7 / 0 / 0, since the team found no grader error. The report also records the two gold errors that cancel out (HO5-024, HO5-044) and the mechanisms the team reports.
+- **Added:** `tests/unit/test_invented_numbers_blocked.py`. It runs invented questions and sources through the whole simple path under six combinations of the four Việc 9 flags.
+  - A number that no source gives is blocked in an answer of one part, and the true answer is still answered.
+  - Two gaps are open under every combination, as strict xfail: an invented number in a two-part answer whose other part is supported, and a number repeated from the question past the source's bound.
+- **Recorded:** DEC-057, the reading. DEC-058, the check: no flag lets an invented number through. Phase B gets L15, L16 and L17 (`TASKS.md`).
+
 ### The four Việc 9 flags on by default (DEC-058) -- 2026-12-13
 
 - **Changed:** `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED` and `RAG_GROUNDING_WORD_PAIRS_ENABLED` now default to `true`, in `app/core/config.py` and `.env.example`. Set one to `false` to roll it back.

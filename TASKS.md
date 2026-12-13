@@ -62,7 +62,7 @@
   - First v5 rental 2026-12-12: postponed before held-out (NVIDIA packages upgraded mid-rental, `nvidia-smi` mismatch, `seal` stopped). Dev runs graded; all three runs drafted alike (DEC-056). `vm.sh` fixed: apt frozen and NVIDIA held in `setup`, a GPU check before decrypting and after each date in `heldout`, `seal` warns instead of stopping.
   - 2026-12-13: `docs/eval/heldout-v5.lock` committed again on top of #123 (only `frozen_at` changed), so the VM runs the fixed `vm.sh`; `c00d395` is superseded.
   - DONE 2026-12-13: held-out v5 ran (lock `da57040`): 61 / 12 / 7 / 0 / 0 of 80, automatic and official; read against dev `final2` 52 / 14 / 14 (DEC-056, case "place"). Report `docs/eval/heldout-v5-report.md`; v5 is spent (DEC-057).
-  - NEXT, the test team's reading of the 19 wrong or false-refusal items, grader errors only (`unit`, `number_word`), by ID with the reason, fills the report's second column. As planned on 2026-12-12, the test team reads by hand every item graded wrong or false refusal and every `number_word` item, and sends IDs with both categories; the report has two columns, automatic and after reading (owner, 2026-12-12).
+  - DONE 2026-12-13: the test team's reading of the 19 wrong or false-refusal items found no grader error, so after reading the counts are 61 / 12 / 7 / 0 / 0. Two gold errors of their own (HO5-024, HO5-044) cancel out. Their mechanisms are in the report and below in phase B.
   - The v5 rental runs dev in the order `final`, `base`, `final2` before held-out (DEC-056; owner, 2026-12-11): `final` first, with a cold cache, as held-out v5's questions will be. About 50-60 minutes.
   - DONE 2026-12-11: DEC-055's condition holds (no v9 wrong answer is a draft that base's validators block). The commands are in `docs/ops/heldout-v5-checklist.md`, with a lock template.
 - **After held-out v5, the answer unit guard:** `answer_missing_requested_unit` (`RAG_ANSWER_UNIT_GUARD_ENABLED`, on) reads number words without diacritics, so "sau ngày" counts as a number of days and "bây giờ" as hours. The guard then passes an answer that gives no number; claim validation still runs after it. Known limitation, recorded 2026-12-12; strict-xfail test `test_answer_unit_guard_reads_number_words_with_diacritics`. Fix after v5 so the measured system does not change (owner, 2026-12-12).
@@ -74,6 +74,12 @@
   - **Priorities from held-out v5 (DEC-057, owner 2026-12-13):** group E (versions), group B (several documents), yes/no, person. Fixes are found and measured on the dev sets; no v5 item is seen.
   - DONE 2026-12-13 (DEC-058): DEC-055's four flags are on by default (`app/core/config.py`, `.env.example`). The pilot is updated to that commit by the owner before 2026-12-17 (`build`, `up`, `warmup`, `check -Quick -Matrix`; rollback to image `demo-6d3e1f5`).
   - Retrieval first: the 10 corpus v3 items that fail at retrieval are the same for all three models of rental 2 (groups L8, L9, L10).
+  - **L15, a several-document item that calls the missing part "không có"** (like L1 and L9): the answer uses one source, then says the other part does not exist in the documents. From held-out v5's mechanisms (DEC-057, group B); no v5 item is used.
+  - **L16, a percentage threshold compared wrongly.** From held-out v5's mechanisms (DEC-057).
+  - **L17, an invented number that the validator lets through** (DEC-058; `tests/unit/test_invented_numbers_blocked.py`, strict xfail):
+    - In an answer of two parts, a part whose number no source gives passes when the other part is supported: the claim validator reads the answer as one, and each part alone is CONTRADICTED.
+    - A number the answer repeats from the question is checked only against the supporting sentence's bounds, not against the source's bound in another sentence.
+    - This holds with the four Việc 9 flags off, on, and each one on alone. Held-out v5 reported one item with a number that no source gives (HO5-039, a mechanism only).
   - **L14, a value left out when the item needs several:** DEV3-006, 040, 041, 053.
     - Larger models do worse exactly here: `qwen3.5-text:9b` and `qwen3:14b` leave a value out on all 4, with every required value in the prompt, where 4B on the same VM is correct.
     - DEV3-040 is also in L1 (the local base leaves one of its two parts out).

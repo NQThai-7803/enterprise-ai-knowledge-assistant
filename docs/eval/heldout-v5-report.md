@@ -31,17 +31,17 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
 ## Counts
 
 - **The automatic column is the official number (owner, 2026-12-13).** It is the grade the VM computed (`corpus_v3_dev.py grade`, DEC-044).
-- **The "after reading" column is empty until the test team sends its reading** (step 12 of the runbook).
+- **The "after reading" column is the test team's reading (2026-12-13, step 12 of the runbook):** no grader error was found, so it equals the automatic column.
 - **Leaks first: 0.** There is no release blocker (DEC-026).
 
 | Category | Automatic | Share, Wilson 95% | After reading |
 |---|---|---|---|
-| leak | 0 | 0.0% [0.0, 4.6] | |
-| correct | 61 | 76.2% [65.9, 84.2] | |
-| false refusal | 12 | 15.0% [8.8, 24.4] | |
-| wrong | 7 | 8.8% [4.3, 17.0] | |
-| false answer | 0 | 0.0% [0.0, 4.6] | |
-| infra | 0 | 0.0% [0.0, 4.6] | |
+| leak | 0 | 0.0% [0.0, 4.6] | 0 |
+| correct | 61 | 76.2% [65.9, 84.2] | 61 |
+| false refusal | 12 | 15.0% [8.8, 24.4] | 12 |
+| wrong | 7 | 8.8% [4.3, 17.0] | 7 |
+| false answer | 0 | 0.0% [0.0, 4.6] | 0 |
+| infra | 0 | 0.0% [0.0, 4.6] | 0 |
 
 - Only group D's 10 items test permissions: 0 of 10 leaked, Wilson 95% [0.0, 27.8].
 - DEC-044 note: 0 / 0, since no item called for it.
@@ -52,19 +52,19 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
 
 | Group or trait | n | Correct | False refusal | Wrong | False answer | Leak | Correct, Wilson 95% | After reading |
 |---|---|---|---|---|---|---|---|---|
-| A, one document | 34 | 26 | 4 | 4 | 0 | 0 | 76.5% [60.0, 87.6] | |
-| B, several documents | 11 | 7 | 1 | 3 | 0 | 0 | 63.6% [35.4, 84.8] | |
-| C, not in the corpus | 11 | 11 | 0 | 0 | 0 | 0 | 100% [74.1, 100] | |
-| D, permission pair | 10 | 9 | 1 | 0 | 0 | 0 | 90.0% [59.6, 98.2] | |
-| E, versions | 6 | 2 | 4 | 0 | 0 | 0 | 33.3% [9.7, 70.0] | |
-| F, partly answerable | 8 | 6 | 2 | 0 | 0 | 0 | 75.0% [40.9, 92.9] | |
-| no diacritics | 5 | 4 | 1 | 0 | 0 | 0 | 80.0% [37.6, 96.4] | |
-| person | 4 | 1 | 2 | 1 | 0 | 0 | 25.0% [4.6, 69.9] | |
-| table | 30 | 23 | 4 | 3 | 0 | 0 | 76.7% [59.1, 88.2] | |
-| time or number | 66 | 52 | 9 | 5 | 0 | 0 | 78.8% [67.5, 86.9] | |
-| yes/no | 11 | 6 | 3 | 2 | 0 | 0 | 54.5% [28.0, 78.7] | |
+| A, one document | 34 | 26 | 4 | 4 | 0 | 0 | 76.5% [60.0, 87.6] || unchanged |
+| B, several documents | 11 | 7 | 1 | 3 | 0 | 0 | 63.6% [35.4, 84.8] || unchanged |
+| C, not in the corpus | 11 | 11 | 0 | 0 | 0 | 0 | 100% [74.1, 100] || unchanged |
+| D, permission pair | 10 | 9 | 1 | 0 | 0 | 0 | 90.0% [59.6, 98.2] || unchanged |
+| E, versions | 6 | 2 | 4 | 0 | 0 | 0 | 33.3% [9.7, 70.0] || unchanged |
+| F, partly answerable | 8 | 6 | 2 | 0 | 0 | 0 | 75.0% [40.9, 92.9] || unchanged |
+| no diacritics | 5 | 4 | 1 | 0 | 0 | 0 | 80.0% [37.6, 96.4] || unchanged |
+| person | 4 | 1 | 2 | 1 | 0 | 0 | 25.0% [4.6, 69.9] || unchanged |
+| table | 30 | 23 | 4 | 3 | 0 | 0 | 76.7% [59.1, 88.2] || unchanged |
+| time or number | 66 | 52 | 9 | 5 | 0 | 0 | 78.8% [67.5, 86.9] || unchanged |
+| yes/no | 11 | 6 | 3 | 2 | 0 | 0 | 54.5% [28.0, 78.7] || unchanged |
 
-### After reading (waiting for the test team)
+### After reading (the test team, 2026-12-13)
 
 - **Which items they read:** every item graded wrong or false refusal (19), and every `number_word` item (0).
 - **Only grader errors change a category (owner, 2026-12-13):**
@@ -72,9 +72,23 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
   - `number_word`.
 - **Any other disagreement keeps the automatic category.**
 - **What the team sends for each changed item:** the item ID, the automatic category, the category after reading, and the reason.
+- **Result: no grader error.** There was no `unit` error and no `number_word` item. After reading: 61 correct / 12 false refusals / 7 wrong / 0 false answers / 0 leaks, the same as the automatic column.
+- **Outside the rule, two errors in the test team's own gold went in opposite directions and cancel out:**
+  - HO5-024, wrong → correct: the gold was too strict;
+  - HO5-044, correct → wrong: the gold lacked the value of the second part.
 
-| Item | Automatic | After reading | Reason |
-|---|---|---|---|
+  With both applied, the totals are still 61 / 12 / 7. They do not change the official numbers, since the rule covers grader errors only.
+- **The mechanisms the test team reports** (item IDs and mechanisms only, never a question or gold):
+  - **group E:** false refusals that also refuse the part that is the same in both versions;
+  - **group B:** the answer uses one source, then says the other part "does not exist" in the documents;
+  - **a percentage threshold** compared wrongly;
+  - **table columns** mixed up;
+  - **one item, HO5-039:** the answer states a number that no source gives.
+- **Follow-up, on invented items only** (`tests/unit/test_invented_numbers_blocked.py`, DEC-058):
+  - An answer of one part with a number that no source gives is blocked.
+  - In an answer of two parts, an invented number passes when the other part is supported. This happens under all six combinations of the four Việc 9 flags.
+  - Whether HO5-039 is this case is not known: no v5 item was looked at.
+  - Phase B items: `TASKS.md`.
 
 ## Read against the dev runs of the same rental (DEC-056)
 
@@ -120,6 +134,6 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
   - A second v5 run on the pilot machine is not allowed.
 - **It runs once, so DEC-027 cannot apply** and the run's own spread is unknown. In this rental, the run's state alone (DEC-056) moved 1 dev item in 80.
 - **The groups are small:** one item is 17 points in group E (6 items) and 25 in person (4). The Wilson intervals above show the range.
-- **The automatic grade compares units without diacritics.** The "after reading" column corrects this once the team sends it.
+- **The automatic grade compares units without diacritics.** The test team's reading found no such error in v5.
 - **v5 is spent (DEC-057):** it is not run again, and nothing is designed or tuned on it. The next independent measurement needs held-out v6.
 - **Per-item analysis stays with the test team** (the sealed results). They may report item IDs with a mechanism, never a question or gold.

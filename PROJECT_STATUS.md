@@ -1,5 +1,13 @@
 # Project Status
 
+## Held-out v5 read by hand; invented numbers checked under the flags -- 2026-12-13
+
+- **The test team's reading of v5 found no grader error,** so after reading the counts are 61 / 12 / 7 / 0 / 0, as in the automatic column. Two gold errors of their own (HO5-024, HO5-044) cancel out.
+- **Invented numbers (`tests/unit/test_invented_numbers_blocked.py`):** six combinations of the four flags were run, all off, all on, and each one alone. The results are identical, so no flag lets an invented number through, and nothing is turned off for the pilot.
+  - A number that no source gives is blocked in an answer of one part.
+  - It passes in an answer of two parts whose other part is supported, under every combination. This is phase B's L17, a strict xfail.
+- **Phase B gets L15** (a several-document item says the missing part "không có"), **L16** (a percentage threshold compared wrongly) **and L17.**
+
 ## DEC-058: the four Việc 9 flags on by default -- 2026-12-13
 
 - **On by default** in `app/core/config.py` and `.env.example`:
