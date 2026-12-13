@@ -1625,4 +1625,48 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - Only these counts come from v5, and no v5 item is seen. The fixes are found on the dev sets and measured there, by DEC-026.
   - The groups are small (E has 6 items, person 4), so this order is the owner's choice, not a statistical ranking.
   - DEC-054's defect catalog (retrieval failures, L14) is unchanged.
-- **Not decided here:** the app defaults of the four flags, which DEC-055 kept `false` until v5 had run.
+- **Not decided here:** the app defaults of the four flags, which DEC-055 kept `false` until v5 had run. DEC-058 decides them.
+
+## DEC-058 — The four Việc 9 flags are on by default (2026-12-13)
+
+**Owner decision, 2026-12-13.** The four flags are on by default in `app/core/config.py` and `.env.example`:
+
+- `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`
+- `RAG_QUESTION_PERSON_CUES_ENABLED`
+- `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`
+- `RAG_GROUNDING_WORD_PAIRS_ENABLED`
+
+Each one can still be set to `false`.
+
+- **Basis**, in each case against the base of the same machine, by DEC-026:
+  - **Rental 3, two jobs (DEC-055):** v9 against base, on the totals of corpus v3 dev and `repro_hv4_dev`:
+    - leaks 0;
+    - false answers + wrong +1 / +2, a tie by DEC-027;
+    - false refusals −7 / −8.
+  - **The dev runs of the two v5 rentals (DEC-056):**
+    - 2026-12-12: `final` against `base`;
+    - 2026-12-13: `final2` against `base`.
+
+    In each pair, both runs have the same first drafts on all 91 items, so the flags alone are measured:
+    - totals 62 / 15 / 14 / 0 / 0 against 55 / 22 / 14 / 0 / 0 (correct / false refusal / wrong / false answer / leak);
+    - exactly DEC-055's 7 replayed items change, each from false refusal to correct: DEV3-003, 034, 043, 045, 051, RH-010, RH-011;
+    - nothing else changes.
+  - **Held-out v5, with the flags on (DEC-057):** 61 / 12 / 7 / 0 / 0 of 80, with no leak.
+- **Before this record:** DEC-055 kept the defaults `false` until v5 had run (DEC-012, DEC-026), and v5 set the four explicitly.
+- **What follows:**
+  - Every stack that sets none of the four now runs with them on: the local stack, the demo, and the pilot once it is updated to this commit.
+    - The pilot is updated by the owner before 2026-12-17, with `build`, `up`, `warmup` and `check -Quick -Matrix`.
+    - Its rollback is the current image.
+  - A cloud-eval `base` (a configuration without settings) now carries the four flags. The base from before DEC-058 needs the four set to `false`.
+- **Rollback without a new image:** set the four to `false` in the stack's `.env`, then recreate the api and the workers.
+- **The unit tests that followed the old defaults** (7, all caused by the flags; they pass with the four set to `false`):
+  - **Five test a rule without its later fix:** `test_validator_v2.py` (3) and `test_viec8_accuracy.py` (1), where the polarity topic sentences or the word pairs now also fix the misfire, and `test_simple_answer_mode.py` (1). They now pin the Việc 9 flags they need to `false`.
+  - **Two rollback paths were not measured with the flags:**
+    - `RAG_ANSWER_MODE=legacy`: with the person cues, "… báo ai?" asks for a person, and the policy-clause repair declines it (`test_rag_accuracy_components.py`).
+    - `RAG_SIMPLE_ABSENCE_SENTENCES_ENABLED=false`: the word pairs ground a sentence marked unverified as a claim.
+
+    Rolling back to either one should also set the four to `false`.
+  - **Synthetic contract `N_missing_condition` is back in the open S01 set (strict xfail):**
+    - The claim leaves out a material condition, and the validator has never detected that.
+    - Since FIX 2d, the case passed only because REL-303 could not locate the paraphrased claim. The word pairs now locate it, so the claim is SUPPORTED.
+    - The measured runs above show no rise in false answers + wrong, but this is the mechanism to watch.

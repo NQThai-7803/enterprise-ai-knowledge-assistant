@@ -72,7 +72,7 @@
   - readiness to support the pilot on 2026-12-17.
 - **Phase B, defect catalog (DEC-054):**
   - **Priorities from held-out v5 (DEC-057, owner 2026-12-13):** group E (versions), group B (several documents), yes/no, person. Fixes are found and measured on the dev sets; no v5 item is seen.
-  - Not decided: the app defaults of DEC-055's four flags, `false` until v5 had run.
+  - DONE 2026-12-13 (DEC-058): DEC-055's four flags are on by default (`app/core/config.py`, `.env.example`). The pilot is updated to that commit by the owner before 2026-12-17 (`build`, `up`, `warmup`, `check -Quick -Matrix`; rollback to image `demo-6d3e1f5`).
   - Retrieval first: the 10 corpus v3 items that fail at retrieval are the same for all three models of rental 2 (groups L8, L9, L10).
   - **L14, a value left out when the item needs several:** DEV3-006, 040, 041, 053.
     - Larger models do worse exactly here: `qwen3.5-text:9b` and `qwen3:14b` leave a value out on all 4, with every required value in the prompt, where 4B on the same VM is correct.

@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### The four Việc 9 flags on by default (DEC-058) -- 2026-12-13
+
+- **Changed:** `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED` and `RAG_GROUNDING_WORD_PAIRS_ENABLED` now default to `true`, in `app/core/config.py` and `.env.example`. Set one to `false` to roll it back.
+- **Why:** rental 3 (two jobs), the dev runs of the v5 rentals of 2026-12-12 and 2026-12-13, and held-out v5 (61 / 12 / 7 / 0 / 0). See DEC-058.
+- **Note:** a cloud-eval `base` without settings now carries the four flags.
+- **Tests:** 7 unit tests followed the old defaults. Six now pin the flags they test to `false`. The synthetic contract `N_missing_condition` is back to strict xfail, because the word pairs now ground a claim that leaves out a condition (DEC-058).
+
 ### Held-out v5 report; DEC-057 -- 2026-12-13
 
 - **Added:** `docs/eval/heldout-v5-report.md`, held-out v5's report. It gives the counts, with Wilson 95% intervals, overall, per group and per trait. It also quotes the hardware lines verbatim and holds the dev runs of the same rental and the limits. The "after reading" column waits for the test team.

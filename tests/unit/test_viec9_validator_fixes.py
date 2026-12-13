@@ -1,5 +1,5 @@
-"""Việc 9: the validator fixes measured offline on saved drafts, each behind its flag (off by
-default): RAG_POLARITY_TOPIC_SENTENCES_ENABLED, RAG_GROUNDING_WORD_PAIRS_ENABLED,
+"""Việc 9: the validator fixes measured offline on saved drafts, each behind its flag (on by
+default since DEC-058): RAG_POLARITY_TOPIC_SENTENCES_ENABLED, RAG_GROUNDING_WORD_PAIRS_ENABLED,
 RAG_NUMBERS_QUESTION_PREMISE_ENABLED and RAG_QUESTION_PERSON_CUES_ENABLED.
 Invented questions and sources only."""
 
@@ -26,8 +26,8 @@ def _use(monkeypatch: pytest.MonkeyPatch, **flags: bool) -> None:
     monkeypatch.setattr(question_analysis, "get_settings", lambda: settings)
 
 
-def test_the_flags_are_off_by_default() -> None:
-    assert not any(Settings.model_fields[flag].default for flag in FLAGS)
+def test_the_flags_are_on_by_default() -> None:  # DEC-058
+    assert all(Settings.model_fields[flag].default is True for flag in FLAGS)
 
 
 # Polarity: a cue counts only in a sentence on the claim's topic.
