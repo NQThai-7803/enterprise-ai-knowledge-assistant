@@ -1492,6 +1492,7 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - `qwen3:14b`: false answers + wrong 19 against 14 (+5), up on both sets. It fails rule 2.
 - **No second job (DEC-027):** a difference counts only when it has the same sign in both jobs. Each model already loses in this job, so a second job cannot make it win.
 - **Phase B starts with retrieval:** on corpus v3 dev the 10 items that fail at retrieval are the same for all three models (recall: DEV3-004, 005, 007, 058; selection: DEV3-001, 016, 021, 027, 039, 076). A larger model does not reach them.
+- **Phase B's order since 2026-12-13 (DEC-057):** group E, versions (L7, L10), then group B, several documents (L9), then yes/no and person.
 - **Defect catalog:** new group L14, a value left out when the item needs several (DEV3-006, 040, 041, 053), phase B. Both larger models make these 4 items wrong, which 4B answers correctly on the same VM: every required value is in the prompt, and their answer leaves one out (`TASKS.md`).
 - **Until the 2026-12-17 freeze:** no more accuracy work. Until 2026-12-16 only the pilot check (`pilot.ps1 check -Quick -Matrix`), Docker Desktop autostart, and readiness to support the pilot on 2026-12-17.
 

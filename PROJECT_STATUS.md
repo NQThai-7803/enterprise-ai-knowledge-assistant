@@ -9,6 +9,7 @@
   - DEC-056 case "place": `final`, the first run after Ollama starts, drafts like rental 3's base; `base` and `final2` draft like rental 3's v9. Only DEV3-053 changes category.
   - v5 is read against `final2`.
 - **DEC-057:** v5 is spent, and the next independent measurement needs v6. Phase B priorities: group E (versions), group B (several documents), yes/no, person.
+- **DEC-054 points to it:** phase B's order is E (L7, L10), then B (L9), then yes/no and person.
 
 ## Held-out v5 lock committed again -- 2026-12-13
 
