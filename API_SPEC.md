@@ -1005,7 +1005,7 @@ The upsert response does not expose `user_id`, message content, question text, c
 
 ### GET `/feedback`
 
-Returns a paginated management report for Admin and Manager users.
+Returns a paginated management report. Requires Admin; Manager and Staff receive `403 FEEDBACK_REPORT_FORBIDDEN` (T06: a Manager reads `GET /feedback/summary`).
 
 Query parameters:
 
@@ -1014,15 +1014,13 @@ Query parameters:
 - `rating`, optional `HELPFUL` or `NOT_HELPFUL`.
 - `date_from`, optional timezone-aware datetime.
 - `date_to`, optional timezone-aware datetime.
-- `department_id`, optional Admin filter; Manager scope is still restricted to the Manager current Department.
-- `user_id`, optional Admin filter; Manager scope is still restricted to the Manager current Department.
+- `department_id`, optional.
+- `user_id`, optional.
 
 Behavior:
 
 - Admin sees all feedback after filters.
-- Manager sees only feedback submitted by Users whose current `users.department_id` matches the Manager current Department.
-- Manager with no Department receives `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE`.
-- Staff receives `403 FEEDBACK_REPORT_FORBIDDEN` and no partial own rows.
+- Manager and Staff receive `403 FEEDBACK_REPORT_FORBIDDEN` and no partial own rows.
 - Scope and filters are applied in PostgreSQL before `LIMIT/OFFSET` and before `total` is computed.
 - Date filters use `feedback.updated_at`; invalid ranges return `422 FEEDBACK_DATE_RANGE_INVALID`.
 - Sorting is stable: `updated_at DESC, id DESC`.
@@ -1040,7 +1038,9 @@ Response:
       "rating": "HELPFUL",
       "reason": null,
       "created_at": "2026-07-20T00:00:00Z",
-      "updated_at": "2026-07-20T00:00:00Z"
+      "updated_at": "2026-07-20T00:00:00Z",
+      "user_full_name": "Nguyễn Văn A",
+      "department_name": "Nhân sự"
     }
   ],
   "meta": {
@@ -1054,7 +1054,23 @@ Response:
 
 The report does not return Assistant answers, User questions, session titles, Chat history, SYSTEM messages, retrieval query, token usage, prompts, citation excerpts, Document titles, storage keys, or permission metadata.
 
-Names (BR-4, option a): an Admin caller's items also carry `user_full_name` (the submitter) and `department_name` (`null` without a Department). A Manager's items have neither key.
+`user_full_name` is the submitter (BR-4, option a); `department_name` is `null` without a Department.
+
+### GET `/feedback/summary`
+
+T06. Counts only, per Department of the submitter (current `users.department_id`). No query parameters.
+
+```json
+{
+  "data": [{ "department_id": "uuid", "helpful": 12, "not_helpful": 3 }],
+  "meta": null
+}
+```
+
+- Manager: one item, the Manager's own Department, or `[]` when it has no feedback. `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE` without a Department.
+- Admin: one item per Department with feedback; `department_id` is `null` for Users without one.
+- Staff: `403 FEEDBACK_REPORT_FORBIDDEN`.
+- It never returns a User or message id, a time, or a note. There is no date filter on purpose: counts of a short period would show when a single person rated.
 
 ## 10. Audit logs
 

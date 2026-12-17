@@ -444,8 +444,8 @@ Known limitations:
 - Feedback target ownership and ASSISTANT role are checked in PostgreSQL before upsert.
 - Non-owner, missing, USER, and SYSTEM message targets return the same safe `404 FEEDBACK_TARGET_NOT_FOUND` response.
 - Feedback upsert uses PostgreSQL `ON CONFLICT(message_id, user_id)` and does not use a race-prone select-then-insert/update flow for the Feedback row.
-- Manager report scope is applied in PostgreSQL before pagination and total counting.
-- Manager report scope uses the feedback submitter's current Department from the database, not a JWT claim and not source Document Department.
+- The Feedback rows are for Admin only; a Manager gets counts per Department, scoped in PostgreSQL, with no User id, time or note (T06).
+- Manager count scope uses the feedback submitter's current Department from the database, not a JWT claim and not source Document Department.
 - Feedback reports do not return Chat content, User questions, session titles, citations, citation excerpts, retrieval query, token usage, prompts, Document titles, storage keys, or permission metadata.
 - Feedback reason is not logged by application code.
 - Feedback does not call LLM, retrieval, Redis, or Celery.

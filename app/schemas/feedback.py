@@ -49,6 +49,8 @@ class FeedbackRead(BaseModel):
 
 
 class FeedbackReportItem(BaseModel):
+    """One row of the report, for an Admin only (T06), so it carries the names of BR-4."""
+
     id: UUID
     message_id: UUID
     user_id: UUID
@@ -57,9 +59,11 @@ class FeedbackReportItem(BaseModel):
     reason: str | None
     created_at: datetime
     updated_at: datetime
+    user_full_name: str | None
+    department_name: str | None
 
     @classmethod
-    def from_row(cls, row: FeedbackReportRow) -> FeedbackReportItem:
+    def from_row(cls, row: FeedbackReportRow, *, names: DisplayNames | None) -> FeedbackReportItem:
         return cls(
             id=row.id,
             message_id=row.message_id,
@@ -69,25 +73,14 @@ class FeedbackReportItem(BaseModel):
             reason=row.reason,
             created_at=row.created_at,
             updated_at=row.updated_at,
+            user_full_name=names.user(row.user_id) if names else None,
+            department_name=names.department(row.department_id) if names else None,
         )
 
 
-class AdminFeedbackReportItem(FeedbackReportItem):
-    """BR-4 option (a): names for an Admin caller only; required so that a Manager's item
-    (without these keys) never parses as this model."""
+class FeedbackDepartmentCountItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
-    user_full_name: str | None
-    department_name: str | None
-
-
-def feedback_report_view(
-    row: FeedbackReportRow, *, names: DisplayNames | None
-) -> FeedbackReportItem:
-    item = FeedbackReportItem.from_row(row)
-    if names is None:
-        return item
-    return AdminFeedbackReportItem(
-        **item.model_dump(),
-        user_full_name=names.user(row.user_id),
-        department_name=names.department(row.department_id),
-    )
+    department_id: UUID | None
+    helpful: int
+    not_helpful: int

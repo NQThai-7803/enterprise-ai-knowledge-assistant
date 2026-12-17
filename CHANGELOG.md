@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### A Manager sees feedback counts, not feedback (T06) -- 2026-12-18
+
+- **Changed:** `GET /api/v1/feedback` is for Admin only. A Manager now gets `403 FEEDBACK_REPORT_FORBIDDEN`; until now they read their Department's rows, with user ids and free-text notes.
+- **Added:** `GET /api/v1/feedback/summary`: helpful and not helpful counts of the Manager's own Department (every Department for Admin).
+- **Admin:** the report is unchanged.
+
 ### The upload limits, for the upload page (T05, BR-19) -- 2026-12-18
 
 - **Added:** `GET /api/v1/documents/upload-limits`, for Admin and Manager: `max_upload_size_mb` and the file types the upload accepts (`API_SPEC.md` §7). The page no longer needs its own copy of the limit.

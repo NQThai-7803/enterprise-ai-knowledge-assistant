@@ -768,3 +768,13 @@ Owner dán nguyên khối này sang phiên backend:
 - **Loại tệp:** backend nhận PDF, PNG và JPEG, nên danh sách có cả ba. Giao diện chỉ mời chọn PDF (owner): chỉ lấy phần tử `application/pdf`, không hiện hai loại kia.
 - **Dùng thế nào:** gọi một lần khi mở trang tải lên, thay hằng số `maxUploadSizeMb` trong `lib/config.ts`. Khi chưa có kết quả hoặc gọi lỗi thì vẫn cho gửi: server tự kiểm tra và trả `413` hoặc `415`.
 - **Chưa làm:** ý thứ hai của BR-19. `MAX_REQUEST_BODY_BYTES` và `client_max_body_size` của nginx vẫn là 25 MB, nên tệp sát giới hạn (chênh khoảng 1 KB) vẫn bị `413`.
+
+### GỬI PHIÊN UI — T06 (trang Phản hồi cho Trưởng phòng)
+
+- **Trạng thái:** xong phần API. **Có đổi hành vi**, nên giao diện phải sửa trước bản demo T13.
+- **Đổi:** `GET /api/v1/feedback` chỉ còn cho Admin. Manager nhận `403 FEEDBACK_REPORT_FORBIDDEN`. Với Admin, API trả như cũ.
+- **Mới:** `GET /api/v1/feedback/summary`, không có tham số. Spec: `API_SPEC.md` §9.
+  - Manager: `data` có một phần tử `{ department_id, helpful, not_helpful }` là phòng ban của mình, hoặc `[]` khi phòng chưa có phản hồi (hiện 0 / 0).
+  - Manager chưa có phòng ban: `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE`.
+- **Cần ở giao diện:** vai Manager gọi `/feedback/summary` và chỉ hiện hai số đếm. Bỏ bảng, bộ lọc đánh giá và phân trang cho vai này. Tên phòng ban lấy từ `GET /auth/me` (`department_name`).
+- **Không có lọc theo ngày:** cố ý, vì số đếm của một khoảng ngắn cho biết một người đã đánh giá lúc nào.
