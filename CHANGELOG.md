@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### A claim is cited to the source that holds it, behind a flag (T23, DEC-060) -- 2026-12-18
+
+- **Added:** `RAG_CLAIM_SOURCE_REBIND_ENABLED`, default `false`. In the simple path, a claim whose cited sources hold less than half of it is cited to the retrieved source that clearly holds more and supports it alone. Only the marker moves.
+- **Why:** the claim validator accepts a source that shares a few words, and reads all cited sources as one, so a cover page could carry the label "Đã xác minh nguồn" (`docs/eval/runs/t23-claim-source-rebind.md`).
+- **Measured offline** on 1,826 saved drafts: 4 citations move, all rightly; no outcome and no grade changes.
+
 ### A citation shows the page of its evidence (T23) -- 2026-12-18
 
 - **Fixed:** a citation on a chunk that spans pages showed the chunk's first page. It now shows the page that holds the evidence of the claim.
