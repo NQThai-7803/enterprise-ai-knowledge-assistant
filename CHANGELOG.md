@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Questions typed without diacritics, behind a flag (T07, DEC-061) -- 2026-12-18
+
+- **Added:** `RAG_RESTORE_QUESTION_DIACRITICS_ENABLED`, default `false`. In the simple path, a Vietnamese question typed without diacritics gets them back from the permitted chunks it retrieves, and is retrieved again. No LLM call.
+- **Added:** `scripts/eval/no_diacritics_set.py`, which makes the dev set typed without diacritics.
+- **Measured without the LLM:** items with all their values in the prompt, of 64: 51 with diacritics, 33 without, 50 without and the flag on. About 0.1 s more per such question (`docs/eval/runs/t07-no-diacritics.md`).
+- **Not measured:** the answers. They are in the next GPU rental.
+
 ### Operations: restart policy, closing Funnel twice, the leak check on Markdown (T09) -- 2026-12-18
 
 - **Changed:** the demo and pilot stacks take the restart policy of `compose.yaml` (`unless-stopped` for the six long-running containers, `no` for the migration and the seed), so `up` no longer resets it. It applies at the next `up`, which for the pilot is T13.

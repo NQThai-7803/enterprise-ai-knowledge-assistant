@@ -5,6 +5,7 @@
 
 Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the UI, the analyses, T10. The pilot stack is not upgraded before T13 (2026-12-26).
 
+- **T07, questions without diacritics:** code DONE (PR), off (DEC-061). Retrieval is at fault; the answers are measured in the next rental.
 - **T09, operations:** DONE (PR): restart policy, `pilot-close.ps1`, the leak check on `.md`.
 - **T06, feedback for a Manager:** DONE (PR), backend: counts only. The page for the Manager (`GET /feedback/summary`) is the UI session's work; until then it shows an error to a Manager.
 - **T05, upload limits for the page:** DONE (PR), backend. The page reads `GET /documents/upload-limits` in the UI session's work (BR-19).

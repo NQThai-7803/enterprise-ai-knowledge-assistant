@@ -1,5 +1,11 @@
 # Project Status
 
+## T07: questions typed without diacritics -- 2026-12-18
+
+- **The layer at fault is retrieval.** On corpus v3 dev with the marks taken off, all the values reach the prompt for 33 of 64 items, against 51. The validators change nothing that matters; generation is not measured.
+- **`RAG_RESTORE_QUESTION_DIACRITICS_ENABLED` (default `false`, DEC-061)** brings it to 50, for about 0.1 s.
+- **Open risk:** about 7% of the words get a wrong mark, and the LLM reads the restored question. The next rental decides.
+
 ## T09: operations -- 2026-12-18
 
 - **Restart policy:** `docker compose config` of the demo and of the pilot gives `unless-stopped` for the six long-running containers and `no` for the migration and the seed. No stack was brought up; the pilot gets it at T13. The demo stack now comes back with Docker Desktop too, until `demo.ps1 down`.
