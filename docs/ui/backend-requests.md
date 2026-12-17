@@ -778,3 +778,20 @@ Owner dán nguyên khối này sang phiên backend:
   - Manager chưa có phòng ban: `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE`.
 - **Cần ở giao diện:** vai Manager gọi `/feedback/summary` và chỉ hiện hai số đếm. Bỏ bảng, bộ lọc đánh giá và phân trang cho vai này. Tên phòng ban lấy từ `GET /auth/me` (`department_name`).
 - **Không có lọc theo ngày:** cố ý, vì số đếm của một khoảng ngắn cho biết một người đã đánh giá lúc nào.
+
+### TRẢ LỜI CHO PHIÊN UI — nút Dừng và ghi chú cho 👎 (kiểm, không đổi code)
+
+**1. Dừng khi đang truy hồi: dùng được.** `POST /chat/messages/{id}/cancel` nhận câu ở cả hai trạng thái `PENDING` (chưa chạy) và `STREAMING`, tức là từ lúc có `id` đến khi có kết quả, gồm cả giai đoạn truy hồi.
+
+| Lúc bấm Dừng | API trả | Thời gian API | Tiến trình nền |
+|---|---|---|---|
+| Còn chờ, chưa chạy | `CANCELLED` | không đo | không chạy câu này |
+| Đang truy hồi | `CANCELLED` | 94 ms | dừng sau 0,11 s, không gọi LLM, không lưu nội dung |
+
+- Đo bằng test tạm với truy hồi bị giữ lại, trên PostgreSQL và Redis thật, một lần. Không giữ test này trong repo.
+- **Chậm nhất:** tiến trình nền xem trạng thái mỗi 1 giây và dừng ở điểm chờ kế tiếp. Giao diện không phải đợi: API đổi trạng thái ngay.
+- **Nút mờ là do giao diện chờ `id`,** không do API. `id` có trong `stream.started`, phát ngay sau khi câu được nhận, trước khi truy hồi. #133 đã xử lý đúng: bấm sớm thì giữ lại và gửi khi có `id`.
+
+**2. Ghi chú cho 👎: nhận được.** `PUT /messages/{id}/feedback` có trường `reason`, tối đa 1.000 ký tự, cho cả 👍 và 👎. Một lần `PUT` không có `reason` sẽ **xoá** ghi chú cũ, nên khi đổi đánh giá hãy gửi lại ghi chú nếu muốn giữ.
+
+**3. Cần sửa ở #133:** câu "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này" sẽ sai sau T06 (#137). Từ đó chỉ Quản trị viên đọc được ghi chú; Trưởng phòng chỉ thấy số đếm.

@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Checked for the UI: Stop during retrieval, a note with a rating -- 2026-12-18
+
+- **Documented, no code change** (`docs/ui/backend-requests.md`): an answer can be cancelled while it waits and during retrieval, and the feedback API takes a note with either rating.
+- **For the UI session:** the note's text in #133 names department managers as readers. After T06 only an Admin reads it.
+
 ### Rental 4 prepared: L17 and questions without diacritics (T08, T11) -- 2026-12-18
 
 - **Added:** `docs/ops/rental-4-checklist.md`: configurations, the rule fixed before the run, hours (1.6-1.7 h, 32,000 CP), commands and grading.
