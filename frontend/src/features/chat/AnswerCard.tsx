@@ -1,14 +1,23 @@
 import { clsx } from "clsx";
-import { Check, FileText, Info, ThumbsDown, ThumbsUp } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Check, FileText, Info, type LucideIcon, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Fragment, type ReactNode, type Ref, useId, useRef, useState } from "react";
 import type { AnswerSegment, Citation, FeedbackRating, GroundingStatus } from "../../api/types";
+import { Button } from "../../components/ui/Button";
+import { TextArea } from "../../components/ui/Field";
 import { formatDateTime } from "../../lib/format";
 
 // BR-12: rebuild the line structure of `content`; the text box keeps whitespace (whitespace-pre-wrap).
 const SEGMENT_BREAKS = { none: " ", line: "\n", paragraph: "\n\n" } as const;
 
+// The backend's FEEDBACK_REASON_MAX_CHARACTERS (API_SPEC §9).
+const MAX_NOTE_CHARACTERS = 1_000;
+
+/** Saves a rating, with the note when there is one; resolves to whether it was saved. */
+export type SendFeedback = (rating: FeedbackRating, note?: string) => Promise<boolean>;
+
 export function AnswerCard({
   content,
+  question,
   citations,
   citationMap,
   groundingStatus,
@@ -16,9 +25,12 @@ export function AnswerCard({
   createdAt,
   animate = false,
   onCitationClick,
+  rating = null,
   onFeedback,
 }: {
   content: string;
+  /** What was asked, for the hints under a refusal. */
+  question?: string;
   citations: Citation[];
   citationMap?: ReadonlyMap<number, number>;
   /** BR-3. null: an answer stored before the field existed, shown without a verification label. */
@@ -28,7 +40,9 @@ export function AnswerCard({
   createdAt?: string;
   animate?: boolean;
   onCitationClick: (globalOrder: number) => void;
-  onFeedback?: (rating: FeedbackRating) => void;
+  /** The rating given in this tab; the API does not return earlier ones (BR-18). */
+  rating?: FeedbackRating | null;
+  onFeedback?: SendFeedback;
 }) {
   if (groundingStatus === "NO_ANSWER") {
     // Neutral, not an error: the backend found nothing it could verify and says so in its own words.
@@ -47,7 +61,17 @@ export function AnswerCard({
           <span className="text-muted">Không có trích dẫn · chỉ tìm trong tài liệu bạn được phép xem</span>
         </div>
         <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-ink/80">{content}</p>
-        <AnswerFooter createdAt={createdAt} onFeedback={onFeedback} />
+        <div className="rounded-token bg-surface px-4 py-3 text-sm leading-6 text-ink/80">
+          <p className="font-medium text-ink">Thử hỏi lại</p>
+          <ul className="list-disc pl-5">
+            <li>Nêu rõ tên chính sách, phòng ban hoặc con số cần hỏi.</li>
+            <li>Câu có nhiều ý thì tách ra, hỏi từng câu một.</li>
+            {looksUnaccented(question) ? (
+              <li>Câu hỏi có vẻ chưa gõ dấu. Gõ tiếng Việt có dấu giúp tìm chính xác hơn.</li>
+            ) : null}
+          </ul>
+        </div>
+        <AnswerFeedback createdAt={createdAt} rating={rating} onFeedback={onFeedback} />
       </article>
     );
   }
@@ -94,63 +118,165 @@ export function AnswerCard({
             ))
           : withCitationChips(content, citationMap, onCitationClick)}
       </p>
-      <AnswerFooter createdAt={createdAt} onFeedback={onFeedback}>
-        {sources.map((source) => (
-          <button
-            key={source.key}
-            type="button"
-            className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-token border border-border/70 bg-surface px-3 text-[13px] transition hover:bg-canvas"
-            onClick={() => onCitationClick(source.globalOrder)}
-          >
-            <FileText className="h-4 w-4 shrink-0 text-muted" aria-hidden={true} />
-            <span className="truncate">{source.title}</span>
-            <span className="shrink-0 text-muted">· Trang {source.page}</span>
-          </button>
-        ))}
-      </AnswerFooter>
+      <AnswerFeedback createdAt={createdAt} rating={rating} onFeedback={onFeedback} />
+      {sources.length > 0 ? (
+        <div className="flex flex-wrap gap-2 border-t border-border/50 pt-3">
+          {sources.map((source) => (
+            <button
+              key={source.key}
+              type="button"
+              className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-token border border-border/70 bg-surface px-3 text-[13px] transition hover:bg-canvas"
+              onClick={() => onCitationClick(source.globalOrder)}
+            >
+              <FileText className="h-4 w-4 shrink-0 text-muted" aria-hidden={true} />
+              <span className="truncate">{source.title}</span>
+              <span className="shrink-0 text-muted">· Trang {source.page}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </article>
   );
 }
 
-function AnswerFooter({
+/** Four words or more without a single Vietnamese diacritic. Checked here only; nothing is sent. */
+function looksUnaccented(question = ""): boolean {
+  return question.trim().split(/\s+/).length >= 4 && !/[đĐ]|\p{M}/u.test(question.normalize("NFD"));
+}
+
+// The note box opens below the buttons, often under the edge of the message column.
+// Outside the component, so React calls it once and not on every render.
+const bringIntoView = (element: HTMLElement | null) => element?.scrollIntoView({ block: "nearest" });
+
+function AnswerFeedback({
   createdAt,
+  rating,
   onFeedback,
-  children,
 }: {
   createdAt?: string;
-  onFeedback?: (rating: FeedbackRating) => void;
-  children?: ReactNode;
+  rating: FeedbackRating | null;
+  onFeedback?: SendFeedback;
 }) {
+  const [note, setNote] = useState<string | null>(null); // null: the note box is closed
+  const [sending, setSending] = useState(false);
+  const noteId = useId();
+  const notHelpfulRef = useRef<HTMLButtonElement>(null);
+
+  const rate = (next: FeedbackRating) => {
+    setNote(next === "NOT_HELPFUL" ? (note ?? "") : null);
+    // Saving the same rating again would replace a note already sent with none.
+    if (next !== rating) {
+      void onFeedback?.(next);
+    }
+  };
+  const closeNote = () => {
+    setNote(null);
+    notHelpfulRef.current?.focus(); // the form that held the focus is gone
+  };
+  const sendNote = async () => {
+    setSending(true);
+    const saved = await onFeedback?.("NOT_HELPFUL", note?.trim());
+    setSending(false);
+    if (saved) {
+      closeNote();
+    }
+  };
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-3">
-      <div className="flex min-w-0 flex-wrap gap-2">{children}</div>
-      <div className="flex items-center gap-1.5">
-        {createdAt ? <span className="mr-1 text-xs text-muted">{formatDateTime(createdAt)}</span> : null}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {onFeedback ? (
           <>
-            <FeedbackButton label="Câu trả lời hữu ích" onClick={() => onFeedback("HELPFUL")}>
-              <ThumbsUp className="h-4 w-4" aria-hidden={true} />
-            </FeedbackButton>
-            <FeedbackButton label="Câu trả lời chưa hữu ích" onClick={() => onFeedback("NOT_HELPFUL")}>
-              <ThumbsDown className="h-4 w-4" aria-hidden={true} />
-            </FeedbackButton>
+            <FeedbackButton
+              label="Hữu ích"
+              name="Câu trả lời hữu ích"
+              icon={ThumbsUp}
+              pressed={rating === "HELPFUL"}
+              pressedClassName="border-success bg-success/10 text-success"
+              onClick={() => rate("HELPFUL")}
+            />
+            <FeedbackButton
+              buttonRef={notHelpfulRef}
+              label="Chưa đúng"
+              name="Câu trả lời chưa đúng"
+              icon={ThumbsDown}
+              pressed={rating === "NOT_HELPFUL"}
+              pressedClassName="border-danger bg-danger/10 text-danger"
+              onClick={() => rate("NOT_HELPFUL")}
+            />
           </>
         ) : null}
+        {createdAt ? <span className="ml-auto text-xs text-muted">{formatDateTime(createdAt)}</span> : null}
       </div>
+      {note !== null ? (
+        <form
+          ref={bringIntoView}
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendNote();
+          }}
+        >
+          <label htmlFor={noteId} className="text-sm font-medium text-ink">
+            Chưa đúng ở đâu? <span className="font-normal text-muted">(tùy chọn)</span>
+          </label>
+          <TextArea
+            id={noteId}
+            className="min-h-20"
+            maxLength={MAX_NOTE_CHARACTERS}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="Ví dụ: sai số ngày, thiếu điều kiện áp dụng, trích nhầm tài liệu"
+            aria-describedby={`${noteId}-readers`}
+          />
+          <p id={`${noteId}-readers`} className="text-xs text-muted">
+            Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" loading={sending} disabled={!note.trim()}>
+              Gửi góp ý
+            </Button>
+            <Button type="button" variant="ghost" onClick={closeNote}>
+              Bỏ qua
+            </Button>
+          </div>
+        </form>
+      ) : null}
     </div>
   );
 }
 
-function FeedbackButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+function FeedbackButton({
+  label,
+  name,
+  icon: Icon,
+  pressed,
+  pressedClassName,
+  onClick,
+  buttonRef,
+}: {
+  label: string;
+  name: string;
+  icon: LucideIcon;
+  pressed: boolean;
+  pressedClassName: string;
+  onClick: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
   return (
     <button
+      ref={buttonRef}
       type="button"
-      className="flex h-9 w-9 items-center justify-center rounded-token border border-border/70 bg-surface text-muted transition hover:bg-canvas hover:text-ink"
+      className={clsx(
+        "flex min-h-11 items-center gap-2 rounded-token border px-4 text-sm font-medium transition",
+        pressed ? pressedClassName : "border-border bg-surface text-ink hover:bg-canvas",
+      )}
       onClick={onClick}
-      aria-label={label}
-      title={label}
+      aria-pressed={pressed}
+      aria-label={name}
     >
-      {children}
+      <Icon className={clsx("h-5 w-5", pressed && "fill-current")} aria-hidden={true} />
+      {label}
     </button>
   );
 }

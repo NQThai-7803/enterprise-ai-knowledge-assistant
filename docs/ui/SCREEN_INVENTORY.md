@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- |
 | Login | `/login` | `POST /api/v1/auth/login`, `GET /api/v1/auth/me` | Public | Uses bearer-token contract, no token in URL. |
 | Shell | authenticated routes | `/health/ready`, `/auth/logout` | Authenticated | Role-aware navigation, backend remains authority. |
-| Chat | `/chat` | `/chat/sessions`, `/chat/sessions/{id}`, streaming `/messages/stream`, feedback | Authenticated | POST SSE parser, buffer-after-validation UX. |
+| Chat | `/chat` | `/chat/sessions`, `/chat/sessions/{id}`, streaming `/messages/stream`, feedback | Authenticated | POST SSE parser, buffer-after-validation UX. Rating with an optional note under each answer; hints for asking again under a refusal. |
 | Document library | `/documents` | `/documents` | Authenticated | Permission-filtered backend list. |
 | Upload | `/documents/upload` | `POST /documents` | Admin, Manager | Multipart upload, processing distinction. |
 | Document detail | `/documents/:id` | detail/status/download/delete | Authenticated by backend permission | No raw storage paths. |

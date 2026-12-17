@@ -758,3 +758,21 @@ Owner dán nguyên khối này sang phiên backend:
   - ký tự Symbol trong trích dẫn cũ;
   - không tìm thấy;
   - schema.
+
+---
+
+## Yêu cầu từ góp ý pilot (18/12/2026)
+
+### BR-18: Đánh giá của chính người dùng trong lịch sử chat
+
+- **Mức:** Nên có.
+- **Hiện trạng:** `GET /chat/sessions/{id}` không cho biết người dùng đã đánh giá câu trả lời nào.
+  UI chỉ nhớ các đánh giá vừa bấm trong tab; sau khi tải lại trang, cả hai nút trở về chưa chọn.
+  - Người dùng không biết mình đã đánh giá hay chưa.
+  - Bấm lại cùng nút sau khi tải lại trang sẽ gửi `PUT /messages/{id}/feedback` không có `reason`,
+    và backend ghi `reason = null`, tức là xoá góp ý đã viết trước đó.
+- **Yêu cầu:**
+  - thêm vào mỗi message ASSISTANT trường `my_feedback`: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null } | null`,
+    chỉ của người dùng hiện tại;
+  - `PUT` không có khoá `reason` thì giữ `reason` cũ nếu `rating` không đổi; `"reason": null` mới xoá.
+- **Ghi chú:** không cần endpoint mới. Không đổi báo cáo `GET /feedback`.
