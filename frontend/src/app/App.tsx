@@ -95,7 +95,14 @@ export function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="system" element={<SystemStatusPage />} />
+        <Route
+          path="system"
+          element={
+            <ProtectedRoute roles={["ADMIN"]}>
+              <SystemStatusPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="profile" element={<ProfilePage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />

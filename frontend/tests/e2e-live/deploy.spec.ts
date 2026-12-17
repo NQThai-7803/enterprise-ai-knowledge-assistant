@@ -47,8 +47,9 @@ test("sign-in works from the other loopback host name of the proxy (same-origin 
     const url = new URL(request.url());
     if (/^\/(api|health)\//.test(url.pathname) && url.origin !== origin) elsewhere.push(`${url.origin}${url.pathname}`);
   });
+  const ready = page.waitForResponse((response) => response.url() === `${origin}/health/ready`);
   await login(page, accounts.staff, origin);
-  await expect(page.getByText("API sẵn sàng"), "/health/ready from this origin").toBeVisible();
+  expect((await ready).ok(), "/health/ready from this origin").toBe(true);
   await page.screenshot({ path: resolve(shotsDir, `deploy-0-signed-in-${otherHost}.png`) });
   expect(elsewhere, "API requests sent to another origin").toEqual([]);
   await logout(page);

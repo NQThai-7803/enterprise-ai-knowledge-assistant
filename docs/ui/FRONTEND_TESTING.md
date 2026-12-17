@@ -38,11 +38,14 @@ Unit and component tests cover:
   Each check failed against a mutant: `.length` instead of code points, no strip, Gửi not locked, Ctrl + Enter not guarded.
   - Each of these checks was run against a mutant of the code it guards, and the mutant failed it.
 - Shared loading, empty, and error state components.
+- The shell by role (`layouts/AppShell.test.tsx`): `/system`, its menu item and the API dot are for Admin only; one notice while the API does not answer, also when the browser is offline, gone once it answers.
+- Citation cards (`features/chat/CitationPanel.test.tsx`): long excerpts and titles collapse and expand.
 
 Playwright smoke tests cover:
 
 - Unauthenticated protected-route redirect to login.
 - Login form client validation before network submission.
+- The fixed chat layout (`src/test/e2e/layout.mocked.spec.ts`, long content): at 1366x768, 1920x1080, both at 125% zoom, and a phone, neither the page nor `main` is longer or wider than what it shows, each column scrolls, the composer is on screen and an expanded excerpt does not change that. Also the two drawers (focus, delete confirmation), the connection notice, and a viewport of 341x192 px (400% zoom).
 
 `npm run typecheck` (run by Frontend CI) also type-checks the live specs under `tests/e2e-live` (`tsconfig.e2e-live.json`: Node plus the DOM, for the code they run in the page).
 

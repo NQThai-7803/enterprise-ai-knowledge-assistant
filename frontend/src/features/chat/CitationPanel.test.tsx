@@ -1,7 +1,8 @@
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { EvidenceSpan } from "../../api/types";
-import { CitationPanel } from "./CitationPanel";
+import { CitationPanel, type ConversationCitation } from "./CitationPanel";
 
 function renderExcerpt(excerpt: string, evidenceSpans?: EvidenceSpan[], evidenceText: string | null = null) {
   const { container } = render(
@@ -86,5 +87,47 @@ describe("CitationPanel evidence highlight (evidence_spans, API_SPEC §8A)", () 
     ]);
     expect(text).toBe(excerpt);
     expect(highlighted).toEqual(["Thời gian", " làm", "chuẩn"]);
+  });
+});
+
+describe("CitationPanel long content", () => {
+  const citation = (order: number, excerpt: string, title = "Nội quy lao động"): ConversationCitation => ({
+    document_id: `doc-${order}`,
+    document_title: title,
+    chunk_id: null,
+    page_number: order,
+    excerpt,
+    evidence_spans: [],
+    relevance_score: null,
+    citation_order: order,
+    globalOrder: order,
+    messageId: "m1",
+  });
+  const long = "Người lao động được nghỉ 12 ngày phép năm, hưởng nguyên lương. ".repeat(6).trim();
+
+  it("starts collapsed and opens with its own button; the opened citation shows in full and can be collapsed", async () => {
+    const user = userEvent.setup();
+    render(<CitationPanel selectedOrder={2} items={[citation(1, long), citation(2, long)]} />);
+    const [first, second] = screen.getAllByRole("article");
+
+    expect(within(first).getByText(long)).toHaveClass("line-clamp-5");
+    const more = within(first).getByRole("button", { name: "Xem thêm trích dẫn 1" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    await user.click(more);
+    expect(within(first).getByText(long)).not.toHaveClass("line-clamp-5");
+
+    expect(within(second).getByText(long)).not.toHaveClass("line-clamp-5");
+    await user.click(within(second).getByRole("button", { name: "Thu gọn trích dẫn 2" }));
+    expect(within(second).getByText(long)).toHaveClass("line-clamp-5");
+  });
+
+  it("shows a short excerpt whole, without a button, and collapses a long title", () => {
+    const title = "Quy định nghỉ phép và nghỉ chế độ áp dụng cho toàn bộ nhân viên các phòng ban, bản 2026";
+    render(<CitationPanel selectedOrder={null} items={[citation(1, "Nghỉ 12 ngày."), citation(2, "Nghỉ 12 ngày.", title)]} />);
+    const [first, second] = screen.getAllByRole("article");
+    expect(within(first).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(first).getByText("Nghỉ 12 ngày.")).not.toHaveClass("line-clamp-5");
+    expect(within(second).getByRole("heading", { name: title })).toHaveClass("line-clamp-2");
+    expect(within(second).getByRole("button", { name: "Xem thêm trích dẫn 2" })).toBeInTheDocument();
   });
 });
