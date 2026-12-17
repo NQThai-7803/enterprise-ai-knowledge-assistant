@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/errors";
 import { apiClient } from "../../api/client";
 import type { AuthenticatedUser, Department, ListResponse } from "../../api/types";
 import { ToastProvider } from "../../components/feedback/ToastProvider";
+import { appConfig } from "../../lib/config";
 import { contractDocument, contractManager } from "../../test/fixtures/contract";
+import { RunningAnswersProvider, RunningAnswersStore } from "../chat/runningAnswers";
 import { DocumentUploadPage } from "./DocumentUploadPage";
 
 vi.mock("../../api/client", () => ({
@@ -227,17 +229,149 @@ describe("DocumentUploadPage", () => {
 
     expect(screen.queryByText("nghi-phep.pdf")).not.toBeInTheDocument();
   });
+
+  const LIMIT = 25 * 1024 * 1024; // the backend's default max_upload_size_mb
+  const sized = (size: number) => Object.defineProperty(pdf(), "size", { value: size });
+  const TOO_LARGE = "Tệp vượt giới hạn 25 MB. Hãy nén hoặc tách tệp rồi chọn lại.";
+
+  it("states the file rule and refuses a file over the limit as soon as it is chosen", async () => {
+    const user = userEvent.setup();
+    renderUploadPage();
+    expect(appConfig.maxUploadSizeMb).toBe(25);
+    expect(screen.getByText("Chỉ nhận PDF · tối đa 25 MB.")).toBeInTheDocument();
+
+    await user.upload(fileInput(), sized(LIMIT + 1));
+    expect(await screen.findByText(TOO_LARGE)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Tiêu đề"), "Quy định nghỉ phép");
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+    expect(apiClient.documents.upload).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Bỏ tệp đã chọn" }));
+    expect(screen.queryByText(TOO_LARGE)).not.toBeInTheDocument();
+    await user.upload(fileInput(), sized(LIMIT));
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+    await waitFor(() => expect(apiClient.documents.upload).toHaveBeenCalledTimes(1));
+  });
+
+  it("names the limit on a 413, and says when the connection was lost", async () => {
+    const user = userEvent.setup();
+    vi.mocked(apiClient.documents.upload)
+      .mockRejectedValueOnce(new ApiError({ code: "REQUEST_TOO_LARGE", message: "Request body is too large.", status: 413 }))
+      .mockRejectedValueOnce(new TypeError("Failed to send the request."));
+    renderUploadPage();
+
+    await fillRequired(user);
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(TOO_LARGE);
+
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+    expect(await screen.findByText("Mất kết nối khi đang gửi tệp. Kiểm tra mạng rồi bấm Tải lên lần nữa.")).toBeInTheDocument();
+  });
+
+  /** An upload the test drives: its progress, its end, and the signal a logout aborts. */
+  function heldUpload() {
+    const held = {} as { progress: (sent: number) => void; finish: () => void; fail: (error: Error) => void; signal: AbortSignal };
+    vi.mocked(apiClient.documents.upload).mockImplementationOnce(
+      ({ onProgress, signal }) =>
+        new Promise((resolve, reject) => {
+          Object.assign(held, {
+            progress: onProgress,
+            finish: () => resolve({ data: contractDocument, meta: null }),
+            fail: reject,
+            signal,
+          });
+          signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        }),
+    );
+    return held;
+  }
+
+  it("shows how much is sent, then opens the document", async () => {
+    const user = userEvent.setup();
+    const upload = heldUpload();
+    renderUploadPage();
+    await fillRequired(user);
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+
+    const bar = await screen.findByRole("progressbar", { name: "Tiến độ tải lên" });
+    expect(bar).toHaveAttribute("value", "0");
+    act(() => upload.progress(0.426));
+    expect(bar).toHaveAttribute("value", "42");
+    expect(screen.getByText("42%")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Đang tải lên");
+    act(() => upload.progress(1));
+    expect(screen.getByRole("status")).toHaveTextContent("Đã gửi xong. Máy chủ đang kiểm tra tệp…");
+
+    act(() => upload.finish());
+    expect(await screen.findByText(`Trang tài liệu ${contractDocument.id}`)).toBeInTheDocument();
+  });
+
+  it("lets the user leave: the upload goes on and a toast opens the document", async () => {
+    const user = userEvent.setup();
+    const upload = heldUpload();
+    renderUploadPage();
+    await fillRequired(user);
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+    await screen.findByRole("progressbar");
+
+    await user.click(screen.getByRole("link", { name: "Sang trang khác" }));
+    expect(await screen.findByText("Trang khác")).toBeInTheDocument();
+    expect(upload.signal.aborted).toBe(false);
+
+    act(() => upload.finish());
+    const openIt = await screen.findByRole("button", { name: "Mở tài liệu" });
+    expect(screen.getByText("Trang khác")).toBeInTheDocument(); // not taken away from what they are doing
+    await user.click(openIt);
+    expect(await screen.findByText(`Trang tài liệu ${contractDocument.id}`)).toBeInTheDocument();
+  });
+
+  it("tells a failure after leaving, but nothing once the user has logged out", async () => {
+    const user = userEvent.setup();
+    const store = new RunningAnswersStore();
+    const first = heldUpload();
+    const { unmount } = renderUploadPage(store);
+    await fillRequired(user);
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+    await screen.findByRole("progressbar");
+    await user.click(screen.getByRole("link", { name: "Sang trang khác" }));
+    act(() => first.fail(new ApiError({ code: "DUPLICATE_DOCUMENT", message: "x", status: 409 })));
+    expect(await screen.findByText("Tải tài liệu lên không thành công")).toBeInTheDocument();
+    expect(screen.getByText("Tệp này đã được tải lên trước đó.")).toBeInTheDocument();
+    unmount();
+
+    const second = heldUpload();
+    renderUploadPage(store);
+    await fillRequired(user);
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+    await screen.findByRole("progressbar");
+    await act(async () => store.clear()); // what a logout does (useSessionDataReset)
+    expect(second.signal.aborted).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tải tài liệu lên không thành công")).not.toBeInTheDocument();
+  });
 });
 
-function renderUploadPage() {
+function renderUploadPage(store = new RunningAnswersStore()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <MemoryRouter>
-          <DocumentUploadPage />
-        </MemoryRouter>
-      </ToastProvider>
+      <RunningAnswersProvider store={store}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={["/documents/upload"]}>
+            <Link to="/other">Sang trang khác</Link>
+            <Routes>
+              <Route path="/documents/upload" element={<DocumentUploadPage />} />
+              <Route path="/documents/:documentId" element={<OpenedDocument />} />
+              <Route path="/other" element={<p>Trang khác</p>} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </RunningAnswersProvider>
     </QueryClientProvider>,
   );
+}
+
+function OpenedDocument() {
+  return <p>{`Trang tài liệu ${useParams().documentId}`}</p>;
 }

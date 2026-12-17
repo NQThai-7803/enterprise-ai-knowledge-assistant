@@ -43,6 +43,7 @@ Playwright smoke tests cover:
 
 - Unauthenticated protected-route redirect to login.
 - Login form client validation before network submission.
+- Document upload (`src/test/e2e/upload.mocked.spec.ts`): the browser's own multipart request, no request for a file over the limit, and the processing steps up to "Sẵn sàng". The unit tests (`api/client.test.ts`, `DocumentUploadPage.test.tsx`, `DocumentDetailPage.test.tsx`) cover progress, the 401 refresh, a stalled or aborted upload, leaving the page, a logout, and the causes of a processing failure.
 
 `npm run typecheck` (run by Frontend CI) also type-checks the live specs under `tests/e2e-live` (`tsconfig.e2e-live.json`: Node plus the DOM, for the code they run in the page).
 

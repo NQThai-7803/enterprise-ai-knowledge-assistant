@@ -88,7 +88,10 @@ Tình trạng 17/11/2026: BR-1 → BR-9 đều ở trạng thái CHỜ OWNER CHU
 - Cần gì từ backend: Trường `stage` (ví dụ `extracting` | `chunking` | `embedding`) khi `status = PROCESSING`.
 - Hiện API_SPEC nói gì: §7 `GET /documents/{id}/status`: "Returns `id`, `status`, sanitized `error_message`, and `updated_at`."
 - Có làm đổi hành vi/API hiện tại không: Không.
-- UI tạm thời đang xử lý thế nào: Dòng thời gian 3 bước suy từ `status` (Đã tải lên → Đang xử lý → Sẵn sàng hoặc Lỗi kèm `error_message`), không hiện phần trăm hay tên thư viện như artboard.
+- UI tạm thời đang xử lý thế nào: Dòng thời gian 3 bước suy từ `status` (Đã tải lên → Đang trích xuất và tạo embedding → Sẵn sàng), không hiện phần trăm hay tên thư viện như artboard.
+- Bổ sung sau pilot (18/12/2026):
+  - Owner muốn tách "Đang trích xuất" và "Đang tạo embedding". Cần `stage` ở trên thì UI mới tách được.
+  - Khi `status = FAILED`, cần thêm `error_code` (ví dụ `DOCUMENT_PDF_ENCRYPTED`, đã có sẵn trong `app/document_processing/errors.py`). Hiện chỉ có `error_message` tiếng Anh, nên UI phải nhận ra nguyên nhân qua câu chữ; đổi câu chữ là UI chỉ còn báo lỗi chung.
 - Trạng thái: CHỜ OWNER CHUYỂN
 
 ### BR-8: Ví dụ JSON cho các endpoint giám sát Admin
@@ -110,6 +113,16 @@ Tình trạng 17/11/2026: BR-1 → BR-9 đều ở trạng thái CHỜ OWNER CHU
 - Trạng thái: CHỜ OWNER CHUYỂN
 
 ---
+
+### BR-19: Giới hạn dung lượng tải lên
+- Ưu tiên: Nên có
+- Màn hình / file frontend: DocumentUpload (`lib/config.ts`, `maxUploadSizeMb`).
+- Cần gì từ backend:
+  - Một endpoint cho người dùng đã đăng nhập trả về giới hạn đang dùng (`max_upload_size_mb`). Hiện UI ghi cứng 25; đổi cấu hình backend là UI báo sai.
+  - `MAX_REQUEST_BODY_BYTES` và `client_max_body_size` của nginx nên lớn hơn giới hạn tệp (ví dụ thêm 1 MB). Cả ba đang cùng là 25 MB, trong khi phần thân multipart luôn lớn hơn tệp một chút, nên tệp sát 25 MB vẫn bị 413.
+- Có làm đổi hành vi/API hiện tại không: Chỉ thêm.
+- UI tạm thời đang xử lý thế nào: Kiểm tra trước khi gửi bằng hằng số 25 MB; 413 nêu rõ giới hạn.
+- Trạng thái: CHỜ OWNER CHUYỂN
 
 ## Đã nhận từ backend
 
