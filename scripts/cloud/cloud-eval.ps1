@@ -1,6 +1,7 @@
 # Eval on a rented GPU VM, the owner's side (docs/ops/cloud-eval.md). Needs age, tar, scp on PATH.
 #   push -Vm <ssh alias, root on the VM: eaka-gpu-root> -Recipient <age1 key printed by `vm.sh key` on the VM>
-#        the corpus v3 dev set and its lock, encrypted to the VM's own key, to its tmpfs
+#        the corpus v3 dev set, the same set typed without diacritics, and their locks,
+#        encrypted to the VM's own key, to its tmpfs
 #   pull -Vm <ssh alias, root on the VM: eaka-gpu-root> -Identity <the owner's age key file>
 #        the results `vm.sh seal` encrypted to the owner, decrypted into -Out
 param(
@@ -18,13 +19,13 @@ if ($Action -eq 'push') {
     if ($Recipient -notmatch '^age1[0-9a-z]{58}$') { throw '-Recipient: the age1 key that vm.sh key printed on the VM' }
     $tar = Join-Path $Private 'cloud-push.tar'
     try {
-        Invoke-Native tar -cf $tar -C $Private corpus_v3_dev.yaml corpus_v3_dev.lock
+        Invoke-Native tar -cf $tar -C $Private corpus_v3_dev.yaml corpus_v3_dev.lock corpus_v3_dev_nodiac.yaml corpus_v3_dev_nodiac.lock
         Invoke-Native age -r $Recipient -o "$tar.age" $tar
         Invoke-Native scp "$tar.age" "${Vm}:/dev/shm/eaka/private.tar.age"
     } finally {
         Remove-Item $tar, "$tar.age" -ErrorAction SilentlyContinue
     }
-    'pushed: the dev set, readable only with the VM key'
+    'pushed: the dev sets, readable only with the VM key'
 } else {
     if (-not $Identity -or -not (Test-Path $Identity)) { throw '-Identity: the owner''s age key file' }
     New-Item -ItemType Directory -Force $Out | Out-Null

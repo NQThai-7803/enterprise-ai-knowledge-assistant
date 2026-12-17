@@ -532,6 +532,10 @@ The local eval stack, rebuilt on the VM:
   - no secret.
 - **Ports:** nothing is published beyond 127.0.0.1 and docker0. Log in with an SSH key only.
 
+## Rental 4 (plan): L17 and questions without diacritics
+
+Configurations, the rule fixed before the run, hours, commands and grading are in `docs/ops/rental-4-checklist.md`. New here: `BATCH_SETS` names the sets of a `batch`, and `push` also sends the dev set typed without diacritics.
+
 ## Rules for reading the results
 
 - **(a) is a reproduction check only.** Cloud runs are never compared with local runs for a decision (DEC-016): the GPU, its numerics and the stack differ. Rental 1 did not reproduce base item by item, so each VM's own base is the baseline.
@@ -552,6 +556,7 @@ The local eval stack, rebuilt on the VM:
 | 2: (b), 2026-12-10 | done | | per invoice | per invoice |
 | second job of (b): not rented (DEC-054) | | | | |
 | 3: Việc 9 flags and Việc 10 retrieval, two jobs (plan, "Rental 3") | 104-122 | 1.7-2.0 | 2, or 3 past 2 h | 32,000, or 48,000 |
+| 4: L17 and questions without diacritics, two jobs (plan) | 97-102 | 1.6-1.7 | 2, or 3 past 2 h | 32,000, or 48,000 |
 
 ## Checklist: delete the VM and its disk at EzyCloudX
 

@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Rental 4 prepared: L17 and questions without diacritics (T08, T11) -- 2026-12-18
+
+- **Added:** `docs/ops/rental-4-checklist.md`: configurations, the rule fixed before the run, hours (1.6-1.7 h, 32,000 CP), commands and grading.
+- **Added:** `BATCH_SETS` for `vm.sh batch`, with the new set `nodiac`; the default stays `cv3 repro`. The two flags can be set in a `batch` configuration.
+- **Changed:** `cloud-eval.ps1 push` also sends the dev set typed without diacritics.
+
 ### Questions typed without diacritics, behind a flag (T07, DEC-061) -- 2026-12-18
 
 - **Added:** `RAG_RESTORE_QUESTION_DIACRITICS_ENABLED`, default `false`. In the simple path, a Vietnamese question typed without diacritics gets them back from the permitted chunks it retrieves, and is retrieved again. No LLM call.
