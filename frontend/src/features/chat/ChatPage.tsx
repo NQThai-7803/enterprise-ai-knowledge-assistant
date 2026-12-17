@@ -18,7 +18,8 @@ import { useToast } from "../../components/feedback/ToastProvider";
 import { Badge } from "../../components/ui/Badge";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/State";
-import { AnswerCard, type SendFeedback } from "./AnswerCard";
+import { AnswerCard } from "./AnswerCard";
+import type { SendFeedback } from "./AnswerCard";
 import { activeAnswersQuery, chatSessionQuery } from "./backgroundAnswers";
 import { CitationPanel, type ConversationCitation } from "./CitationPanel";
 import { useRunningAnswers } from "./runningAnswers";
@@ -65,10 +66,6 @@ export function ChatPage() {
     null,
   );
   const [sessionToDelete, setSessionToDelete] = useState<ChatSessionSummary | null>(null);
-  // Dừng was pressed: cancelled as soon as the answer's id is known.
-  const [stopRequested, setStopRequested] = useState(false);
-  // One cancel per press: query data can render again before setStopRequested(false) does.
-  const stopUnsentRef = useRef(false);
 
   const stopReading = useCallback(() => {
     readerRef.current?.controller.abort();
@@ -78,6 +75,10 @@ export function ChatPage() {
   // Leaving the page closes the reader only; a return resumes from /chat/active.
   useEffect(() => stopReading, [stopReading]);
 
+  // Dừng was pressed: cancelled as soon as the answer's id is known.
+  const [stopRequested, setStopRequested] = useState(false);
+  // One cancel per press: query data can render again before setStopRequested(false) does.
+  const stopUnsentRef = useRef(false);
   // While a stop waits for the answer's id, /chat/active may give it before a slow stream.started does.
   const activeAnswer =
     useQuery({ ...activeAnswersQuery, refetchInterval: stopRequested ? 1_000 : false }).data?.data[0] ?? null;

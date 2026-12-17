@@ -37,9 +37,9 @@ Unit and component tests cover:
 
   Each check failed against a mutant: `.length` instead of code points, no strip, Gửi not locked, Ctrl + Enter not guarded.
   - Each of these checks was run against a mutant of the code it guards, and the mutant failed it.
-- Shared loading, empty, and error state components.
 - Answer rating (`AnswerCard.test.tsx`, `backgroundAnswers.test.tsx`): the words and `aria-pressed`, no second send of the same rating, the optional note (kept when it could not be sent), the choice after visiting another page and after a failed save.
 - Refusal hints (`AnswerCard.test.tsx`): under a refusal only; the diacritics hint for four or more unaccented words, not for `đ`, one accented word or NFD text.
+- Shared loading, empty, and error state components.
 
 Playwright smoke tests cover:
 
