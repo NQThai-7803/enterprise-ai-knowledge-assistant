@@ -758,3 +758,13 @@ Owner dán nguyên khối này sang phiên backend:
   - ký tự Symbol trong trích dẫn cũ;
   - không tìm thấy;
   - schema.
+
+### TRẢ LỜI CHO PHIÊN UI — BR-19 (giới hạn tải lên)
+
+- **Trạng thái:** xong phần API (T05). Chỉ thêm endpoint.
+- **Endpoint:** `GET /api/v1/documents/upload-limits`. Spec: `API_SPEC.md` §7.
+- **Ai gọi được:** Admin và Manager, đúng những người tải lên được. Staff nhận `403 FORBIDDEN`; chưa đăng nhập nhận `401`.
+- **Trả về:** `data.max_upload_size_mb` (số nguyên, hiện là 25; 1 MB = 1.048.576 byte) và `data.file_types`, mỗi phần tử có `mime_type` và `extensions`.
+- **Loại tệp:** backend nhận PDF, PNG và JPEG, nên danh sách có cả ba. Giao diện chỉ mời chọn PDF (owner): chỉ lấy phần tử `application/pdf`, không hiện hai loại kia.
+- **Dùng thế nào:** gọi một lần khi mở trang tải lên, thay hằng số `maxUploadSizeMb` trong `lib/config.ts`. Khi chưa có kết quả hoặc gọi lỗi thì vẫn cho gửi: server tự kiểm tra và trả `413` hoặc `415`.
+- **Chưa làm:** ý thứ hai của BR-19. `MAX_REQUEST_BODY_BYTES` và `client_max_body_size` của nginx vẫn là 25 MB, nên tệp sát giới hạn (chênh khoảng 1 KB) vẫn bị `413`.

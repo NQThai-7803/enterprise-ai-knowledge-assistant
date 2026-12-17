@@ -1,5 +1,10 @@
 # Project Status
 
+## T05: the upload limits API -- 2026-12-18
+
+- **`GET /api/v1/documents/upload-limits`** (Admin and Manager) returns the size limit and the file types the upload enforces. The contract for the UI session is in `docs/ui/backend-requests.md`, BR-19.
+- **Open, not part of T05:** `MAX_REQUEST_BODY_BYTES` and nginx's `client_max_body_size` are also 25 MB, and a multipart body is a little larger than its file, so a file within about 1 KB of the limit still gets `413`.
+
 ## T23b: a claim cited to a source that does not hold it -- 2026-12-18
 
 - **Why "Đã xác minh nguồn" was on a cover page:** mostly the page (T23a). The rest is the validator, which accepts a source that shares three words and reads all cited sources as one.

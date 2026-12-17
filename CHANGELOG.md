@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### The upload limits, for the upload page (T05, BR-19) -- 2026-12-18
+
+- **Added:** `GET /api/v1/documents/upload-limits`, for Admin and Manager: `max_upload_size_mb` and the file types the upload accepts (`API_SPEC.md` §7). The page no longer needs its own copy of the limit.
+- **No change** to the upload itself.
+
 ### A claim is cited to the source that holds it, behind a flag (T23, DEC-060) -- 2026-12-18
 
 - **Added:** `RAG_CLAIM_SOURCE_REBIND_ENABLED`, default `false`. In the simple path, a claim whose cited sources hold less than half of it is cited to the retrieved source that clearly holds more and supports it alone. Only the marker moves.
