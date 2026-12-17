@@ -5,6 +5,7 @@
 
 Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the UI, the analyses, T10. The pilot stack is not upgraded before T13 (2026-12-26).
 
+- **T10, clarifying questions:** DESIGNED (PR), `docs/design/clarifying-questions.md`. No code yet.
 - **Session context (repeated and unrelated questions):** ANALYSED (PR), `docs/design/session-context-analysis.md`. The fix waits for the owner.
 - **UI support:** Stop during retrieval works, and 👎 takes a note. CHECKED (PR, docs only).
 - **T08 + T11, rental 4:** PREPARED (PR), `docs/ops/rental-4-checklist.md`. The owner rents.
