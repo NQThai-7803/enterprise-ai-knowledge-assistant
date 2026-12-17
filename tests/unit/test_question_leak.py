@@ -175,6 +175,14 @@ def test_added_lines_reads_real_diff_line_numbers(tmp_path: Path) -> None:
     git("add", ".")
     assert leak.added_lines(tmp_path, "HEAD", True, "app") == [("app/a.py", 2, "new line")]
 
+    # T09: Markdown anywhere is read as well, but not the corpus, nor other files
+    for name in ("NOTES.md", "docs/eval/run.md", "eval-data/src/ND-1.md", "docs/other.txt"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("written\n", encoding="utf-8")
+    git("add", ".")
+    found = {file for file, _, _ in leak.added_lines(tmp_path, "HEAD", True, *leak.CHECKED_PATHS)}
+    assert found == {"app/a.py", "NOTES.md", "docs/eval/run.md"}
+
 
 def test_overlap_fails_at_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     same = _payload(dev=[("D1", HELDOUT[0][1])])

@@ -104,14 +104,14 @@ python deploy\demo\check_demo.py --matrix
   - Cụ thể: 5 lần đăng nhập mỗi 60 s, 20 câu hỏi mỗi 60 s cho mỗi người, 10 lần tải lên mỗi 300 s.
   - Đăng nhập được đếm theo địa chỉ và tài khoản (từ 2026-12-03): sai mật khẩu 5 lần chỉ khóa tài khoản đó trong 60 s, các tài khoản khác vẫn đăng nhập được. Đăng nhập cùng một tài khoản quá 5 lần trong một phút thì nhận 429; chờ hết thời gian báo trong `Retry-After`.
   - `check_demo.py` tự chờ như vậy; `seed` cũng chờ khi tải tới tài liệu thứ 11.
-- **Không container nào tự khởi động lại** (`restart: "no"`). Container nào dừng (ví dụ api bị giết vì hết bộ nhớ) thì chạy lại `.\deploy\demo\demo.ps1 up`.
+- **6 container chạy lâu dài tự khởi động lại** (`restart: unless-stopped` của `compose.yaml`, từ T09 18/12/2026); migration và seed thì không. Container đã dừng tay thì chạy lại `.\deploy\demo\demo.ps1 up`. Không cần demo nữa thì `demo.ps1 down`, nếu không stack sẽ chạy lại cùng Docker Desktop và chiếm RAM.
 
 ## Bố cục (trong repo, `deploy/demo/`)
 
 | Đường dẫn | Nội dung |
 |---|---|
 | `deploy/demo/demo.ps1` | `init` / `build` / `up` / `seed` / `warmup` / `questions` / `status` / `down` / `reset`; chạy trên repo chứa nó, từ thư mục nào cũng được |
-| `deploy/demo/compose.demo.yaml` | Phủ lên `compose.yaml` + `compose.uat-corpus-v2.yaml`:<br>• image riêng;<br>• `restart: "no"`;<br>• giới hạn bộ nhớ;<br>• chỉ frontend có cổng (`127.0.0.1:18480`);<br>• `RAG_DIAGNOSTICS_ENABLED=false` (mặc định của app) |
+| `deploy/demo/compose.demo.yaml` | Phủ lên `compose.yaml` + `compose.uat-corpus-v2.yaml`:<br>• image riêng;<br>• giới hạn bộ nhớ;<br>• chỉ frontend có cổng (`127.0.0.1:18480`);<br>• `RAG_DIAGNOSTICS_ENABLED=false` (mặc định của app) |
 | `deploy/demo/seed_demo.py` | Nạp dữ liệu demo (chạy qua `demo.ps1 seed`, trong mạng của container API, repo mount chỉ đọc) |
 | `deploy/demo/check_demo.py` | Kiểm qua nginx, gồm cả xử lý Host (TC-SEC-08: Host lạ không được trả lời, redirect chỉ có đường dẫn tương đối) và profile của API; `--matrix` hỏi các câu mẫu bằng cả 4 tài khoản |
 | `deploy/demo/check_profile.py` | Chạy trong container API (qua `check_demo.py`): báo cờ `RAG_*` nào khác mặc định của `main`, và `EVAL_AS_OF_DATE` nếu có đặt (demo không đặt), cùng model và chế độ trả lời |
@@ -297,7 +297,7 @@ PowerShell thường, chạy trong clone pilot (`C:\dev\eaka-pilot`); chỉ `pil
      - Phần lớn RAM là máy ảo Docker (giới hạn 3,8 GB) và các ứng dụng khác. Model nằm trên GPU, chỉ tốn khoảng 0,3 GB RAM (`docs/ops/pilot-latency.md`).
 2. **Stack đang chạy:** `docker ps` phải có đủ 6 container `eaka-pilot-*` ở trạng thái `(healthy)`.
    - **Tự chạy lại sau khi máy khởi động lại** (từ 07/12):
-     - 6 container chạy lâu dài có restart policy `unless-stopped`, đặt bằng `docker update --restart unless-stopped`, không tạo lại container. Seed và migration vẫn là `no`.
+     - 6 container chạy lâu dài có restart policy `unless-stopped`, đặt bằng `docker update --restart unless-stopped`, không tạo lại container. Seed và migration vẫn là `no`. Từ bản T13, file compose đã có sẵn policy này nên `up` không làm mất nữa (T09).
      - Policy này chỉ có tác dụng khi Docker Desktop tự bật lúc đăng nhập. Trước 07/12 thiết lập đó tắt (`AutoStart: false`), nên ngày 07/12 stack nằm ở `Exited (255)` cho đến khi Docker Desktop được mở tay.
    - **Bật Docker Desktop khi đăng nhập** (owner, một lần):
      - Docker Desktop → Settings (bánh răng) → General → tick "Start Docker Desktop when you sign in to your computer" → Apply.
@@ -311,9 +311,9 @@ PowerShell thường, chạy trong clone pilot (`C:\dev\eaka-pilot`); chỉ `pil
      ```powershell
      docker start eaka-pilot-postgres-1 eaka-pilot-redis-1 eaka-pilot-api-1 eaka-pilot-worker-1 eaka-pilot-chat-worker-1 eaka-pilot-frontend-1
      ```
-   - **Không** dùng `pilot.ps1 up`: lệnh này tạo lại api, và container tạo lại sẽ lấy lại restart policy `no` từ file compose.
+   - **Không** dùng `pilot.ps1 up`: lệnh này tạo lại api. Với bản clone trước T13, container tạo lại còn lấy restart policy `no` từ file compose cũ.
    - Sau 2 phút mà một container chưa `(healthy)`: `docker restart <tên container>` (không tạo lại container).
    - **Không** bấm Start cho cả project trong Docker Desktop: thao tác đó có thể chạy lại cả container seed `uat-v2-accounts`, vốn trả `manager.uat` và `staff.uat` về mật khẩu demo và mở khóa hai tài khoản này. Nếu lỡ bấm, chạy `check` (mục UAT phải đạt) trước khi mở Funnel.
 3. **Mở Funnel:** `.\deploy\pilot\pilot-open.ps1` (Administrator). Script chạy warmup 2 câu trước rồi mới mở.
 4. **Kiểm qua Funnel:** `.\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Quick`, khoảng 3 phút, phải đạt 32/32. Nếu lỗi, đóng Funnel bằng `pilot-close.ps1` trước khi tìm nguyên nhân.
-5. **Sau buổi:** `.\deploy\pilot\pilot-close.ps1` (Administrator), rồi `.\deploy\pilot\pilot.ps1 logs -LogDir <thư mục ngoài repo>`.
+5. **Sau buổi:** `.\deploy\pilot\pilot-close.ps1` (Administrator; chạy lại khi Funnel đã đóng vẫn báo `closed`), rồi `.\deploy\pilot\pilot.ps1 logs -LogDir <thư mục ngoài repo>`.
