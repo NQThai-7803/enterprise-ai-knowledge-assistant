@@ -1,6 +1,12 @@
 
 # Implementation Tasks
 
+## After the pilot (owner, 2026-12-18)
+
+Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the UI, the analyses, T10. The pilot stack is not upgraded before T13 (2026-12-26).
+
+- **T23a, the cited page:** DONE (PR). At T13, reprocess the stored documents (`app.scripts.reprocess_documents`).
+
 ## Before the 2026-12-17 freeze (DEC-047, DEC-048) -- 2026-12-04
 
 - **NEXT, in order:**

@@ -6,6 +6,13 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### A citation shows the page of its evidence (T23) -- 2026-12-18
+
+- **Fixed:** a citation on a chunk that spans pages showed the chunk's first page. It now shows the page that holds the evidence of the claim.
+- **Added:** `document_chunks.page_offsets` (revision `20261218_0016`), and `python -m app.scripts.reprocess_documents`, which sends the documents stored before it through the pipeline again (it only lists them without `--apply`).
+- **Corpus v3:** 57 of 166 chunks span two pages; 10 of the 13 dev citations on such chunks change page (`docs/eval/runs/t23-citation-page.md`).
+- **No flag:** the prompt, the answer and the validators are unchanged.
+
 ### Pilot smoke test findings recorded -- 2026-12-13
 
 - **Docs:** `docs/ops/pilot-known-limits.md` lists the four wrong answers of the owner's smoke test (SMK-1 to 4: three false refusals, one person answer without the approver) for the analysis after the pilot. No code change; the pilot is unchanged.

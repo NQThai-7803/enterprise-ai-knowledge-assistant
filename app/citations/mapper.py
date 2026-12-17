@@ -4,7 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 
 from app.citations.errors import CitationFailureCode, CitationMappingError
-from app.citations.evidence import extract_exact_evidence
+from app.citations.evidence import evidence_page, extract_exact_evidence
 from app.citations.excerpt import build_evidence_centered_excerpt, display_text
 from app.citations.models import PromptSourceRegistry, ValidatedCitation, ValidatedCitationAnswer
 from app.citations.parser import SOURCE_MARKER_PATTERN
@@ -34,6 +34,7 @@ def map_validated_citations(
     source_registry: PromptSourceRegistry,
     document_titles_by_id: Mapping[object, str],
     excerpt_max_characters: int,
+    page_texts_by_chunk_id: Mapping[object, Sequence[tuple[int, str]]] | None = None,
 ) -> ValidatedCitationAnswer:
     retained_markers = prune_redundant_markers(
         answer=answer,
@@ -107,7 +108,12 @@ def map_validated_citations(
                         document_id=source.document_id,
                         document_title=document_title,
                         chunk_id=source.chunk_id,
-                        page_number=source.start_page,
+                        page_number=evidence_page(
+                            answer=answer,
+                            marker=marker,
+                            page_texts=(page_texts_by_chunk_id or {}).get(source.chunk_id, ()),
+                        )
+                        or source.start_page,
                         excerpt=excerpt,
                         relevance_score=(source.semantic_score),
                         citation_order=citation_order,

@@ -421,6 +421,8 @@ answer + backend-selected source.text
         -> frontend exact highlight
 ```
 
+A chunk can span pages. The citation's `page_number` is the page whose part of the chunk (`document_chunks.page_offsets`) scores best against the claim, with the same score as `evidence_text`; the chunk's first page is the fallback (T23).
+
 Examples:
 
 ```text
