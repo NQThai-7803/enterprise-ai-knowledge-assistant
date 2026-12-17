@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Analysed, not fixed: repeated and unrelated questions in one session -- 2026-12-18
+
+- **Documented:** `docs/design/session-context-analysis.md`. The follow-up resolver takes "hồ", "hỗ", "hệ", "thêm", "ít" for pronouns and puts the previous question's topic in their place. The proposal is measured on invented questions only.
+
 ### Checked for the UI: Stop during retrieval, a note with a rating -- 2026-12-18
 
 - **Documented, no code change** (`docs/ui/backend-requests.md`): an answer can be cancelled while it waits and during retrieval, and the feedback API takes a note with either rating.
