@@ -108,7 +108,7 @@ Contract: `docs/ui/BR-17-contract.md`, `API_SPEC.md` section 8 ("BR-17 ..."). Si
 ### Leaving and coming back
 
 - **Leaving** the chat page, or opening another session, aborts the fetch: only the reading stops, and the job goes on. The store keeps the last event id.
-- **Dừng** is the only way to cancel: `POST /chat/messages/{id}/cancel`. It is enabled once `stream.started` has given the id. The open stream then ends with `status CANCELLED` and `stream.cancelled`.
+- **Dừng** is the only way to cancel: `POST /chat/messages/{id}/cancel`. It is enabled for the whole answer, retrieval included. Pressed before the answer has an id, it shows "Đang dừng…" and the cancel goes out, once, when the id comes from `stream.started` or from `/chat/active` (asked every second meanwhile). The status changes at once; the worker stops at its next step, so a question sent right after may wait a few seconds. The open stream then ends with `status CANCELLED` and `stream.cancelled`.
 - **Coming back**, after a reload or on a session change, `ChatPage` takes the running answer of the session on screen from `GET /chat/active`. It resumes with `GET /chat/messages/{id}/events`, sending `Last-Event-ID` from the store; after a reload there is none, so the events start over.
 - **Snapshot.** When the events have expired, the resume gets one `snapshot`, which is mapped like a terminal event (`streamState.ts`).
 - **An answer that completed while the user was away** is read from `GET /chat/sessions/{id}`.
@@ -176,3 +176,10 @@ Production screens call real backend APIs. Tests use fake responses or isolated 
 ## Known Dependency Advisory
 
 React Router is pinned to `react-router-dom@7.18.2`. `npm audit --audit-level=high` reports an advisory for React Router RSC/action handling in this version range. The TASK-028 frontend uses SPA routing only and does not enable RSC, server actions, route actions, or SSR redirects. Reassess before enabling those modes or when a clean upstream release is available.
+
+## Answer card: rating and refusal
+
+- "Hữu ích" / "Chưa đúng" sit right under the answer, before its sources (`aria-pressed`, the chosen one in colour). The choice shows at once and is taken back if saving fails.
+- "Chưa đúng" is saved at once, then an optional note ("Chưa đúng ở đâu?", up to 1000 characters) goes with a second `PUT /messages/{id}/feedback` as `reason`. A PUT without `reason` erases the stored one, so the same rating is never sent twice and the calls run in order.
+- Ratings given in this tab are kept in the query cache (`answer-ratings`) and go with it when the user changes. After a reload no button is marked: the API does not return the user's own rating (BR-18).
+- A refusal (`NO_ANSWER`) adds static hints for asking again. When the question has four words or more and no Vietnamese diacritic, it also suggests typing them. The check runs in the browser; nothing is sent.

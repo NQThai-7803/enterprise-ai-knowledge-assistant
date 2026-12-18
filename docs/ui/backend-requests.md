@@ -93,6 +93,7 @@ Tình trạng 17/11/2026: BR-1 → BR-9 đều ở trạng thái CHỜ OWNER CHU
   - Owner muốn tách "Đang trích xuất" và "Đang tạo embedding". Cần `stage` ở trên thì UI mới tách được.
   - Khi `status = FAILED`, cần thêm `error_code` (ví dụ `DOCUMENT_PDF_ENCRYPTED`, đã có sẵn trong `app/document_processing/errors.py`). Hiện chỉ có `error_message` tiếng Anh, nên UI phải nhận ra nguyên nhân qua câu chữ; đổi câu chữ là UI chỉ còn báo lỗi chung.
 - Trạng thái: CHỜ OWNER CHUYỂN
+- Trạng thái backend: phần `error_code` đã xong (#151). Mã của PDF có mật khẩu là `ENCRYPTED_PDF` (không phải `DOCUMENT_PDF_ENCRYPTED`); bảng mã ở `API_SPEC.md` §7. Phần `stage` chưa làm.
 
 ### BR-8: Ví dụ JSON cho các endpoint giám sát Admin
 - Ưu tiên: Tùy chọn
@@ -772,6 +773,26 @@ Owner dán nguyên khối này sang phiên backend:
   - không tìm thấy;
   - schema.
 
+---
+
+## Yêu cầu từ góp ý pilot (18/12/2026)
+
+### BR-18: Đánh giá của chính người dùng trong lịch sử chat
+
+- **Trạng thái:** còn mở. Mục trả lời của backend về nút Dừng và ghi chú cho 👎 (#141, bên dưới) không đổi điều này.
+- **Trạng thái backend:** đã xong (#146), đúng yêu cầu trên. Đổi `rating` mà không có khoá `reason` thì ghi chú thành `null`. Spec: `API_SPEC.md`.
+- **Mức:** Nên có.
+- **Hiện trạng:** `GET /chat/sessions/{id}` không cho biết người dùng đã đánh giá câu trả lời nào.
+  UI chỉ nhớ các đánh giá vừa bấm trong tab; sau khi tải lại trang, cả hai nút trở về chưa chọn.
+  - Người dùng không biết mình đã đánh giá hay chưa.
+  - Bấm lại cùng nút sau khi tải lại trang sẽ gửi `PUT /messages/{id}/feedback` không có `reason`,
+    và backend ghi `reason = null`, tức là xoá góp ý đã viết trước đó.
+- **Yêu cầu:**
+  - thêm vào mỗi message ASSISTANT trường `my_feedback`: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null } | null`,
+    chỉ của người dùng hiện tại;
+  - `PUT` không có khoá `reason` thì giữ `reason` cũ nếu `rating` không đổi; `"reason": null` mới xoá.
+- **Ghi chú:** không cần endpoint mới. Không đổi báo cáo `GET /feedback`.
+
 ### TRẢ LỜI CHO PHIÊN UI — BR-19 (giới hạn tải lên)
 
 - **Trạng thái:** xong phần API (T05). Chỉ thêm endpoint.
@@ -780,7 +801,8 @@ Owner dán nguyên khối này sang phiên backend:
 - **Trả về:** `data.max_upload_size_mb` (số nguyên, hiện là 25; 1 MB = 1.048.576 byte) và `data.file_types`, mỗi phần tử có `mime_type` và `extensions`.
 - **Loại tệp:** backend nhận PDF, PNG và JPEG, nên danh sách có cả ba. Giao diện chỉ mời chọn PDF (owner): chỉ lấy phần tử `application/pdf`, không hiện hai loại kia.
 - **Dùng thế nào:** gọi một lần khi mở trang tải lên, thay hằng số `maxUploadSizeMb` trong `lib/config.ts`. Khi chưa có kết quả hoặc gọi lỗi thì vẫn cho gửi: server tự kiểm tra và trả `413` hoặc `415`.
-- **Ý thứ hai của BR-19: xong (2026-12-19).** Giới hạn body của API không bao giờ thấp hơn giới hạn tệp + 1 MiB, và `client_max_body_size` của nginx là 26m. Tệp đúng `max_upload_size_mb` tải lên được; lớn hơn một byte thì nhận `413 DOCUMENT_FILE_TOO_LARGE`. Bản pilot nhận thay đổi này ở T13.
+- **Chưa làm:** ý thứ hai của BR-19. `MAX_REQUEST_BODY_BYTES` và `client_max_body_size` của nginx vẫn là 25 MB, nên tệp sát giới hạn (chênh khoảng 1 KB) vẫn bị `413`.
+- **Trạng thái backend (ý thứ hai):** đã xong (#147). Tệp đúng `max_upload_size_mb` tải lên được; lớn hơn thì nhận `413 DOCUMENT_FILE_TOO_LARGE`.
 
 ### GỬI PHIÊN UI — T06 (trang Phản hồi cho Trưởng phòng)
 
@@ -809,31 +831,9 @@ Owner dán nguyên khối này sang phiên backend:
 
 **3. Cần sửa ở #133:** câu "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này" sẽ sai sau T06 (#137). Từ đó chỉ Quản trị viên đọc được ghi chú; Trưởng phòng chỉ thấy số đếm.
 
-### TRẢ LỜI CHO PHIÊN UI — BR-18 (đánh giá của chính người dùng)
+**Phía UI (#133):**
 
-- **Trạng thái:** xong phần API, theo đúng yêu cầu. Spec: `API_SPEC.md` (§ lịch sử phiên chat và `PUT /messages/{id}/feedback`).
-- **`GET /chat/sessions/{id}`:** mỗi tin ASSISTANT có `my_feedback`: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null }`, hoặc `null` khi người đang xem chưa đánh giá. Chỉ có đánh giá của chính người đó, không bao giờ của người khác. Tin USER luôn là `null`.
-- **`PUT /messages/{id}/feedback`:**
-  - không có khoá `reason` và `rating` không đổi: giữ ghi chú cũ;
-  - không có khoá `reason` và `rating` đổi: ghi chú thành `null`, vì ghi chú cũ nói về đánh giá cũ;
-  - `"reason": null`: xoá ghi chú.
-- **Cần ở giao diện:** khi tải phiên, đặt trạng thái hai nút theo `my_feedback`. Bấm lại cùng nút thì **đừng gửi** khoá `reason`.
-
-### GỬI PHIÊN UI — T10 (gợi ý mục sau câu từ chối)
-
-- **Trạng thái:** backend xong, sau cờ `RAG_CLARIFY_SUGGESTIONS_ENABLED` (mặc định tắt, DEC-064). Chưa bật ở đâu cả.
-- **Dữ liệu:** tin ASSISTANT có `grounding_status = NO_ANSWER` có thể có `suggestions`: `[{ "label", "document_title", "question" }]`, từ 2 đến 4 phần tử; các trường hợp khác là `null`. Có ở `GET /chat/sessions/{id}`, ở câu trả lời của `POST .../messages`, ở sự kiện SSE `message.completed` và ở snapshot của BR-17.
-- **Hiển thị:** dưới câu từ chối, câu "Mình chưa tìm thấy câu trả lời. Bạn có muốn hỏi về một trong các mục này không?", rồi mỗi mục một nút `label · document_title`. `label` là chữ lấy từ tài liệu: hiện dạng văn bản thường, không render HTML hay markdown.
-- **Bấm một nút:** gửi `question` như một tin nhắn thường. Không có endpoint mới.
-- **Không được** nói hay gợi ý rằng còn tài liệu khác mà người dùng không xem được.
-
-### TRẢ LỜI CHO PHIÊN UI — BR-7 (mã lỗi khi xử lý tài liệu thất bại)
-
-- **Trạng thái:** xong phần `error_code`. Phần `stage` (tách "Đang trích xuất" và "Đang tạo embedding") **chưa làm**.
-- **`GET /documents/{id}/status`:** thêm `error_code`, là `null` trừ khi `status = FAILED`. Tài liệu thất bại trước thay đổi này cũng có `null`. Bảng mã: `API_SPEC.md` §7.
-- **Ba ca owner nêu:**
-  - PDF có mật khẩu: `ENCRYPTED_PDF`. Mã thật là tên này, không phải `DOCUMENT_PDF_ENCRYPTED`.
-  - Hỏng, hoặc không phải PDF: `INVALID_PDF`.
-  - Scan không đọc được, hoặc PDF trắng: `PDF_NO_USABLE_TEXT`.
-- **Thêm:** `PDF_PAGE_LIMIT_EXCEEDED` (quá số trang) và `DOCUMENT_FILE_UNAVAILABLE` (mất tệp đã lưu). Mã khác: báo lỗi chung và cho thử lại.
-- **Cần ở giao diện:** nhận diện nguyên nhân theo `error_code`, đừng theo `error_message`.
+- Dừng khi đang truy hồi: **xong**. Nút Dừng bấm được suốt quá trình trả lời; bấm trước khi có `id` thì giao diện giữ lại và gửi `cancel` ngay khi có `id`.
+- Ghi chú cho 👎, tối đa 1.000 ký tự: **xong**. Ô "Chưa đúng ở đâu?" nhận tối đa 1.000 ký tự và gửi qua `reason`.
+- Người đọc ghi chú: sau T06 (#137), chỉ Admin đọc được ghi chú, còn Trưởng phòng chỉ thấy số đếm. Ô góp ý trong `frontend/src/features/chat/AnswerCard.tsx` vẫn ghi "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này", nên **còn phải sửa**. Lần gộp `main` này chỉ đổi tệp này.
+- Đổi đánh giá làm mất ghi chú cũ, và đánh giá không hiện lại sau khi tải trang: còn mở, xem BR-18.

@@ -26,7 +26,7 @@ Unit and component tests cover:
   - **Toasts.** An answer that ends off its session gives a toast whose button opens that session: COMPLETED, or FAILED with the code's text. The outcome is read from the answer's events (terminal event or `snapshot`), including in a session past 100 messages whose first page does not hold the answer. There is no toast while that session is on screen.
   - **Logout.** Logout aborts the readers and empties the store, and the next user sees no badge, toast or content.
   - **409.** `409 CHAT_GENERATION_IN_PROGRESS` gives the question back with the code's text and keeps Gửi locked.
-  - **Dừng.** Dừng calls the cancel endpoint without aborting.
+  - **Dừng.** Dừng calls the cancel endpoint without aborting. Pressed before the answer has an id, it sends one cancel when the id is known, and none to the next question if the first one failed.
   - **First question.** A user's first question, which creates the session, keeps its bubble.
   - **Store.** `runningAnswers.test.ts` covers the store itself.
 - Question length in the composer (`features/chat/ChatPage.composer.test.tsx`):
@@ -37,6 +37,8 @@ Unit and component tests cover:
 
   Each check failed against a mutant: `.length` instead of code points, no strip, Gửi not locked, Ctrl + Enter not guarded.
   - Each of these checks was run against a mutant of the code it guards, and the mutant failed it.
+- Answer rating (`AnswerCard.test.tsx`, `backgroundAnswers.test.tsx`): the words and `aria-pressed`, no second send of the same rating, the optional note (kept when it could not be sent), the choice after visiting another page and after a failed save.
+- Refusal hints (`AnswerCard.test.tsx`): under a refusal only; the diacritics hint for four or more unaccented words, not for `đ`, one accented word or NFD text.
 - Shared loading, empty, and error state components.
 - The shell by role (`layouts/AppShell.test.tsx`): `/system`, its menu item and the API dot are for Admin only; one notice while the API does not answer, also when the browser is offline, gone once it answers.
 - Citation cards (`features/chat/CitationPanel.test.tsx`): long excerpts and titles collapse and expand.
