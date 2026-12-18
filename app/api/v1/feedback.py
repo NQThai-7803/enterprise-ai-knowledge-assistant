@@ -12,11 +12,10 @@ from app.db.session import get_db_session
 from app.models import FeedbackRating, User
 from app.schemas.common import DEFAULT_PAGE, DataResponse, ListResponse
 from app.schemas.feedback import (
-    AdminFeedbackReportItem,
+    FeedbackDepartmentCountItem,
     FeedbackRead,
     FeedbackReportItem,
     FeedbackUpsertRequest,
-    feedback_report_view,
 )
 from app.services.audit_service import AuditContext
 from app.services.display_names import admin_display_names
@@ -49,11 +48,18 @@ async def upsert_message_feedback(
     return DataResponse[FeedbackRead](data=FeedbackRead.from_row(feedback), meta=None)
 
 
-# BR-4 option (a): an Admin caller gets the names, a Manager the item without those keys.
-FeedbackReportView = FeedbackReportItem | AdminFeedbackReportItem
+@router.get("/feedback/summary", response_model=DataResponse[list[FeedbackDepartmentCountItem]])
+async def get_feedback_summary(
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> DataResponse[list[FeedbackDepartmentCountItem]]:
+    counts = await FeedbackService(session).department_counts(current_user=current_user)
+    return DataResponse[list[FeedbackDepartmentCountItem]](
+        data=[FeedbackDepartmentCountItem.model_validate(count) for count in counts], meta=None
+    )
 
 
-@router.get("/feedback", response_model=ListResponse[FeedbackReportView])
+@router.get("/feedback", response_model=ListResponse[FeedbackReportItem])
 async def list_feedback_report(
     current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
@@ -64,7 +70,7 @@ async def list_feedback_report(
     date_to: datetime | None = None,
     department_id: UUID | None = None,
     user_id: UUID | None = None,
-) -> ListResponse[FeedbackReportView]:
+) -> ListResponse[FeedbackReportItem]:
     report = await FeedbackService(session).list_feedback_report(
         current_user=current_user,
         page=page,
@@ -81,7 +87,7 @@ async def list_feedback_report(
         user_ids=[row.user_id for row in report.rows],
         department_ids=[row.department_id for row in report.rows],
     )
-    return ListResponse[FeedbackReportView](
-        data=[feedback_report_view(row, names=names) for row in report.rows],
+    return ListResponse[FeedbackReportItem](
+        data=[FeedbackReportItem.from_row(row, names=names) for row in report.rows],
         meta=report.pagination,
     )

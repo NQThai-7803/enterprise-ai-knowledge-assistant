@@ -1,5 +1,11 @@
 # Project Status
 
+## T06: a Manager sees feedback counts only -- 2026-12-18
+
+- **`GET /api/v1/feedback` is Admin only.** A Manager reads `GET /api/v1/feedback/summary`: the helpful and not helpful counts of their own Department, without user ids, times or notes.
+- **The frontend must follow before T13:** the feedback page still calls `/feedback` for a Manager and would show an error (`docs/ui/backend-requests.md`, T06).
+- **Limit:** in a Department with one active user, a count is that person's rating.
+
 ## T05: the upload limits API -- 2026-12-18
 
 - **`GET /api/v1/documents/upload-limits`** (Admin and Manager) returns the size limit and the file types the upload enforces. The contract for the UI session is in `docs/ui/backend-requests.md`, BR-19.
