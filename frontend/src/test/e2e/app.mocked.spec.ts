@@ -144,7 +144,7 @@ test("chat renders completed SSE answer and citations", async ({ page }) => {
   await expect(page.getByText("Validated final answer")).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Trích dẫn" }).getByText("Policy Handbook")).toBeVisible();
   await expect(page.getByText("Approved source excerpt")).toBeVisible();
-  await expect(page.getByLabel("Câu trả lời hữu ích")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hữu ích", exact: true })).toBeVisible();
 });
 async function mockUsersApi(page: Page) {
   const now = "2026-07-30T00:00:00Z";
@@ -444,3 +444,91 @@ test("a refusal's options are reached and asked by keyboard, with AA contrast in
   await expect(page.getByRole("textbox", { name: "Câu hỏi" })).toBeFocused();
   await expect(first).toBeDisabled();
 });
+
+// PR 7: the rating is two small icons; a press bounces the icon unless the user asks for less motion.
+for (const motion of ["no-preference", "reduce"] as const) {
+  test(`rating icons: 32×32 targets, tooltips, aria-pressed, AA contrast, motion ${motion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await authenticatedPage(page, "STAFF");
+    await mockChat(page);
+    await page.route("**/api/v1/messages/m1/feedback", (route) =>
+      route.fulfill({ json: { data: { id: "f1", message_id: "m1", rating: route.request().postDataJSON().rating, reason: null }, meta: null } }),
+    );
+    await page.goto("/chat");
+    await page.getByLabel("Câu hỏi", { exact: true }).fill("What is the policy?");
+    await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+
+    const up = page.getByRole("button", { name: "Hữu ích", exact: true });
+    const down = page.getByRole("button", { name: "Chưa hữu ích", exact: true });
+    await expect(up).toBeVisible();
+    for (const [button, label] of [[up, "Hữu ích"], [down, "Chưa hữu ích"]] as const) {
+      await expect(button).toHaveAttribute("title", label);
+      await expect(button).toHaveAttribute("aria-pressed", "false");
+      await expect(button).toHaveText("");
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(32);
+      expect(box.height).toBeGreaterThanOrEqual(32);
+      expect((await button.locator("svg").boundingBox())!.width).toBeLessThanOrEqual(16);
+    }
+
+    await up.focus();
+    await page.keyboard.press("Enter");
+    await expect(up).toHaveAttribute("aria-pressed", "true");
+    const pressed = await up.evaluate((button) => {
+      const icon = button.querySelector("svg")!;
+      const dot = button.querySelector(".rating-burst > span");
+      return {
+        bounce: getComputedStyle(icon).animationName,
+        dots: dot ? getComputedStyle(dot).animationName : null,
+        dotOpacity: dot ? getComputedStyle(dot).opacity : null,
+        fill: getComputedStyle(icon).fill,
+      };
+    });
+    expect(pressed.bounce).toBe(motion === "reduce" ? "none" : "rating-pop");
+    expect(pressed.dots).toBe(motion === "reduce" ? "none" : "rating-burst");
+    if (motion === "reduce") {
+      expect(pressed.dotOpacity).toBe("0"); // still, the dots are not drawn: only the colour changes
+    }
+    expect(pressed.fill).not.toBe("none"); // filled when chosen
+
+    await page.keyboard.press("Tab");
+    await expect(down).toBeFocused();
+    await page.keyboard.press(" ");
+    await expect(down).toHaveAttribute("aria-pressed", "true");
+    await expect(up).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("textbox", { name: /Chưa đúng ở đâu\?/ })).toBeVisible(); // 👎 still asks for a note
+
+    // Icons are graphics, so AA asks 3:1 against the card (WCAG 1.4.11); the text level, 4.5:1, holds too.
+    const card = page.locator("article", { has: up });
+    const contrast = () =>
+      card.evaluate((article) => {
+        const rgba = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+        const luminance = ([r, g, b]: number[]) =>
+          [r, g, b]
+            .map((channel) => channel / 255)
+            .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+            .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+        const background = luminance(rgba(getComputedStyle(article).backgroundColor));
+        return Array.from(article.querySelectorAll("button[aria-pressed]")).map((button) => {
+          const [lighter, darker] = [luminance(rgba(getComputedStyle(button).color)), background].sort((a, b) => b - a);
+          return { name: `${button.getAttribute("aria-label")} pressed=${button.getAttribute("aria-pressed")}`, ratio: (lighter + 0.05) / (darker + 0.05) };
+        });
+      });
+    const measured: { name: string; ratio: number }[] = [];
+    for (const choose of [down, up]) {
+      await choose.click(); // 👎 chosen (red, 👍 grey), then 👍 (green, 👎 grey)
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((name) => {
+          if (name === "dark") document.documentElement.dataset.theme = "dark";
+          else delete document.documentElement.dataset.theme;
+          document.getAnimations().forEach((animation) => animation.finish());
+        }, theme);
+        measured.push(...(await contrast()).map(({ name, ratio }) => ({ name: `${theme}: ${name}`, ratio })));
+      }
+    }
+    expect(measured).toHaveLength(8);
+    for (const { name, ratio } of measured) {
+      expect(ratio, name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}

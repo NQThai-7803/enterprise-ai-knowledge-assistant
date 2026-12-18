@@ -181,7 +181,7 @@ async function signIn(user: ReturnType<typeof userEvent.setup>, email: string) {
 async function adminLoadsDocumentsAndChats(user: ReturnType<typeof userEvent.setup>) {
   await signIn(user, users.admin.email);
   expect(await screen.findByText(`Trả lời ${MARK}`)).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Câu trả lời hữu ích" }));
+  await user.click(screen.getByRole("button", { name: "Hữu ích" }));
   expect(await screen.findByText("Đã lưu đánh giá")).toBeInTheDocument();
   await user.type(screen.getByRole("textbox", { name: "Câu hỏi" }), "Lương tháng này?");
   await user.click(screen.getByRole("button", { name: "Gửi câu hỏi" }));

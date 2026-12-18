@@ -184,11 +184,16 @@ React Router is pinned to `react-router-dom@7.18.2`. `npm audit --audit-level=hi
 
 ## Answer card: rating and refusal
 
-- "Hữu ích" / "Chưa đúng" sit right under the answer, before its sources (`aria-pressed`, the chosen one in colour). The choice shows at once and is taken back if saving fails.
-- "Chưa đúng" is saved at once, then an optional note ("Chưa đúng ở đâu?", up to 1000 characters) goes with a second `PUT /messages/{id}/feedback` as `reason`. The calls run in order. The same rating is never sent again: it would change nothing (BR-18), and an API without BR-18 would erase the note.
+- 👍 / 👎 sit right under the answer, before its sources. The choice shows at once and is taken back if saving fails.
+  - **Size:** icons only (`ThumbsUp` / `ThumbsDown`, 16 px), each in a 32×32 px target.
+  - **Accessibility:** named and titled "Hữu ích" / "Chưa hữu ích", with `aria-pressed`.
+  - **Chosen:** the icon is filled and coloured: green (`success`, `emerald-400` in the dark theme) or red (`danger`, `rose-400` in the dark theme). The dark-theme tokens are under 3:1 on the dark card. Measured against the card: at least 5.3:1 in both themes, chosen or not.
+  - **Press:** the icon bounces (scale 1 → 1.25 → 1, 300 ms; `.rating-pop` in `styles/index.css`) and six dots fly out (`.rating-burst`). A new React key replays it on every press; nothing moves on a reload.
+  - **Reduced motion:** the global `prefers-reduced-motion` rule turns every animation off, and the dots rest invisible, so only the colour changes.
+- 👎 is saved at once, then an optional note ("Chưa đúng ở đâu?", up to 1000 characters) goes with a second `PUT /messages/{id}/feedback` as `reason`. The calls run in order. The same rating is never sent again: it would change nothing (BR-18), and an API without BR-18 would erase the note.
 - The note box says who reads the note: only an Admin (T06, #137).
 - The history's `my_feedback` (BR-18) marks the button after a reload. Ratings given in this tab are kept in the query cache (`answer-ratings`), win over it, and go with the cache when the user changes. A failed save goes back to what was shown before.
-- The note follows the server: pressed again, "Chưa đúng" opens the saved note to edit ("Bỏ qua" sends nothing); another rating drops it, so "Chưa đúng" then opens empty. Without `my_feedback` (an API before BR-18) no button is marked after a reload, as before.
+- The note follows the server: pressed again, 👎 opens the saved note to edit ("Bỏ qua" sends nothing); another rating drops it, so 👎 then opens empty. Without `my_feedback` (an API before BR-18) no button is marked after a reload, as before.
 - A refusal (`NO_ANSWER`) adds static hints for asking again. When the question has four words or more and no Vietnamese diacritic, it also suggests typing them. The check runs in the browser; nothing is sent.
 - T10 (`suggestions`, API_SPEC §8): when a refusal has options, up to 4 buttons, "Bạn có muốn hỏi về một trong các mục này không?", replace the static hints; the diacritics hint stays. Each button reads "heading · document title" (`docs/design/clarifying-questions.md`), as plain text, with the heading cut at 80 characters.
   - Pressing one sends its `question` through the normal send path: it shows in the chat, and the draft stays in the composer. Focus moves to the composer, since the options are disabled while an answer runs.
