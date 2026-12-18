@@ -21,7 +21,7 @@ const choosePdf = (page: Page, name: string, size: number) =>
     { name, size },
   );
 
-test("a manager uploads a PDF and follows its processing; a file over the limit is never sent", async ({ page }) => {
+test("a manager uploads a PDF and follows its processing; a file over the server's limit is never sent", async ({ page }) => {
   await page.addInitScript(() => {
     sessionStorage.setItem("enterprise_ai_access_token", "test-access-token");
     sessionStorage.setItem("enterprise_ai_refresh_token", "test-refresh-token");
@@ -37,6 +37,12 @@ test("a manager uploads a PDF and follows its processing; a file over the limit 
   await page.route("**/api/v1/documents/doc-9/status", (route) =>
     route.fulfill({ json: { data: { id: "doc-9", status, error_message: null, updated_at: NOW }, meta: null } }),
   );
+  // BR-19: a limit other than the 25 MB fallback, so the page must have read it.
+  await page.route("**/api/v1/documents/upload-limits", (route) =>
+    route.fulfill({
+      json: { data: { max_upload_size_mb: 20, file_types: [{ mime_type: "application/pdf", extensions: [".pdf"] }] }, meta: null },
+    }),
+  );
   await page.route("**/api/v1/documents/upload", (route) => {
     uploads += 1;
     expect(Boolean(route.request().headers().authorization)).toBe(true);
@@ -45,9 +51,9 @@ test("a manager uploads a PDF and follows its processing; a file over the limit 
   });
 
   await page.goto("/documents/upload");
-  await expect(page.getByText("Chỉ nhận PDF · tối đa 25 MB.")).toBeVisible();
-  await choosePdf(page, "lon.pdf", 25 * 1024 * 1024 + 1);
-  await expect(page.getByText("Tệp vượt giới hạn 25 MB. Hãy nén hoặc tách tệp rồi chọn lại.")).toBeVisible();
+  await expect(page.getByText("Chỉ nhận PDF · tối đa 20 MB.")).toBeVisible();
+  await choosePdf(page, "lon.pdf", 20 * 1024 * 1024 + 1);
+  await expect(page.getByText("Tệp vượt giới hạn 20 MB. Hãy nén hoặc tách tệp rồi chọn lại.")).toBeVisible();
   await page.getByLabel("Tiêu đề").fill("Quy định công tác phí");
   await page.getByRole("button", { name: "Tải lên" }).click();
   expect(uploads).toBe(0);
