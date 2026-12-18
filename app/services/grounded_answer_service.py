@@ -102,6 +102,7 @@ from app.observability.metrics import (
     BRANCH_ROUTE_DETERMINISTIC,
     BRANCH_ROUTE_LLM,
     BRANCH_SIMPLE_CLAIM_IRRELEVANT,
+    BRANCH_SIMPLE_CLAIM_REBOUND,
     BRANCH_SIMPLE_CLAIM_UNBOUND,
     BRANCH_SIMPLE_COMPLETENESS_RETRY,
     BRANCH_SIMPLE_COMPLETENESS_USED,
@@ -165,6 +166,7 @@ from app.services.claim_evidence_validation_service import (
     _evidence_for_labels,
     answer_missing_requested_unit,
     canonical_number_unit_pairs,
+    claim_coverage,
     infer_yes_no_polarity,
     question_content_terms,
     question_head_in_evidence,
@@ -1780,6 +1782,16 @@ class GroundedAnswerService:
             "validator_v2": settings.rag_validator_v2_enabled,
             "polarity_evidence_sentence": settings.rag_polarity_evidence_sentence_enabled,
         }
+        if settings.rag_claim_source_rebind_enabled:
+            with simple_validation(**validation_flags):
+                text, claims = await _simple_rebind_claims(
+                    text,
+                    claims,
+                    question=question,
+                    source_registry=source_registry,
+                    validator=self.claim_validation_service,
+                )
+            markers = parse_citation_markers(text).ordered_unique_markers
         # s4 and s2/s5 drop claims; none left is an end point: a retry would cite the same.
         if settings.rag_simple_subject_binding_enabled:
             needs = tuple(dict.fromkeys((question, *information_need_queries(question))))
@@ -6113,6 +6125,66 @@ def _question_word_overlap(question: str, text: str) -> int:
 
 def _simple_claim_labels(claim: str) -> tuple[str, ...]:
     return tuple(m.strip("[]") for m in parse_citation_markers(claim).ordered_unique_markers)
+
+
+# T23, set on the saved dev drafts (docs/eval/runs/t23-claim-source-rebind.md): a claim moves
+# when its own sources hold less than half of it and another holds this much more.
+_REBIND_OWN_COVERAGE = 0.5
+_REBIND_MARGIN = 0.2
+
+
+async def _simple_rebind_claims(
+    text: str,
+    claims: tuple[str, ...],
+    *,
+    question: str,
+    source_registry: PromptSourceRegistry,
+    validator: ClaimEvidenceValidationService,
+) -> tuple[str, tuple[str, ...]]:
+    """T23: the answer and its claims, where a claim is cited to the retrieved source that holds
+    it clearly better than the ones it cites and supports it alone. The words stay; a claim no
+    source holds better keeps its citation."""
+    rebound = []
+    for claim in claims:
+        labels, plain = _simple_claim_labels(claim), _simple_claim_text(claim)
+        target = _better_source(plain, labels, source_registry) if labels and plain else None
+        if target is not None:
+            alone = await validator.validate(
+                question=question,
+                answer=plain,
+                source_registry=source_registry,
+                cited_source_labels=(target,),
+            )
+            if alone.status == ClaimEvidenceStatus.SUPPORTED:
+                GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_CLAIM_REBOUND)
+                moved = _cited_to(claim, target)
+                text = text.replace(claim, moved, 1)
+                claim = moved
+        rebound.append(claim)
+    return text, tuple(rebound)
+
+
+def _better_source(
+    claim: str, labels: tuple[str, ...], registry: PromptSourceRegistry
+) -> str | None:
+    """The label of the source that holds the claim clearly better than those it cites."""
+    held = {
+        source.label: claim_coverage(claim=claim, source_text=source.text)
+        for source in registry.sources
+        if source.label in labels or not is_non_answer_context(source.text)
+    }
+    own = max((held.get(label, 0.0) for label in labels), default=0.0)
+    best = max(held, key=held.__getitem__, default=None)
+    if best is None or own >= _REBIND_OWN_COVERAGE or held[best] - own < _REBIND_MARGIN:
+        return None
+    return best
+
+
+def _cited_to(claim: str, label: str) -> str:
+    """The claim with its first marker replaced by the label's and the others removed."""
+    first = SOURCE_MARKER_PATTERN.search(claim)
+    end = first.end()
+    return f"{claim[: first.start()]}[{label}]{_SIMPLE_MARKER.sub('', claim[end:])}"
 
 
 _NOT_IN_FORCE_NOTE = "Lưu ý: {label} chưa có hiệu lực, áp dụng từ {date} [{order}]."

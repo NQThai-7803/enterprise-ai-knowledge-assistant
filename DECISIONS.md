@@ -1712,3 +1712,14 @@ Each one can still be set to `false`.
     - The check decided 2 of the 1,826 drafts.
   - **Reading:** the rule is met. However, the band rule was written after DEV3-051, on the same drafts, so this 0 is not independent. The check also rarely fires on dev.
 - **Proposal:** turn it on after the pilot, once a fresh run confirms it: the next rental's dev runs, flag on against off (DEC-026), with 0 correct items blocked wrongly. It stays off in the pilot (owner).
+
+## DEC-060 — T23: a claim is cited to the source that holds it, behind a flag (2026-12-18)
+
+**The pilot showed the label "Đã xác minh nguồn" on a claim cited to a cover page.** The main cause is the page shown for a chunk over two pages, fixed without a flag (T23a). The other is in the claim validator, and its fix is behind `RAG_CLAIM_SOURCE_REBIND_ENABLED`, default `false`.
+
+- **The citation moves; the claim is not failed.** The answer's words are right in this case and only its source is wrong, so refusing it would add a false refusal.
+- **The validator is not made stricter.** Its three-word test also accepts right answers in other words. Judging each claim alone, against its own sources, would fail claims in 4 dev items: 3 wrong answers (DEV3-007, 023, 055) and 1 correct one (DEV3-029, in 15 runs). It blocks a correct item, so it is not taken; it is worth another look in phase B.
+- **Limits (own below 0.5, margin 0.2) were chosen on the saved dev drafts:** 3 of 303 recorded citations move by coverage alone (1 wrong one corrected, 2 neutral), and 84% of citations swapped on purpose are found.
+- **Replay:** 1,826 drafts, 4 citations moved, all rightly, no grade changed. The fault is rare on dev.
+- **Turned on only after** a replay on the next rental's fresh traces: every moved citation is read by hand, and none may be wrong.
+- **Left open:** a claim that no retrieved source holds. No limit on the coverage separated those from right claims well enough.

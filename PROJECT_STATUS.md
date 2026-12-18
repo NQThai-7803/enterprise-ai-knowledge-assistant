@@ -1,5 +1,11 @@
 # Project Status
 
+## T23b: a claim cited to a source that does not hold it -- 2026-12-18
+
+- **Why "Đã xác minh nguồn" was on a cover page:** mostly the page (T23a). The rest is the validator, which accepts a source that shares three words and reads all cited sources as one.
+- **`RAG_CLAIM_SOURCE_REBIND_ENABLED` (default `false`, DEC-060)** moves such a claim's citation to the retrieved source that holds it. Offline, 4 of 1,826 saved drafts move, all rightly, and no grade changes (`docs/eval/runs/t23-claim-source-rebind.md`).
+- **Open:** a claim that no retrieved source holds keeps its label.
+
 ## T23a: a citation shows the page of its evidence -- 2026-12-18
 
 - **The pilot (2026-12-16 to 18) is over, and so is the freeze.** The pilot stack is not upgraded before T13 (the demo build, 2026-12-26).
