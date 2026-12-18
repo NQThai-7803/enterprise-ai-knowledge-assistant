@@ -2,7 +2,7 @@
 # corpus v3 and the 10 pilot accounts p01..p10.pilot@example.test instead of UAT corpus v2.
 #   deploy\pilot\pilot.ps1 init -AccountsFile <path outside the repository>
 #   deploy\pilot\pilot.ps1 up | seed | check [-Matrix <corpus v3 dev yaml>] [-Base <https url>] [-Quick | -Latency] | warmup | report -From -To | logs -LogDir <dir> | down
-#   deploy\pilot\pilot.ps1 host -Name <Funnel name> | rotate -AccountsFile <path> | lock
+#   deploy\pilot\pilot.ps1 host -Name <Funnel name> | rotate -AccountsFile <path> | lock | unlock
 # Run it from the pilot's own clone, after deploy\demo\demo.ps1 init and build there (DEMO.md).
 # Passwords: user environment variables EAKA_PILOT_P01_PASSWORD .. EAKA_PILOT_P10_PASSWORD and
 # EAKA_PILOT_ADMIN_PASSWORD (admin.uat on this stack), made by `init` when missing. They are never
@@ -16,7 +16,7 @@
 # A check that fails while Funnel is open ends with a reminder to run pilot-close.ps1.
 # Saved with a UTF-8 BOM: Windows PowerShell 5.1 reads a file without one as ANSI, and the
 # reminder is Vietnamese.
-param([Parameter(Mandatory)][ValidateSet('init', 'up', 'seed', 'check', 'warmup', 'report', 'logs', 'down', 'host', 'rotate', 'lock')]
+param([Parameter(Mandatory)][ValidateSet('init', 'up', 'seed', 'check', 'warmup', 'report', 'logs', 'down', 'host', 'rotate', 'lock', 'unlock')]
     [string]$Action,
     [string]$AccountsFile, [string]$Matrix, [string]$Base, [string]$From, [string]$To, [string]$LogDir,
     [string]$Name, [switch]$Quick, [switch]$Latency)
@@ -138,6 +138,7 @@ switch ($Action) {
         "11 new passwords set on the stack, in the user environment and in $target (not printed)"
     }
     'lock' { Invoke-AccountsScript 'lock' @() }  # after 2026-12-23
+    'unlock' { Invoke-AccountsScript 'unlock' @() }  # T13, before the check: the 10 accounts active again
     'host' {
         # The Funnel name (pilot-open.ps1 prints it), for nginx's server_name and the API's
         # TRUSTED_HOSTS, in this clone's .env. A strict pattern: the value lands in nginx.conf.

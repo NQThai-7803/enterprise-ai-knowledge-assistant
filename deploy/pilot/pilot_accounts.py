@@ -1,4 +1,5 @@
-"""The pilot's accounts (DEC-050), in a one-off api container: pilot.ps1 rotate | up | lock.
+"""The pilot's accounts (DEC-050), in a one-off api container: pilot.ps1 rotate | up | lock |
+unlock.
 
   apply  sets the password of each pNN.pilot@example.test from PILOT_PNN_PASSWORD and of
          admin.uat from PILOT_ADMIN_PASSWORD (at least 20 characters each), and deactivates
@@ -8,7 +9,9 @@
          hash_password, like app/scripts/seed_admin.py.
   lock   deactivates the 10 pilot accounts (after the pilot); a login, a refresh and every
          request of an inactive account are refused.
-Prints counts only, never a password.
+  unlock activates the 10 pilot accounts again (T13: the smoke test logs them in); their
+         passwords stay. Prints each one's e-mail and active or locked, before and after.
+Prints counts, e-mails and active or locked only, never a password.
 """
 
 from __future__ import annotations
@@ -16,6 +19,8 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from collections.abc import Mapping
+from typing import Any
 
 from sqlalchemy import select
 
@@ -42,9 +47,24 @@ def new_passwords(environ: dict[str, str]) -> dict[str, str]:
     return passwords
 
 
+def statuses(users: Mapping[str, Any]) -> list[str]:
+    """One line per pilot account: its e-mail, then active or locked."""
+    return [
+        f"{email} {'active' if users[email].is_active else 'locked'}" for email in ACCOUNTS.values()
+    ]
+
+
+def unlock(users: Mapping[str, Any]) -> int:
+    """Activates every pilot account that is locked; how many were (0 when none: idempotent)."""
+    locked = [users[email] for email in ACCOUNTS.values() if not users[email].is_active]
+    for user in locked:
+        user.is_active = True
+    return len(locked)
+
+
 async def run(action: str) -> None:
     passwords = new_passwords(dict(os.environ)) if action == "apply" else {}
-    # apply: 11 passwords, then 2 locks; lock: the 10 pilot accounts.
+    # apply: 11 passwords, then 2 locks; lock and unlock: the 10 pilot accounts.
     emails = [*passwords, *LOCKED_UAT] if action == "apply" else list(ACCOUNTS.values())
     try:
         async with async_session_factory() as session:
@@ -53,6 +73,14 @@ async def run(action: str) -> None:
             missing = sorted(set(emails) - set(users))
             if missing:
                 raise SystemExit(f"not on this stack (run pilot.ps1 seed): {missing}")
+            if action == "unlock":
+                print("before:", *statuses(users), sep="\n  ")
+                unlocked = unlock(users)
+                await session.commit()
+                print("after:", *statuses(users), sep="\n  ")
+                active = len(users) - unlocked
+                print(f"unlock: {unlocked} accounts unlocked, {active} already active")
+                return
             for email, user in users.items():
                 if email in passwords:
                     user.hashed_password = hash_password(passwords[email])
@@ -67,6 +95,6 @@ async def run(action: str) -> None:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["apply"], ["lock"]):
-        raise SystemExit("usage: python deploy/pilot/pilot_accounts.py apply|lock")
+    if sys.argv[1:] not in (["apply"], ["lock"], ["unlock"]):
+        raise SystemExit("usage: python deploy/pilot/pilot_accounts.py apply|lock|unlock")
     asyncio.run(run(sys.argv[1]))
