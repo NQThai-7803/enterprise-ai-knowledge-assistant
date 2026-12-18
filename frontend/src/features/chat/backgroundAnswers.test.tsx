@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -705,5 +705,90 @@ describe("answer feedback", () => {
 
     expect(await screen.findByText(/Câu hỏi có vẻ chưa gõ dấu/)).toBeInTheDocument();
     expect(calls.filter((call) => call.init?.method && call.init.method !== "GET")).toHaveLength(0); // nothing is sent for it
+  });
+});
+
+// T10, with invented documents and headings: the options under a refusal on the chat page.
+describe("T10 suggestions", () => {
+  const GIA_HAN = { label: "Gia hạn thẻ", document_title: "Nội quy thư viện", question: "Thẻ thư viện: Gia hạn thẻ" };
+  const CAP_LAI = { label: "Cấp lại thẻ", document_title: "Hướng dẫn bạn đọc", question: "Thẻ thư viện: Cấp lại thẻ" };
+  const MUON_SACH = { label: "Mượn sách", document_title: "Quy chế mượn", question: "Thẻ thư viện: Mượn sách" };
+  const refusal = (suggestions: unknown) => ({
+    ...pair("COMPLETED")[1],
+    content: "Không tìm thấy đủ thông tin.",
+    citations: [],
+    segments: null,
+    grounding_status: "NO_ANSWER",
+    suggestions,
+  });
+  const named = (option: typeof GIA_HAN) => `${option.label} · ${option.document_title}`;
+  const offered = () =>
+    within(screen.getByRole("region", { name: "Bạn có muốn hỏi về một trong các mục này không?" }))
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+
+  it("a pressed option is asked like a typed question: in the chat, sent as its question; the draft stays", async () => {
+    let body: unknown;
+    const { user } = setup({
+      path: "/chat?session=s1",
+      as: "staff",
+      route: (path, init) => {
+        if (path === "/api/v1/chat/sessions") return json(list([session("s1", "Thẻ thư viện")]));
+        if (path === "/api/v1/chat/active") return json(noneRunning);
+        if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", [pair("COMPLETED")[0], refusal([GIA_HAN, CAP_LAI])]));
+        if (path === "/api/v1/chat/sessions/s1/messages/stream") {
+          body = JSON.parse(String(init?.body));
+          const post = liveStream(init?.signal);
+          post.send("stream.started", { request_id: "r2", session_id: "s1", strategy: "buffer_after_validation", message_id: "a2", user_message_id: "u2" }, "2-0");
+          return post.response;
+        }
+        return undefined;
+      },
+    });
+
+    const composer = await screen.findByRole("textbox", { name: "Câu hỏi" });
+    await user.type(composer, "Câu đang gõ dở");
+    (await screen.findByRole("button", { name: named(CAP_LAI) })).focus();
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByText(CAP_LAI.question, { selector: "p" })).toBeInTheDocument();
+    await waitFor(() => expect(body).toEqual({ content: CAP_LAI.question }));
+    expect(composer).toHaveValue("Câu đang gõ dở");
+    expect(composer).toHaveFocus(); // the pressed button is disabled now; the keyboard goes on from here
+    expect(screen.getByRole("button", { name: named(GIA_HAN) })).toBeDisabled(); // one answer at a time
+  });
+
+  it("follows the newest data: the snapshot's options, then none once the history drops one below two", async () => {
+    let releaseHistory!: () => void;
+    const historyGate = new Promise<void>((resolve) => (releaseHistory = resolve));
+    let historyCalls = 0;
+    let activeCalls = 0;
+    setup({
+      path: "/chat?session=s1",
+      as: "staff",
+      route: async (path) => {
+        if (path === "/api/v1/chat/sessions") return json(list([session("s1", "Thẻ thư viện")]));
+        if (path === "/api/v1/chat/active") return json(activeCalls++ === 0 ? running() : noneRunning);
+        if (path === "/api/v1/chat/sessions/s1") {
+          if (historyCalls++ === 0) return json(detail("s1", pair("STREAMING")));
+          await historyGate;
+          // The reader lost one of the documents: one option is left, so the server sends none.
+          return json(detail("s1", [pair("COMPLETED")[0], refusal(null)]));
+        }
+        if (path === "/api/v1/chat/messages/a1/events") {
+          // The events expired; the snapshot already left out an option whose document is gone.
+          return sse([frame("snapshot", { session_id: "s1", message: refusal([GIA_HAN, MUON_SACH]) }, "1-9")]);
+        }
+        return undefined;
+      },
+    });
+
+    await screen.findByRole("button", { name: named(MUON_SACH) });
+    expect(offered()).toEqual([named(GIA_HAN), named(MUON_SACH)]);
+    expect(screen.queryByText("Thử hỏi lại")).not.toBeInTheDocument();
+
+    releaseHistory();
+    expect(await screen.findByText("Thử hỏi lại")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Bạn có muốn hỏi/ })).not.toBeInTheDocument();
   });
 });

@@ -65,6 +65,7 @@ export function ChatPage() {
   // The SSE reader open on this page. Aborting it only stops reading: the answer runs on (BR-17).
   const readerRef = useRef<{ controller: AbortController; sessionId: string } | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const [autoFollowConversation, setAutoFollowConversation] = useState(true);
   const [selectedCitation, setSelectedCitation] = useState<{ sessionId: string | null; order: number } | null>(
     null,
@@ -431,13 +432,16 @@ export function ChatPage() {
     }
   }, [cancelAnswer, stopRequested, stopTarget, streamingActive]);
 
-  const sendMessage = async () => {
-    const content = draft.trim();
-    if (!content || answerRunning || questionTooLong) {
+  // text: a T10 suggestion's question, sent as it is; the draft stays in the composer.
+  const sendMessage = async (text?: string) => {
+    const content = (text ?? draft).trim();
+    if (!content || answerRunning || questionLength(content) > MAX_QUESTION_CHARACTERS) {
       return;
     }
 
-    setDraft("");
+    if (text === undefined) {
+      setDraft("");
+    }
     setAutoFollowConversation(true);
     setPendingUserMessage(content);
     setStreamState(connectingChatStreamState());
@@ -478,6 +482,15 @@ export function ChatPage() {
       setPendingUserMessage(null);
     }
   };
+
+  // T10: a suggestion's question goes out as typed, and the draft stays. Focus goes to the composer,
+  // since the pressed button is disabled while the answer runs.
+  const askSuggestion = answerRunning
+    ? undefined
+    : (question: string) => {
+        composerRef.current?.focus();
+        void sendMessage(question);
+      };
 
   // BR-17: a return, a reload or a session change finds the answer still running and reads on from
   // the last event this tab got (none after a reload: the events start over, or a snapshot comes).
@@ -610,6 +623,8 @@ export function ChatPage() {
           citationMap={citationView.streamMap}
           groundingStatus={completed.grounding_status}
           segments={completed.segments ?? null}
+          suggestions={completed.suggestions ?? null}
+          onAsk={askSuggestion}
           onCitationClick={focusCitation}
           feedback={ratings[completed.message_id] ?? null}
           onFeedback={feedbackOn(completed.message_id)}
@@ -813,6 +828,7 @@ export function ChatPage() {
                   message={message}
                   question={messages[index - 1]?.content}
                   citationMap={citationView.byMessage.get(message.id)}
+                  onAsk={askSuggestion}
                   onCitationClick={focusCitation}
                   feedback={ratings[message.id] ?? message.my_feedback ?? null}
                   onFeedback={feedbackOn(message.id)}
@@ -836,6 +852,7 @@ export function ChatPage() {
               Câu hỏi
             </label>
             <textarea
+              ref={composerRef}
               id="chat-composer"
               rows={1}
               value={draft}
@@ -957,6 +974,7 @@ function HistoryAnswer({
   message,
   question,
   citationMap,
+  onAsk,
   onCitationClick,
   feedback,
   onFeedback,
@@ -964,6 +982,7 @@ function HistoryAnswer({
   message: ChatMessage;
   question: string | undefined;
   citationMap: Map<number, number> | undefined;
+  onAsk: ((question: string) => void) | undefined;
   onCitationClick: (globalOrder: number) => void;
   feedback: MyFeedback | null;
   onFeedback: SendFeedback;
@@ -986,6 +1005,8 @@ function HistoryAnswer({
       citationMap={citationMap}
       groundingStatus={message.grounding_status ?? null}
       segments={message.segments ?? null}
+      suggestions={message.suggestions ?? null}
+      onAsk={onAsk}
       createdAt={message.created_at}
       onCitationClick={onCitationClick}
       feedback={feedback}

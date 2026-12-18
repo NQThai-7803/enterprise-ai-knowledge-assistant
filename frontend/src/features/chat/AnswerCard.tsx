@@ -1,7 +1,14 @@
 import { clsx } from "clsx";
 import { Check, FileText, Info, type LucideIcon, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Fragment, type ReactNode, type Ref, useId, useRef, useState } from "react";
-import type { AnswerSegment, Citation, FeedbackRating, GroundingStatus, MyFeedback } from "../../api/types";
+import type {
+  AnswerSegment,
+  Citation,
+  ClarifySuggestion,
+  FeedbackRating,
+  GroundingStatus,
+  MyFeedback,
+} from "../../api/types";
 import { Button } from "../../components/ui/Button";
 import { TextArea } from "../../components/ui/Field";
 import { formatDateTime } from "../../lib/format";
@@ -11,6 +18,10 @@ const SEGMENT_BREAKS = { none: " ", line: "\n", paragraph: "\n\n" } as const;
 
 // The backend's FEEDBACK_REASON_MAX_CHARACTERS (API_SPEC §9).
 const MAX_NOTE_CHARACTERS = 1_000;
+// T10 (API_SPEC §8): at most 4 options; a label is a heading of at most 80 characters.
+const MAX_SUGGESTIONS = 4;
+const MAX_LABEL_CHARACTERS = 80;
+const UNACCENTED_HINT = "Câu hỏi có vẻ chưa gõ dấu. Gõ tiếng Việt có dấu giúp tìm chính xác hơn.";
 
 /** Saves a rating, with the note when there is one; resolves to whether it was saved. */
 export type SendFeedback = (rating: FeedbackRating, note?: string) => Promise<boolean>;
@@ -22,6 +33,8 @@ export function AnswerCard({
   citationMap,
   groundingStatus,
   segments,
+  suggestions = null,
+  onAsk,
   createdAt,
   animate = false,
   onCitationClick,
@@ -37,6 +50,10 @@ export function AnswerCard({
   groundingStatus: GroundingStatus | null;
   /** BR-3 follow-up: the server's own verified / unverified sentences; null shows content as is. */
   segments?: AnswerSegment[] | null;
+  /** T10: sections to ask about instead, under a refusal. */
+  suggestions?: ClarifySuggestion[] | null;
+  /** Sends a suggestion's question as a normal one; absent while an answer is running. */
+  onAsk?: (question: string) => void;
   createdAt?: string;
   animate?: boolean;
   onCitationClick: (globalOrder: number) => void;
@@ -61,16 +78,18 @@ export function AnswerCard({
           <span className="text-muted">Không có trích dẫn · chỉ tìm trong tài liệu bạn được phép xem</span>
         </div>
         <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-ink/80">{content}</p>
-        <div className="rounded-token bg-surface px-4 py-3 text-sm leading-6 text-ink/80">
-          <p className="font-medium text-ink">Thử hỏi lại</p>
-          <ul className="list-disc pl-5">
-            <li>Nêu rõ tên chính sách, phòng ban hoặc con số cần hỏi.</li>
-            <li>Câu có nhiều ý thì tách ra, hỏi từng câu một.</li>
-            {looksUnaccented(question) ? (
-              <li>Câu hỏi có vẻ chưa gõ dấu. Gõ tiếng Việt có dấu giúp tìm chính xác hơn.</li>
-            ) : null}
-          </ul>
-        </div>
+        {suggestions?.length ? (
+          <Suggestions options={suggestions} unaccented={looksUnaccented(question)} onAsk={onAsk} />
+        ) : (
+          <div className="rounded-token bg-surface px-4 py-3 text-sm leading-6 text-ink/80">
+            <p className="font-medium text-ink">Thử hỏi lại</p>
+            <ul className="list-disc pl-5">
+              <li>Nêu rõ tên chính sách, phòng ban hoặc con số cần hỏi.</li>
+              <li>Câu có nhiều ý thì tách ra, hỏi từng câu một.</li>
+              {looksUnaccented(question) ? <li>{UNACCENTED_HINT}</li> : null}
+            </ul>
+          </div>
+        )}
         <AnswerFeedback createdAt={createdAt} feedback={feedback} onFeedback={onFeedback} />
       </article>
     );
@@ -137,6 +156,51 @@ export function AnswerCard({
       ) : null}
     </article>
   );
+}
+
+/** T10: the sections offered after a refusal. Labels and titles are document text: plain text only. */
+function Suggestions({
+  options,
+  unaccented,
+  onAsk,
+}: {
+  options: ClarifySuggestion[];
+  unaccented: boolean;
+  onAsk?: (question: string) => void;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="rounded-token bg-surface px-4 py-3 text-sm leading-6 text-ink/80">
+      <p id={headingId} className="font-medium text-ink">
+        Bạn có muốn hỏi về một trong các mục này không?
+      </p>
+      <ul className="mt-2 flex flex-col gap-2">
+        {options.slice(0, MAX_SUGGESTIONS).map((option, index) => (
+          <li key={index}>
+            {/* "Gia hạn thẻ · Nội quy thư viện" (docs/design/clarifying-questions.md), also as its name. */}
+            <Button
+              variant="secondary"
+              disabled={!onAsk}
+              onClick={() => onAsk?.(option.question)}
+              className="w-full !justify-start py-2 text-left !font-normal"
+            >
+              <span>
+                <span className="font-medium">{cut(option.label, MAX_LABEL_CHARACTERS)}</span>
+                <span className="text-muted"> · {option.document_title}</span>
+              </span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {unaccented ? <p className="mt-2">{UNACCENTED_HINT}</p> : null}
+    </section>
+  );
+}
+
+/** At most `max` characters (code points), the last one an ellipsis when cut. */
+function cut(text: string, max: number): string {
+  const characters = [...text];
+  return characters.length > max ? `${characters.slice(0, max - 1).join("")}…` : text;
 }
 
 /** Four words or more without a single Vietnamese diacritic. Checked here only; nothing is sent. */
