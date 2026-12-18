@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 import { Check, FileText, Info, type LucideIcon, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Fragment, type ReactNode, type Ref, useId, useRef, useState } from "react";
-import type { AnswerSegment, Citation, FeedbackRating, GroundingStatus } from "../../api/types";
+import type { AnswerSegment, Citation, FeedbackRating, GroundingStatus, MyFeedback } from "../../api/types";
 import { Button } from "../../components/ui/Button";
 import { TextArea } from "../../components/ui/Field";
 import { formatDateTime } from "../../lib/format";
@@ -25,7 +25,7 @@ export function AnswerCard({
   createdAt,
   animate = false,
   onCitationClick,
-  rating = null,
+  feedback = null,
   onFeedback,
 }: {
   content: string;
@@ -40,8 +40,8 @@ export function AnswerCard({
   createdAt?: string;
   animate?: boolean;
   onCitationClick: (globalOrder: number) => void;
-  /** The rating given in this tab; the API does not return earlier ones (BR-18). */
-  rating?: FeedbackRating | null;
+  /** The viewer's rating and note: given in this tab, or else as the API returned it (BR-18). */
+  feedback?: MyFeedback | null;
   onFeedback?: SendFeedback;
 }) {
   if (groundingStatus === "NO_ANSWER") {
@@ -71,7 +71,7 @@ export function AnswerCard({
             ) : null}
           </ul>
         </div>
-        <AnswerFeedback createdAt={createdAt} rating={rating} onFeedback={onFeedback} />
+        <AnswerFeedback createdAt={createdAt} feedback={feedback} onFeedback={onFeedback} />
       </article>
     );
   }
@@ -118,7 +118,7 @@ export function AnswerCard({
             ))
           : withCitationChips(content, citationMap, onCitationClick)}
       </p>
-      <AnswerFeedback createdAt={createdAt} rating={rating} onFeedback={onFeedback} />
+      <AnswerFeedback createdAt={createdAt} feedback={feedback} onFeedback={onFeedback} />
       {sources.length > 0 ? (
         <div className="flex flex-wrap gap-2 border-t border-border/50 pt-3">
           {sources.map((source) => (
@@ -150,21 +150,24 @@ const bringIntoView = (element: HTMLElement | null) => element?.scrollIntoView({
 
 function AnswerFeedback({
   createdAt,
-  rating,
+  feedback,
   onFeedback,
 }: {
   createdAt?: string;
-  rating: FeedbackRating | null;
+  feedback: MyFeedback | null;
   onFeedback?: SendFeedback;
 }) {
+  const rating = feedback?.rating ?? null;
   const [note, setNote] = useState<string | null>(null); // null: the note box is closed
   const [sending, setSending] = useState(false);
   const noteId = useId();
   const notHelpfulRef = useRef<HTMLButtonElement>(null);
 
   const rate = (next: FeedbackRating) => {
-    setNote(next === "NOT_HELPFUL" ? (note ?? "") : null);
-    // Saving the same rating again would replace a note already sent with none.
+    // Pressed again, "Chưa đúng" shows the note already saved; after another rating there is none (BR-18).
+    const saved = rating === "NOT_HELPFUL" ? (feedback?.reason ?? "") : "";
+    setNote(next === "NOT_HELPFUL" ? (note ?? saved) : null);
+    // The same rating again changes nothing; without BR-18 on the server it would erase the note.
     if (next !== rating) {
       void onFeedback?.(next);
     }

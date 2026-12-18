@@ -185,7 +185,8 @@ React Router is pinned to `react-router-dom@7.18.2`. `npm audit --audit-level=hi
 ## Answer card: rating and refusal
 
 - "Hữu ích" / "Chưa đúng" sit right under the answer, before its sources (`aria-pressed`, the chosen one in colour). The choice shows at once and is taken back if saving fails.
-- "Chưa đúng" is saved at once, then an optional note ("Chưa đúng ở đâu?", up to 1000 characters) goes with a second `PUT /messages/{id}/feedback` as `reason`. A PUT without `reason` erases the stored one, so the same rating is never sent twice and the calls run in order.
+- "Chưa đúng" is saved at once, then an optional note ("Chưa đúng ở đâu?", up to 1000 characters) goes with a second `PUT /messages/{id}/feedback` as `reason`. The calls run in order. The same rating is never sent again: it would change nothing (BR-18), and an API without BR-18 would erase the note.
 - The note box says who reads the note: only an Admin (T06, #137).
-- Ratings given in this tab are kept in the query cache (`answer-ratings`) and go with it when the user changes. After a reload no button is marked: the API does not return the user's own rating (BR-18).
+- The history's `my_feedback` (BR-18) marks the button after a reload. Ratings given in this tab are kept in the query cache (`answer-ratings`), win over it, and go with the cache when the user changes. A failed save goes back to what was shown before.
+- The note follows the server: pressed again, "Chưa đúng" opens the saved note to edit ("Bỏ qua" sends nothing); another rating drops it, so "Chưa đúng" then opens empty. Without `my_feedback` (an API before BR-18) no button is marked after a reload, as before.
 - A refusal (`NO_ANSWER`) adds static hints for asking again. When the question has four words or more and no Vietnamese diacritic, it also suggests typing them. The check runs in the browser; nothing is sent.

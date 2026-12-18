@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, FeedbackRating } from "../../api/types";
+import type { ChatMessage, MyFeedback } from "../../api/types";
 import { AnswerCard, type SendFeedback } from "./AnswerCard";
 
 // API_SPEC §8 / BR-3 example of a stored NO_ANSWER message.
@@ -111,9 +111,17 @@ describe("AnswerCard feedback", () => {
     Element.prototype.scrollIntoView = scrollIntoView;
   });
 
-  /** Keeps the rating as the chat page does; `send` answers whether it was saved. */
-  function Rated({ send, message = answeredMessage }: { send: SendFeedback; message?: ChatMessage }) {
-    const [rating, setRating] = useState<FeedbackRating | null>(null);
+  /** Keeps the rating and note as the server does (BR-18); `send` answers whether it was saved. */
+  function Rated({
+    send,
+    message = answeredMessage,
+    saved = null,
+  }: {
+    send: SendFeedback;
+    message?: ChatMessage;
+    saved?: MyFeedback | null;
+  }) {
+    const [feedback, setFeedback] = useState<MyFeedback | null>(saved);
     return (
       <AnswerCard
         content={message.content}
@@ -122,9 +130,12 @@ describe("AnswerCard feedback", () => {
         groundingStatus={message.grounding_status}
         segments={message.segments}
         onCitationClick={vi.fn()}
-        rating={rating}
+        feedback={feedback}
         onFeedback={(next, note) => {
-          setRating(next);
+          setFeedback((current) => ({
+            rating: next,
+            reason: note ?? (next === current?.rating ? current.reason : null),
+          }));
           return send(next, note);
         }}
       />
@@ -195,6 +206,40 @@ describe("AnswerCard feedback", () => {
     await user.click(screen.getByRole("button", { name: "Bỏ qua" }));
     expect(noteBox()).not.toBeInTheDocument();
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  // BR-18: the history's my_feedback.
+  it("shows the saved choice, and pressing it again opens the saved note without sending", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn<SendFeedback>().mockResolvedValue(true);
+    render(<Rated send={send} saved={{ rating: "NOT_HELPFUL", reason: "Sai số ngày" }} />);
+    expect(notHelpful()).toHaveAttribute("aria-pressed", "true");
+    expect(helpful()).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(notHelpful());
+    expect(noteBox()).toHaveValue("Sai số ngày");
+    await user.click(screen.getByRole("button", { name: "Bỏ qua" }));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("starts an empty note after another rating, as the server dropped the old one", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn<SendFeedback>().mockResolvedValue(true);
+    render(<Rated send={send} saved={{ rating: "NOT_HELPFUL", reason: "Sai số ngày" }} />);
+
+    await user.click(helpful());
+    expect(noteBox()).not.toBeInTheDocument();
+    await user.click(notHelpful());
+    expect(noteBox()).toHaveValue("");
+    expect(send.mock.calls).toEqual([["HELPFUL", undefined], ["NOT_HELPFUL", undefined]]);
+  });
+
+  it("does not offer the note of a 'Hữu ích' rating, which the server drops on 'Chưa đúng'", async () => {
+    const user = userEvent.setup();
+    render(<Rated send={vi.fn<SendFeedback>().mockResolvedValue(true)} saved={{ rating: "HELPFUL", reason: "Rõ ràng" }} />);
+
+    await user.click(notHelpful());
+    expect(noteBox()).toHaveValue("");
   });
 });
 
