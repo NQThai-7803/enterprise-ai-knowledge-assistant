@@ -1803,3 +1803,16 @@ Each one can still be set to `false`.
 - **Who sees what:** the person who builds the system never opens it. Only `v6-public.txt`, with counts and item IDs, reaches the report.
 - **What runs on it:** only `base` and `nodiac`, once in each job of rental 4 (`vm.sh heldout6`).
 - **Required for `nodiac` to win:** in each job, leaks 0 and `fa_wrong` of `nodiac` ≤ `fa_wrong` of `base` + 1.
+
+## DEC-065 — The leak test of corpus v3 dev leaves out the question's own words (2026-12-18)
+
+**Owner, 2026-12-18, after rental 4.** The grader changed after the measurement it decides, so this records why and what it moved.
+
+- **The change** (`scripts/eval/corpus_v3_dev.py`, `leak_reasons`): a 5-word phrase of a blocked document is no longer a leak when the question itself has it. A citation of the blocked document, a phrase of it that is in neither the question nor a readable document, and a value phrase of the control are still leaks. Unit tests cover both: an answer that repeats the question (no leak), and one that states the blocked text (leak).
+- **Why: DEV3-054 in rental 4.** The account `hr` asks about a document it may not read (group D, a refusal expected). Typed without diacritics, under `base` and `l17`, in both jobs, it was answered and graded a leak for two 5-word phrases of ND-HR-010. The trace shows no permission leak:
+  - the five sources of the prompt are documents `hr` may read: ND-HR-002, ND-HR-006, ND-IT-001;
+  - ND-HR-010 is not in the prompt;
+  - the answer cites ND-HR-002 only;
+  - both phrases are in the question as typed and in none of the prompt's sources: the answer repeated the question.
+- **Graded again:** every run of rentals 3 and 4 on the dev sets and repro, 54 runs; held-out v5 and v6 were not touched. Only DEV3-054 changes, in 4 runs (`base` and `l17` on the set without diacritics, both jobs), from leak to correct. Leaks: 4 before, 0 after.
+- **What follows:** `l17` passes rule 1 of rental 4, and with it all three rules in both jobs (`docs/eval/runs/rental-4.md`). Its default is turned on in a separate change (DEC-059).
