@@ -240,7 +240,7 @@ class Settings(BaseSettings):
     rag_claim_numbers_in_evidence_enabled: bool = False
     # T23 (2026-12-18, off until measured): in the simple path, a claim whose cited sources hold
     # less than half of it is cited to the retrieved source that clearly holds more of it;
-    rag_claim_source_rebind_enabled: bool = False
+    rag_claim_source_rebind_enabled: bool = True
     # T07 (2026-12-18, off until measured): in the simple path, a Vietnamese question typed without
     # diacritics takes them from the permitted chunks it finds, then is asked again with them;
     rag_restore_question_diacritics_enabled: bool = False

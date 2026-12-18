@@ -1715,13 +1715,14 @@ Each one can still be set to `false`.
 
 ## DEC-060 — T23: a claim is cited to the source that holds it, behind a flag (2026-12-18)
 
-**The pilot showed the label "Đã xác minh nguồn" on a claim cited to a cover page.** The main cause is the page shown for a chunk over two pages, fixed without a flag (T23a). The other is in the claim validator, and its fix is behind `RAG_CLAIM_SOURCE_REBIND_ENABLED`, default `false`.
+**The pilot showed the label "Đã xác minh nguồn" on a claim cited to a cover page.** The main cause is the page shown for a chunk over two pages, fixed without a flag (T23a). The other is in the claim validator, and its fix is behind `RAG_CLAIM_SOURCE_REBIND_ENABLED`, default `false`. **Turned on by default on 2026-12-18** (owner; see the last bullet).
 
 - **The citation moves; the claim is not failed.** The answer's words are right in this case and only its source is wrong, so refusing it would add a false refusal.
 - **The validator is not made stricter.** Its three-word test also accepts right answers in other words. Judging each claim alone, against its own sources, would fail claims in 4 dev items: 3 wrong answers (DEV3-007, 023, 055) and 1 correct one (DEV3-029, in 15 runs). It blocks a correct item, so it is not taken; it is worth another look in phase B.
 - **Limits (own below 0.5, margin 0.2) were chosen on the saved dev drafts:** 3 of 303 recorded citations move by coverage alone (1 wrong one corrected, 2 neutral), and 84% of citations swapped on purpose are found.
 - **Replay:** 1,826 drafts, 4 citations moved, all rightly, no grade changed. The fault is rare on dev.
-- **Turned on only after** a replay on the next rental's fresh traces: every moved citation is read by hand, and none may be wrong.
+- **Planned:** turned on only after a replay on the next rental's fresh traces, every moved citation read by hand, none wrong.
+- **Owner, 2026-12-18: turned on now, before rental 4.** The owner read every citation the 44 dev runs moved (`eaka-private/t23/moves-detail.json`): one, DEV3-080, from SOURCE_2 p.1–2 to SOURCE_3 p.2 of the same document, in 4 answered drafts (rental 3, variants a and v9a, both jobs), and judged it right. The item's grade is the same with the flag and without it. Rental 4 then runs with it, and its replay lists each citation `base` moved, for the same reading; `false` gives the earlier validator.
 - **Left open:** a claim that no retrieved source holds. No limit on the coverage separated those from right claims well enough.
 
 ## DEC-061 — T07: a question typed without diacritics gets them back from the chunks it finds, behind a flag (2026-12-18)
