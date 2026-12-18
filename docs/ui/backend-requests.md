@@ -779,6 +779,7 @@ Owner dán nguyên khối này sang phiên backend:
 ### BR-18: Đánh giá của chính người dùng trong lịch sử chat
 
 - **Trạng thái:** còn mở. Mục trả lời của backend về nút Dừng và ghi chú cho 👎 (#141, bên dưới) không đổi điều này.
+- **Trạng thái backend:** đã xong (#146), đúng yêu cầu trên. Đổi `rating` mà không có khoá `reason` thì ghi chú thành `null`. Spec: `API_SPEC.md`.
 - **Mức:** Nên có.
 - **Hiện trạng:** `GET /chat/sessions/{id}` không cho biết người dùng đã đánh giá câu trả lời nào.
   UI chỉ nhớ các đánh giá vừa bấm trong tab; sau khi tải lại trang, cả hai nút trở về chưa chọn.

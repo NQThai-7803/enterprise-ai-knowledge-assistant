@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serial
 
 from app.chat.models import ChatAnswerResult, GroundingStatus
 from app.citations.excerpt import evidence_spans
-from app.models import ChatMessage, ChatSession, CitationSourceType
+from app.models import ChatMessage, ChatSession, CitationSourceType, FeedbackRating
 from app.repositories.chat_message_repository import VisibleChatMessageRow
 from app.repositories.chat_session_repository import ChatSessionListRow
 from app.schemas.common import PaginationMeta
@@ -152,6 +152,13 @@ class AnswerSegment(BaseModel):
     break_after: Literal["none", "line", "paragraph"] = "none"
 
 
+class MyFeedback(BaseModel):
+    """BR-18: the viewer's own rating of an answer, and their note."""
+
+    rating: FeedbackRating
+    reason: str | None
+
+
 class ChatMessageRead(BaseModel):
     id: UUID
     role: Literal["USER", "ASSISTANT"]
@@ -168,6 +175,8 @@ class ChatMessageRead(BaseModel):
     # validated (COMPLETED); FAILED carries error_code.
     status: ChatMessageStatusName = "COMPLETED"
     error_code: str | None = None
+    # BR-18: on an ASSISTANT message, the viewer's own rating; null when they gave none.
+    my_feedback: MyFeedback | None = None
 
     @classmethod
     def from_visible_row(
@@ -175,6 +184,7 @@ class ChatMessageRead(BaseModel):
         row: VisibleChatMessageRow,
         *,
         citations: tuple[object, ...] = (),
+        my_feedback: tuple[FeedbackRating, str | None] | None = None,
     ) -> ChatMessageRead:
         return cls(
             id=row.id,
@@ -189,6 +199,9 @@ class ChatMessageRead(BaseModel):
             segments=row.segments if row.role.value == "ASSISTANT" else None,
             status=row.status,
             error_code=row.error_code,
+            my_feedback=MyFeedback(rating=my_feedback[0], reason=my_feedback[1])
+            if my_feedback and row.role.value == "ASSISTANT"
+            else None,
         )
 
     @classmethod
@@ -234,6 +247,7 @@ class ChatSessionDetail(BaseModel):
         messages: tuple[VisibleChatMessageRow, ...],
         message_pagination: PaginationMeta,
         citations_by_message_id: dict[UUID, tuple[object, ...]] | None = None,
+        feedback_by_message_id: dict[UUID, tuple[FeedbackRating, str | None]] | None = None,
     ) -> ChatSessionDetail:
         return cls(
             id=chat_session.id,
@@ -245,6 +259,7 @@ class ChatSessionDetail(BaseModel):
                 ChatMessageRead.from_visible_row(
                     message,
                     citations=(citations_by_message_id or {}).get(message.id, ()),
+                    my_feedback=(feedback_by_message_id or {}).get(message.id),
                 )
                 for message in messages
             ],

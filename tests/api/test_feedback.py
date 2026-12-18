@@ -633,3 +633,77 @@ def test_feedback_report_has_names_for_admin(
     admin_item = as_admin.json()["data"][0]
     assert admin_item["user_full_name"] == "Nhan vien gop y an"
     assert admin_item["department_name"] == department.name
+
+
+def test_a_rating_without_a_reason_key_keeps_the_note(
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    """BR-18: pressing the same rating again keeps the note; only "reason": null clears it."""
+    owner = make_user(role=UserRole.STAFF)
+    message = run_async(create_chat_message_record(async_session_factory_for_tests, owner=owner))
+    headers = make_auth_headers(owner)
+
+    def reason_after(payload: dict[str, object]) -> object:
+        response = put_feedback(api_client, headers, message.id, payload)
+        assert response.status_code == 200
+        return response.json()["data"]["reason"]
+
+    assert reason_after({"rating": "NOT_HELPFUL", "reason": "Wrong figure"}) == "Wrong figure"
+    assert reason_after({"rating": "NOT_HELPFUL"}) == "Wrong figure"
+    assert reason_after({"rating": "HELPFUL"}) is None  # a new rating without a note has none
+    assert reason_after({"rating": "HELPFUL", "reason": "Clear"}) == "Clear"
+    assert reason_after({"rating": "HELPFUL", "reason": None}) is None
+    assert run_async(count_feedback(async_session_factory_for_tests)) == 1
+
+
+def test_session_history_shows_only_my_own_feedback(
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    """BR-18: my_feedback is the viewer's own rating; another user's never shows."""
+    owner = make_user(role=UserRole.STAFF)
+    other = make_user(role=UserRole.ADMIN)
+    answer = run_async(create_chat_message_record(async_session_factory_for_tests, owner=owner))
+
+    async def add_question_and_other_rating() -> None:
+        async with async_session_factory_for_tests() as session:
+            session.add(
+                ChatMessage(
+                    session_id=answer.session_id,
+                    role=ChatMessageRole.USER,
+                    content="Question",
+                    created_at=answer.created_at - timedelta(seconds=1),
+                )
+            )
+            session.add(
+                Feedback(
+                    message_id=answer.id,
+                    user_id=other.id,
+                    rating=FeedbackRating.HELPFUL,
+                    reason=CONFIDENTIAL_FEEDBACK_REASON,
+                )
+            )
+            await session.commit()
+
+    run_async(add_question_and_other_rating())
+    url = f"/api/v1/chat/sessions/{answer.session_id}"
+
+    def messages() -> dict[str, dict[str, object]]:
+        response = api_client.get(url, headers=make_auth_headers(owner))
+        assert response.status_code == 200
+        assert CONFIDENTIAL_FEEDBACK_REASON not in response.text
+        return {m["role"]: m for m in response.json()["data"]["messages"]}
+
+    assert messages()["ASSISTANT"]["my_feedback"] is None
+    put_feedback(
+        api_client, make_auth_headers(owner), answer.id, {"rating": "NOT_HELPFUL", "reason": "Mine"}
+    )
+    shown = messages()
+    assert shown["ASSISTANT"]["my_feedback"] == {"rating": "NOT_HELPFUL", "reason": "Mine"}
+    assert shown["USER"]["my_feedback"] is None
+    assert api_client.get(url, headers=make_auth_headers(other)).status_code == 404

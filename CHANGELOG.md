@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### A user's own rating in the chat history, and a note kept on a second press (BR-18) -- 2026-12-19
+
+- **Added:** `my_feedback` on every ASSISTANT message of `GET /chat/sessions/{id}`: the viewer's own rating and note, or `null`. Another user's rating is never returned.
+- **Changed:** `PUT /messages/{id}/feedback` without the `reason` key keeps the stored note when the rating is the same; `"reason": null` clears it.
+
 ### Rental 4: the rule for questions without diacritics, and held-out v6 (DEC-062) -- 2026-12-19
 
 - **Changed:** `docs/ops/rental-4-checklist.md` takes DEC-062's rule for `nodiac`, held-out v6, and the new time: 1.8-1.9 h, still 32,000 CP.

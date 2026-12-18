@@ -63,6 +63,7 @@ class FakeRepository:
         user_id: uuid.UUID,
         rating: FeedbackRating,
         reason: str | None,
+        keep_reason: bool = False,
     ) -> FeedbackRow:
         self.upsert_calls.append((message_id, user_id, rating, reason))
         now = datetime.now(UTC)
