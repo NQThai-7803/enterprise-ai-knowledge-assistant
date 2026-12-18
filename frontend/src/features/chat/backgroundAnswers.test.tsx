@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { AuthenticatedUser, ChatMessageStatus } from "../../api/types";
+import type { AuthenticatedUser, ChatMessageStatus, MyFeedback } from "../../api/types";
 import { App } from "../../app/App";
 import { ToastProvider } from "../../components/feedback/ToastProvider";
 import { AuthProvider } from "../auth/AuthProvider";
@@ -604,15 +604,17 @@ describe("BR-17 composer", () => {
 });
 
 describe("answer feedback", () => {
-  const open = (feedback: () => Response) => {
+  const open = (feedback: () => Response, saved: MyFeedback | null = null) => {
     const bodies: unknown[] = [];
+    const [question, answer] = pair("COMPLETED");
+    const messages = [question, { ...answer, my_feedback: saved }];
     const page = setup({
       path: "/chat?session=s1",
       as: "staff",
       route: (path, init) => {
         if (path === "/api/v1/chat/sessions") return json(list([session("s1", "Phép năm")]));
         if (path === "/api/v1/chat/active") return json(noneRunning);
-        if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", pair("COMPLETED")));
+        if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", messages));
         if (path === "/api/v1/messages/a1/feedback" && init?.method === "PUT") {
           bodies.push(JSON.parse(String(init.body)));
           return feedback();
@@ -636,6 +638,14 @@ describe("answer feedback", () => {
     await user.click(screen.getByRole("link", { name: "Hồ sơ" }));
     await user.click(await screen.findByRole("link", { name: "Trò chuyện" }));
     expect(await screen.findByRole("button", { name: "Câu trả lời chưa đúng" })).toHaveAttribute("aria-pressed", "true");
+
+    // Another rating drops the note sent in this tab too (BR-18), so "Chưa đúng" opens empty after it.
+    const noteBox = () => screen.queryByRole("textbox", { name: /Chưa đúng ở đâu\?/ });
+    await user.click(screen.getByRole("button", { name: "Câu trả lời hữu ích" }));
+    await user.click(screen.getByRole("button", { name: "Câu trả lời chưa đúng" }));
+    await user.click(screen.getByRole("button", { name: "Bỏ qua" }));
+    await user.click(screen.getByRole("button", { name: "Câu trả lời chưa đúng" }));
+    expect(noteBox()).toHaveValue("");
   });
 
   it("takes the choice back when it could not be saved", async () => {
@@ -644,6 +654,38 @@ describe("answer feedback", () => {
     await user.click(await screen.findByRole("button", { name: "Câu trả lời hữu ích" }));
     expect(await screen.findByText("Lưu đánh giá thất bại")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Câu trả lời hữu ích" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  // BR-18: the history returns the viewer's own rating and note.
+  it("shows the saved rating and note after a reload, and keeps the note as the server does", async () => {
+    const { user, bodies } = open(() => json({ data: { id: "f1" }, meta: null }), { rating: "NOT_HELPFUL", reason: "Sai số ngày" });
+    const notHelpful = await screen.findByRole("button", { name: "Câu trả lời chưa đúng" });
+    const noteBox = () => screen.queryByRole("textbox", { name: /Chưa đúng ở đâu\?/ });
+    expect(notHelpful).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(notHelpful); // the same rating: nothing to send, the saved note to edit
+    expect(noteBox()).toHaveValue("Sai số ngày");
+    await user.click(screen.getByRole("button", { name: "Bỏ qua" }));
+
+    await user.click(screen.getByRole("button", { name: "Câu trả lời hữu ích" })); // another rating drops it
+    expect(await screen.findByText("Đã lưu đánh giá")).toBeInTheDocument();
+    await user.click(notHelpful);
+    expect(noteBox()).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Bỏ qua" }));
+    await user.click(notHelpful); // still none: the page forgot the note when the server did
+    expect(noteBox()).toHaveValue("");
+    await waitFor(() => expect(bodies).toEqual([{ rating: "HELPFUL" }, { rating: "NOT_HELPFUL" }]));
+  });
+
+  it("goes back to the saved rating when a new one could not be saved", async () => {
+    const { user } = open(() => json({ error: { code: "INTERNAL_ERROR", message: "x" } }, 500), { rating: "HELPFUL", reason: null });
+    const helpful = await screen.findByRole("button", { name: "Câu trả lời hữu ích" });
+    expect(helpful).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "Câu trả lời chưa đúng" }));
+    expect(await screen.findByText("Lưu đánh giá thất bại")).toBeInTheDocument();
+    expect(helpful).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Câu trả lời chưa đúng" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("hints at missing diacritics from the question before the refusal", async () => {

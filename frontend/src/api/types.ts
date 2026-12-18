@@ -173,6 +173,13 @@ export interface ChatMessage {
   status?: ChatMessageStatus;
   /** BR-17: why a FAILED answer failed (API_ERROR_CODES.md). */
   error_code?: string | null;
+  /** BR-18: the viewer's own rating of an ASSISTANT message; null or absent when they gave none. */
+  my_feedback?: MyFeedback | null;
+}
+
+export interface MyFeedback {
+  rating: FeedbackRating;
+  reason: string | null;
 }
 
 /** BR-17 `GET /chat/active`: the user's answer still running (at most one). */

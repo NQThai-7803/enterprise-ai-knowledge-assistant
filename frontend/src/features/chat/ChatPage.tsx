@@ -12,6 +12,7 @@ import type {
   ChatSessionSummary,
   FeedbackRating,
   ListResponse,
+  MyFeedback,
   StreamEvent,
 } from "../../api/types";
 import { useToast } from "../../components/feedback/ToastProvider";
@@ -34,10 +35,10 @@ const CANCELLED_NOTE = "Đã dừng câu trả lời trước khi hoàn tất.";
 // gets 422 VALIDATION_ERROR (content, TOO_LONG). Keep the two in step.
 const MAX_QUESTION_CHARACTERS = 4_000;
 const COUNTER_FROM = 3_500;
-// Ratings given in this tab, by message id. In the query cache: kept while other pages are open,
-// cleared with the rest when the user changes. The API does not return them (BR-18).
+// Ratings given in this tab, by message id, newer than the history's my_feedback (BR-18). In the query
+// cache: kept while other pages are open, cleared with the rest when the user changes.
 const RATINGS_KEY = ["answer-ratings"];
-type Ratings = Record<string, FeedbackRating | null>;
+type Ratings = Record<string, MyFeedback>;
 // As the backend measures it: Python len() of the stripped text counts code points, so an emoji
 // is 1 here, where .length would count its two UTF-16 units.
 const questionLength = (text: string) => [...text.trim()].length;
@@ -123,14 +124,24 @@ export function ChatPage() {
     scope: { id: "feedback" }, // in the order given: a late rating would erase the note sent after it
     mutationFn: ({ messageId, rating, note }: { messageId: string; rating: FeedbackRating; note?: string }) =>
       apiClient.feedback.upsert(messageId, { rating, reason: note }),
-    onMutate: ({ messageId, rating }) => {
-      const previous = queryClient.getQueryData<Ratings>(RATINGS_KEY)?.[messageId] ?? null;
-      queryClient.setQueryData<Ratings>(RATINGS_KEY, (current) => ({ ...current, [messageId]: rating }));
+    onMutate: ({ messageId, rating, note }) => {
+      const previous = queryClient.getQueryData<Ratings>(RATINGS_KEY)?.[messageId];
+      // A rating goes without a note only when it changes, and then the server drops the old note (BR-18).
+      queryClient.setQueryData<Ratings>(RATINGS_KEY, (current) => ({
+        ...current,
+        [messageId]: { rating, reason: note || null },
+      }));
       return previous;
     },
     onSuccess: (_, { note }) => pushToast({ tone: "success", title: note ? "Đã gửi góp ý" : "Đã lưu đánh giá" }),
     onError: (error, { messageId }, previous) => {
-      queryClient.setQueryData<Ratings>(RATINGS_KEY, (current) => ({ ...current, [messageId]: previous ?? null }));
+      // Back to what was shown before: this tab's earlier rating, or else the history's.
+      queryClient.setQueryData<Ratings>(RATINGS_KEY, (current) => {
+        const restored = { ...current };
+        if (previous) restored[messageId] = previous;
+        else delete restored[messageId];
+        return restored;
+      });
       pushToast({ tone: "error", title: "Lưu đánh giá thất bại", message: safeErrorMessage(error) });
     },
   });
@@ -600,7 +611,7 @@ export function ChatPage() {
           groundingStatus={completed.grounding_status}
           segments={completed.segments ?? null}
           onCitationClick={focusCitation}
-          rating={ratings[completed.message_id]}
+          feedback={ratings[completed.message_id] ?? null}
           onFeedback={feedbackOn(completed.message_id)}
         />
       ) : null}
@@ -803,7 +814,7 @@ export function ChatPage() {
                   question={messages[index - 1]?.content}
                   citationMap={citationView.byMessage.get(message.id)}
                   onCitationClick={focusCitation}
-                  rating={ratings[message.id]}
+                  feedback={ratings[message.id] ?? message.my_feedback ?? null}
                   onFeedback={feedbackOn(message.id)}
                 />
               ),
@@ -947,14 +958,14 @@ function HistoryAnswer({
   question,
   citationMap,
   onCitationClick,
-  rating,
+  feedback,
   onFeedback,
 }: {
   message: ChatMessage;
   question: string | undefined;
   citationMap: Map<number, number> | undefined;
   onCitationClick: (globalOrder: number) => void;
-  rating: FeedbackRating | null | undefined;
+  feedback: MyFeedback | null;
   onFeedback: SendFeedback;
 }) {
   if (isRunning(message.status)) {
@@ -977,7 +988,7 @@ function HistoryAnswer({
       segments={message.segments ?? null}
       createdAt={message.created_at}
       onCitationClick={onCitationClick}
-      rating={rating}
+      feedback={feedback}
       onFeedback={onFeedback}
     />
   );
