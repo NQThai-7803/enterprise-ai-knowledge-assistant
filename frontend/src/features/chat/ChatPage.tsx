@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { ArrowRight, MessagesSquare, Plus, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +22,7 @@ import { Drawer } from "../../components/ui/Drawer";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/State";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import { AnswerCard } from "./AnswerCard";
+import type { SendFeedback } from "./AnswerCard";
 import { activeAnswersQuery, chatSessionQuery } from "./backgroundAnswers";
 import { CitationList, CitationPanel, type ConversationCitation } from "./CitationPanel";
 import { useRunningAnswers } from "./runningAnswers";
@@ -33,6 +34,10 @@ const CANCELLED_NOTE = "Đã dừng câu trả lời trước khi hoàn tất.";
 // gets 422 VALIDATION_ERROR (content, TOO_LONG). Keep the two in step.
 const MAX_QUESTION_CHARACTERS = 4_000;
 const COUNTER_FROM = 3_500;
+// Ratings given in this tab, by message id. In the query cache: kept while other pages are open,
+// cleared with the rest when the user changes. The API does not return them (BR-18).
+const RATINGS_KEY = ["answer-ratings"];
+type Ratings = Record<string, FeedbackRating | null>;
 // As the backend measures it: Python len() of the stripped text counts code points, so an emoji
 // is 1 here, where .length would count its two UTF-16 units.
 const questionLength = (text: string) => [...text.trim()].length;
@@ -77,7 +82,13 @@ export function ChatPage() {
   // Leaving the page closes the reader only; a return resumes from /chat/active.
   useEffect(() => stopReading, [stopReading]);
 
-  const activeAnswer = useQuery(activeAnswersQuery).data?.data[0] ?? null;
+  // Dừng was pressed: cancelled as soon as the answer's id is known.
+  const [stopRequested, setStopRequested] = useState(false);
+  // One cancel per press: query data can render again before setStopRequested(false) does.
+  const stopUnsentRef = useRef(false);
+  // While a stop waits for the answer's id, /chat/active may give it before a slow stream.started does.
+  const activeAnswer =
+    useQuery({ ...activeAnswersQuery, refetchInterval: stopRequested ? 1_000 : false }).data?.data[0] ?? null;
 
   const sessionsQuery = useQuery({
     queryKey: ["chat", "sessions"],
@@ -107,14 +118,31 @@ export function ChatPage() {
     },
   });
 
-  const feedbackMutation = useMutation({
-    mutationFn: ({ messageId, rating }: { messageId: string; rating: FeedbackRating }) =>
-      apiClient.feedback.upsert(messageId, { rating }),
-    onSuccess: () => pushToast({ tone: "success", title: "Đã lưu đánh giá" }),
-    onError: (error) => pushToast({ tone: "error", title: "Lưu đánh giá thất bại", message: safeErrorMessage(error) }),
+  const { data: ratings = {} } = useQuery<Ratings>({ queryKey: RATINGS_KEY, queryFn: skipToken, gcTime: Infinity });
+  const { mutateAsync: saveFeedback } = useMutation({
+    scope: { id: "feedback" }, // in the order given: a late rating would erase the note sent after it
+    mutationFn: ({ messageId, rating, note }: { messageId: string; rating: FeedbackRating; note?: string }) =>
+      apiClient.feedback.upsert(messageId, { rating, reason: note }),
+    onMutate: ({ messageId, rating }) => {
+      const previous = queryClient.getQueryData<Ratings>(RATINGS_KEY)?.[messageId] ?? null;
+      queryClient.setQueryData<Ratings>(RATINGS_KEY, (current) => ({ ...current, [messageId]: rating }));
+      return previous;
+    },
+    onSuccess: (_, { note }) => pushToast({ tone: "success", title: note ? "Đã gửi góp ý" : "Đã lưu đánh giá" }),
+    onError: (error, { messageId }, previous) => {
+      queryClient.setQueryData<Ratings>(RATINGS_KEY, (current) => ({ ...current, [messageId]: previous ?? null }));
+      pushToast({ tone: "error", title: "Lưu đánh giá thất bại", message: safeErrorMessage(error) });
+    },
   });
+  const feedbackOn =
+    (messageId: string): SendFeedback =>
+    (rating, note) =>
+      saveFeedback({ messageId, rating, note }).then(
+        () => true,
+        () => false, // onError has said so
+      );
 
-  const cancelMutation = useMutation({
+  const { mutate: cancelAnswer, isPending: cancelling } = useMutation({
     mutationFn: (messageId: string) => apiClient.chat.cancel(messageId),
     onSuccess: (response) => {
       if (response.data.status === "CANCELLED") {
@@ -378,11 +406,19 @@ export function ChatPage() {
   const draftLength = questionLength(draft);
   const questionTooLong = draftLength > MAX_QUESTION_CHARACTERS;
   const runningElsewhere = activeAnswer !== null && activeAnswer.session_id !== selectedSessionId;
-  const stopTarget = streamingActive
-    ? streamState.messageId
-    : activeAnswer?.session_id === selectedSessionId
-      ? activeAnswer.message_id
-      : null;
+  const stopTarget =
+    (streamingActive ? streamState.messageId : null) ??
+    (activeAnswer?.session_id === selectedSessionId ? activeAnswer.message_id : null);
+  useEffect(() => {
+    if (!stopRequested || (streamingActive && !stopTarget)) {
+      return;
+    }
+    setStopRequested(false);
+    if (stopTarget && stopUnsentRef.current) {
+      stopUnsentRef.current = false;
+      cancelAnswer(stopTarget);
+    }
+  }, [cancelAnswer, stopRequested, stopTarget, streamingActive]);
 
   const sendMessage = async () => {
     const content = draft.trim();
@@ -548,6 +584,8 @@ export function ChatPage() {
   ]);
 
   const completed = streamState.completed;
+  const streamQuestion =
+    pendingUserMessage ?? messages[messages.findIndex((message) => message.id === streamMessageId) - 1]?.content;
   // buffer_after_validation: the answer only appears once message.completed arrives, in one piece.
   const streamBlock = (
     <>
@@ -556,12 +594,14 @@ export function ChatPage() {
         <AnswerCard
           animate
           content={streamState.content}
+          question={streamQuestion}
           citations={streamState.citations}
           citationMap={citationView.streamMap}
           groundingStatus={completed.grounding_status}
           segments={completed.segments ?? null}
           onCitationClick={focusCitation}
-          onFeedback={(rating) => feedbackMutation.mutate({ messageId: completed.message_id, rating })}
+          rating={ratings[completed.message_id]}
+          onFeedback={feedbackOn(completed.message_id)}
         />
       ) : null}
       {streamState.status === "error" && streamState.error && selectedSessionId && !sessionNotFound ? (
@@ -749,7 +789,7 @@ export function ChatPage() {
               <EmptyState title="Chưa có tin nhắn" description="Hỏi về tài liệu bạn được phép xem." />
             ) : null}
 
-            {messages.map((message) =>
+            {messages.map((message, index) =>
               message.role === "USER" ? (
                 <UserBubble key={message.id} content={message.content} />
               ) : message.id === streamMessageId && isRunning(message.status) ? (
@@ -760,9 +800,11 @@ export function ChatPage() {
                 <HistoryAnswer
                   key={message.id}
                   message={message}
+                  question={messages[index - 1]?.content}
                   citationMap={citationView.byMessage.get(message.id)}
                   onCitationClick={focusCitation}
-                  onFeedback={(rating) => feedbackMutation.mutate({ messageId: message.id, rating })}
+                  rating={ratings[message.id]}
+                  onFeedback={feedbackOn(message.id)}
                 />
               ),
             )}
@@ -802,12 +844,15 @@ export function ChatPage() {
               <button
                 type="button"
                 className="flex h-10 shrink-0 items-center gap-2 rounded-token border border-border px-3 text-sm text-ink transition hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
-                // BR-17: the only way to stop an answer, possible once the server has given its id.
-                disabled={!stopTarget || cancelMutation.isPending}
-                onClick={() => stopTarget && cancelMutation.mutate(stopTarget)}
+                // BR-17: the only way to stop an answer, at any stage of it.
+                disabled={stopRequested || cancelling}
+                onClick={() => {
+                  stopUnsentRef.current = true;
+                  setStopRequested(true);
+                }}
               >
                 <Square className="h-4 w-4" aria-hidden="true" />
-                Dừng
+                {stopRequested || cancelling ? "Đang dừng…" : "Dừng"}
               </button>
             ) : null}
             <button
@@ -899,14 +944,18 @@ function UserBubble({ content }: { content: string }) {
 /** An answer from the session's history, by its BR-17 status. */
 function HistoryAnswer({
   message,
+  question,
   citationMap,
   onCitationClick,
+  rating,
   onFeedback,
 }: {
   message: ChatMessage;
+  question: string | undefined;
   citationMap: Map<number, number> | undefined;
   onCitationClick: (globalOrder: number) => void;
-  onFeedback: (rating: FeedbackRating) => void;
+  rating: FeedbackRating | null | undefined;
+  onFeedback: SendFeedback;
 }) {
   if (isRunning(message.status)) {
     return <WaitingLine />;
@@ -921,12 +970,14 @@ function HistoryAnswer({
   return (
     <AnswerCard
       content={message.content}
+      question={question}
       citations={message.citations}
       citationMap={citationMap}
       groundingStatus={message.grounding_status ?? null}
       segments={message.segments ?? null}
       createdAt={message.created_at}
       onCitationClick={onCitationClick}
+      rating={rating}
       onFeedback={onFeedback}
     />
   );

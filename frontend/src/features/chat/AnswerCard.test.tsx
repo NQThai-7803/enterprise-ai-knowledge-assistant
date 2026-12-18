@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import type { ChatMessage } from "../../api/types";
-import { AnswerCard } from "./AnswerCard";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChatMessage, FeedbackRating } from "../../api/types";
+import { AnswerCard, type SendFeedback } from "./AnswerCard";
 
 // API_SPEC §8 / BR-3 example of a stored NO_ANSWER message.
 const noAnswerMessage: ChatMessage = {
@@ -99,6 +101,143 @@ describe("AnswerCard", () => {
     expect(screen.queryByText(/Đã xác minh nguồn/)).not.toBeInTheDocument();
     expect(screen.queryByText("Chưa xác minh được")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mở trích dẫn 1" })).toBeInTheDocument();
+  });
+});
+
+describe("AnswerCard feedback", () => {
+  const scrollIntoView = vi.fn(); // jsdom has none
+  beforeEach(() => {
+    scrollIntoView.mockClear();
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+
+  /** Keeps the rating as the chat page does; `send` answers whether it was saved. */
+  function Rated({ send, message = answeredMessage }: { send: SendFeedback; message?: ChatMessage }) {
+    const [rating, setRating] = useState<FeedbackRating | null>(null);
+    return (
+      <AnswerCard
+        content={message.content}
+        citations={message.citations}
+        citationMap={new Map([[1, 1]])}
+        groundingStatus={message.grounding_status}
+        segments={message.segments}
+        onCitationClick={vi.fn()}
+        rating={rating}
+        onFeedback={(next, note) => {
+          setRating(next);
+          return send(next, note);
+        }}
+      />
+    );
+  }
+  const helpful = () => screen.getByRole("button", { name: "Câu trả lời hữu ích" });
+  const notHelpful = () => screen.getByRole("button", { name: "Câu trả lời chưa đúng" });
+  const noteBox = () => screen.queryByRole("textbox", { name: /Chưa đúng ở đâu\?/ });
+
+  it("puts the two buttons, in words, right under the answer and before its sources", () => {
+    render(<Rated send={vi.fn()} />);
+
+    expect(helpful()).toHaveTextContent("Hữu ích");
+    expect(notHelpful()).toHaveTextContent("Chưa đúng");
+    const source = screen.getByRole("button", { name: /Quy định nghỉ phép/ });
+    expect(notHelpful().compareDocumentPosition(source) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows which one is chosen, and does not send the same rating twice", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn<SendFeedback>().mockResolvedValue(true);
+    render(<Rated send={send} />);
+    expect(helpful()).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(helpful());
+    await user.click(helpful());
+
+    expect(helpful()).toHaveAttribute("aria-pressed", "true");
+    expect(helpful()).toHaveClass("text-success");
+    expect(notHelpful()).toHaveAttribute("aria-pressed", "false");
+    expect(send.mock.calls).toEqual([["HELPFUL", undefined]]);
+    expect(noteBox()).not.toBeInTheDocument();
+  });
+
+  it("saves 'Chưa đúng' at once, then takes an optional note", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn<SendFeedback>().mockResolvedValue(true);
+    render(<Rated send={send} />);
+
+    await user.click(notHelpful());
+    expect(send.mock.calls).toEqual([["NOT_HELPFUL", undefined]]);
+    expect(notHelpful()).toHaveAttribute("aria-pressed", "true");
+    expect(noteBox()).toHaveAttribute("maxlength", "1000");
+    expect(screen.getByRole("button", { name: "Gửi góp ý" })).toBeDisabled(); // nothing written yet
+
+    await user.type(noteBox()!, "  Sai số ngày  ");
+    expect(scrollIntoView).toHaveBeenCalledTimes(1); // when it opens, not while typing
+    await user.click(screen.getByRole("button", { name: "Gửi góp ý" }));
+
+    expect(send).toHaveBeenLastCalledWith("NOT_HELPFUL", "Sai số ngày");
+    await waitFor(() => expect(noteBox()).not.toBeInTheDocument());
+    expect(notHelpful()).toHaveFocus();
+  });
+
+  it("keeps the note when it could not be sent, and skipping sends nothing more", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn<SendFeedback>().mockResolvedValue(false);
+    render(<Rated send={send} message={noAnswerMessage} />);
+
+    await user.click(notHelpful());
+    await user.type(noteBox()!, "Thiếu mức phụ cấp");
+    await user.click(screen.getByRole("button", { name: "Gửi góp ý" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Gửi góp ý" })).toBeEnabled());
+    expect(noteBox()).toHaveValue("Thiếu mức phụ cấp");
+
+    await user.click(screen.getByRole("button", { name: "Bỏ qua" }));
+    expect(noteBox()).not.toBeInTheDocument();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("AnswerCard refusal hints", () => {
+  const UNACCENTED = /Câu hỏi có vẻ chưa gõ dấu/;
+  const refuse = (question?: string) =>
+    render(
+      <AnswerCard
+        content={noAnswerMessage.content}
+        question={question}
+        citations={[]}
+        citationMap={undefined}
+        groundingStatus="NO_ANSWER"
+        segments={null}
+        onCitationClick={vi.fn()}
+      />,
+    );
+
+  it("says how to ask again, under a refusal only", () => {
+    const { unmount } = refuse("Mức phụ cấp là bao nhiêu?");
+    expect(screen.getByText("Nêu rõ tên chính sách, phòng ban hoặc con số cần hỏi.")).toBeInTheDocument();
+    expect(screen.getByText("Câu có nhiều ý thì tách ra, hỏi từng câu một.")).toBeInTheDocument();
+    unmount();
+
+    renderMessage(answeredMessage);
+    expect(screen.queryByText("Thử hỏi lại")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    "muc phu cap la bao nhieu",
+    "  Nghi phep nam   may ngay?  ",
+  ])("suggests diacritics for %j", (question) => {
+    refuse(question);
+    expect(screen.getByText(UNACCENTED)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["three words", "nghi phep nam"],
+    ["one accented word", "muc phụ cap la bao nhieu"],
+    ["only đ", "muc phu cap đi lai"],
+    ["decomposed accents (NFD)", "mức phụ cấp là bao nhiêu".normalize("NFD")],
+    ["an unknown question", undefined],
+  ])("does not for %s", (_, question) => {
+    refuse(question);
+    expect(screen.queryByText(UNACCENTED)).not.toBeInTheDocument();
   });
 });
 
