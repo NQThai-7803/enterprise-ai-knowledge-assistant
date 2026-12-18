@@ -182,7 +182,7 @@ function Suggestions({
               variant="secondary"
               disabled={!onAsk}
               onClick={() => onAsk?.(option.question)}
-              className="w-full justify-start py-2 text-left font-normal"
+              className="w-full !justify-start py-2 text-left !font-normal"
             >
               <span>
                 <span className="font-medium">{cut(option.label, MAX_LABEL_CHARACTERS)}</span>
