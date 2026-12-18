@@ -1712,6 +1712,10 @@ Each one can still be set to `false`.
     - The check decided 2 of the 1,826 drafts.
   - **Reading:** the rule is met. However, the band rule was written after DEV3-051, on the same drafts, so this 0 is not independent. The check also rarely fires on dev.
 - **Proposal:** turn it on after the pilot, once a fresh run confirms it: the next rental's dev runs, flag on against off (DEC-026), with 0 correct items blocked wrongly. It stays off in the pilot (owner).
+- **Rental 4 (2026-12-18), `l17` against `base`, both jobs: it wins, and the default is `true`** (owner, after DEC-065; `docs/eval/runs/rental-4.md`).
+  - Leaks 0 on the three sets, once DEC-065 graded DEV3-054 again; `fa_wrong` over the three sets 32 against 32 in each job; every item has the same outcome as under `base`.
+  - It never fires on `base`'s drafts, so it wins as harmless; its gain is shown by its unit tests. In all of rental 4 it decided one draft: DEV3-020, under `both`, job 1, a wrong draft blocked. It blocked no correct draft.
+  - The pilot running before T13 keeps it off; a build from `main` has it on. `false` gives the earlier check.
 
 ## DEC-060 — T23: a claim is cited to the source that holds it, behind a flag (2026-12-18)
 

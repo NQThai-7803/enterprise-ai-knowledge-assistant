@@ -234,10 +234,10 @@ class Settings(BaseSettings):
     rag_question_person_cues_enabled: bool = True
     # two word pairs of a claim found in its evidence are a grounded signal (DEC-042 v2 piece);
     rag_grounding_word_pairs_enabled: bool = True
-    # L17 (2026-12-13, off until measured): every number of the answer must be in a cited source,
-    # not just one of them; one the answer repeats from the question must meet every bound of
-    # its unit in the cited sources;
-    rag_claim_numbers_in_evidence_enabled: bool = False
+    # L17 (2026-12-13; on since rental 4, DEC-059): every number of the answer must be in a cited
+    # source, not just one of them; one the answer repeats from the question must meet every bound
+    # of its unit in the cited sources;
+    rag_claim_numbers_in_evidence_enabled: bool = True
     # T23 (2026-12-18, off until measured): in the simple path, a claim whose cited sources hold
     # less than half of it is cited to the retrieved source that clearly holds more of it;
     rag_claim_source_rebind_enabled: bool = True

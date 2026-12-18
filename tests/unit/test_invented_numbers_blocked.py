@@ -39,7 +39,7 @@ FLAGS = (
     "rag_numbers_question_premise_enabled",
     "rag_grounding_word_pairs_enabled",
 )
-L17 = "rag_claim_numbers_in_evidence_enabled"  # the L17 fix, off by default
+L17 = "rag_claim_numbers_in_evidence_enabled"  # the L17 fix, on by default since rental 4
 COMBOS = {
     "all off": dict.fromkeys(FLAGS, False),
     "all on": dict.fromkeys(FLAGS, True),
@@ -117,7 +117,7 @@ CASES = [
 ]
 
 # Open on 2026-12-13 under all six combinations alike, so no flag causes them (phase B, TASKS.md);
-# closed with RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED (L17), still open with it off, its default:
+# closed with RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED (L17, default since rental 4), open with it off:
 KNOWN_GAPS = {
     # the claim validator reads an answer of two parts as one: a supported part carries the other,
     # whose number no source gives (each part alone is CONTRADICTED)

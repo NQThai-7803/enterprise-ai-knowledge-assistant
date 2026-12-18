@@ -21,6 +21,12 @@ APPROVAL = (
 EVIDENCE = f"{TRAVEL}\n{APPROVAL}"
 
 
+def test_the_flag_is_on_by_default_after_rental_4() -> None:
+    from app.core.config import Settings
+
+    assert Settings(_env_file=None).rag_claim_numbers_in_evidence_enabled is True
+
+
 def _fold(text: str) -> str:
     return validation._normalize_broken_number_groups(fold_text(text))
 
