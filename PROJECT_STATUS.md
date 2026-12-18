@@ -1,5 +1,10 @@
 # Project Status
 
+## Rental 4 prepared (T08, T11) -- 2026-12-18
+
+- **Ready:** `docs/ops/rental-4-checklist.md`. Base, L17, questions without diacritics, and both, on three sets and two jobs: about 1.7 h, 32,000 CP.
+- **For the owner before renting:** rule 2 of DEC-026 may fail the diacritics flag only because it answers more. Keep it or change it before the run.
+
 ## T07: questions typed without diacritics -- 2026-12-18
 
 - **The layer at fault is retrieval.** On corpus v3 dev with the marks taken off, all the values reach the prompt for 33 of 64 items, against 51. The validators change nothing that matters; generation is not measured.
