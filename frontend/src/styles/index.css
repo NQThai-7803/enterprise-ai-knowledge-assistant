@@ -130,6 +130,47 @@ textarea {
   }
 }
 
+/* A pressed rating icon bounces (1 to 1.25 and back) and six dots fly out. The dots rest
+   invisible, so with reduced motion (no animation at all, below) only the colour changes. */
+.rating-pop {
+  animation: rating-pop 300ms var(--ease);
+}
+
+@keyframes rating-pop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+.rating-burst > span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  animation: rating-burst 450ms var(--ease);
+}
+
+@keyframes rating-burst {
+  from {
+    opacity: 1;
+    transform: rotate(var(--angle)) translateY(-6px);
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateY(-16px);
+  }
+}
+
 /* Right-side drawer on the native modal <dialog>. */
 .drawer {
   margin: 0 0 0 auto;

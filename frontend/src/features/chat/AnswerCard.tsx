@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { Check, FileText, Info, type LucideIcon, ThumbsDown, ThumbsUp } from "lucide-react";
-import { Fragment, type ReactNode, type Ref, useId, useRef, useState } from "react";
+import { type CSSProperties, Fragment, type ReactNode, type Ref, useId, useRef, useState } from "react";
 import type {
   AnswerSegment,
   Citation,
@@ -228,7 +228,7 @@ function AnswerFeedback({
   const notHelpfulRef = useRef<HTMLButtonElement>(null);
 
   const rate = (next: FeedbackRating) => {
-    // Pressed again, "Chưa đúng" shows the note already saved; after another rating there is none (BR-18).
+    // Pressed again, 👎 shows the note already saved; after another rating there is none (BR-18).
     const saved = rating === "NOT_HELPFUL" ? (feedback?.reason ?? "") : "";
     setNote(next === "NOT_HELPFUL" ? (note ?? saved) : null);
     // The same rating again changes nothing; without BR-18 on the server it would erase the note.
@@ -251,24 +251,23 @@ function AnswerFeedback({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1">
         {onFeedback ? (
           <>
+            {/* The tokens are too dark on the dark card (under 3:1), hence the lighter shades there. */}
             <FeedbackButton
               label="Hữu ích"
-              name="Câu trả lời hữu ích"
               icon={ThumbsUp}
               pressed={rating === "HELPFUL"}
-              pressedClassName="border-success bg-success/10 text-success"
+              pressedClassName="text-success dark:text-emerald-400"
               onClick={() => rate("HELPFUL")}
             />
             <FeedbackButton
               buttonRef={notHelpfulRef}
-              label="Chưa đúng"
-              name="Câu trả lời chưa đúng"
+              label="Chưa hữu ích"
               icon={ThumbsDown}
               pressed={rating === "NOT_HELPFUL"}
-              pressedClassName="border-danger bg-danger/10 text-danger"
+              pressedClassName="text-danger dark:text-rose-400"
               onClick={() => rate("NOT_HELPFUL")}
             />
           </>
@@ -313,9 +312,12 @@ function AnswerFeedback({
   );
 }
 
+// The dots that fly out of a pressed rating icon.
+const BURST_ANGLES = [0, 60, 120, 180, 240, 300];
+
+/** An icon only, named and titled by `label`; a press bounces it and sends out a few dots. */
 function FeedbackButton({
   label,
-  name,
   icon: Icon,
   pressed,
   pressedClassName,
@@ -323,27 +325,37 @@ function FeedbackButton({
   buttonRef,
 }: {
   label: string;
-  name: string;
   icon: LucideIcon;
   pressed: boolean;
   pressedClassName: string;
   onClick: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
+  const [presses, setPresses] = useState(0); // a new key replays the bounce on every press
   return (
     <button
       ref={buttonRef}
       type="button"
       className={clsx(
-        "flex min-h-11 items-center gap-2 rounded-token border px-4 text-sm font-medium transition",
-        pressed ? pressedClassName : "border-border bg-surface text-ink hover:bg-canvas",
+        "relative flex h-8 w-8 items-center justify-center rounded-token transition duration-300 hover:bg-canvas",
+        pressed ? pressedClassName : "text-muted hover:text-ink",
       )}
-      onClick={onClick}
+      onClick={() => {
+        setPresses((count) => count + 1);
+        onClick();
+      }}
       aria-pressed={pressed}
-      aria-label={name}
+      aria-label={label}
+      title={label}
     >
-      <Icon className={clsx("h-5 w-5", pressed && "fill-current")} aria-hidden={true} />
-      {label}
+      <Icon key={presses} className={clsx("h-4 w-4", pressed && "fill-current", presses > 0 && "rating-pop")} aria-hidden={true} />
+      {presses > 0 ? (
+        <span key={`burst-${presses}`} className="rating-burst" aria-hidden={true}>
+          {BURST_ANGLES.map((angle) => (
+            <span key={angle} style={{ "--angle": `${angle}deg` } as CSSProperties} />
+          ))}
+        </span>
+      ) : null}
     </button>
   );
 }
