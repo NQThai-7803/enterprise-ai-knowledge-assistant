@@ -21,7 +21,57 @@ const RATING_FILTERS: { value: FeedbackRating | ""; label: string }[] = [
 
 export function FeedbackPage() {
   const { user } = useAuth();
-  const isAdmin = user?.role === "ADMIN";
+  // T06 (#137): GET /feedback is Admin-only; a Manager reads their Department's counts and nothing else.
+  return user?.role === "ADMIN" ? <FeedbackReport /> : <DepartmentCounts departmentName={user?.department_name ?? null} />;
+}
+
+function DepartmentCounts({ departmentName }: { departmentName: string | null }) {
+  const summaryQuery = useQuery({ queryKey: ["feedback-summary"], queryFn: () => apiClient.feedback.summary() });
+  // API_SPEC §9: one item for the Manager's Department, or [] while it has no feedback.
+  const counts = summaryQuery.data?.data[0] ?? { helpful: 0, not_helpful: 0 };
+
+  return (
+    <div>
+      <PageHeader
+        title="Phản hồi câu trả lời"
+        description="Số lượt đánh giá câu trả lời của người dùng trong phòng ban của bạn. Từng đánh giá và ghi chú chỉ quản trị viên xem được."
+      />
+      {summaryQuery.isLoading ? <LoadingState label="Đang tải số lượt đánh giá" rows={2} /> : null}
+      {summaryQuery.isError ? (
+        <ErrorState
+          title="Không tải được số lượt đánh giá"
+          error={summaryQuery.error}
+          onRetry={() => void summaryQuery.refetch()}
+        />
+      ) : null}
+      {summaryQuery.data ? (
+        <section aria-label="Số lượt đánh giá của phòng ban">
+          {departmentName ? (
+            <p className="mb-3 text-sm text-muted">
+              Phòng ban: <span className="font-medium text-ink">{departmentName}</span>
+            </p>
+          ) : null}
+          <dl className="grid max-w-xl gap-4 sm:grid-cols-2">
+            {(
+              [
+                ["HELPFUL", counts.helpful],
+                ["NOT_HELPFUL", counts.not_helpful],
+              ] as const
+            ).map(([rating, count]) => (
+              <div key={rating} className="rounded-xl border border-border/70 bg-surface px-5 py-4">
+                <dt className="text-sm text-muted">{feedbackRatingLabels[rating]}</dt>
+                <dd className="mt-1 text-3xl font-semibold tabular-nums text-ink">{count}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function FeedbackReport() {
+  const { user } = useAuth();
   const [page, setPage] = useState(1);
   const [rating, setRating] = useState<FeedbackRating | "">("");
   const [departmentId, setDepartmentId] = useState("");
@@ -37,11 +87,9 @@ export function FeedbackPage() {
       }),
   });
 
-  // API_SPEC §9: the department filter is Admin-only; a Manager already sees only their department.
   const departmentsQuery = useQuery({
     queryKey: ["departments", "feedback-filter"],
     queryFn: () => apiClient.departments.list({ page: 1, page_size: 100 }),
-    enabled: isAdmin,
     staleTime: 5 * 60_000,
   });
 
@@ -74,27 +122,25 @@ export function FeedbackPage() {
             </button>
           ))}
         </div>
-        {isAdmin ? (
-          <div className="w-60">
-            <FieldWrapper id="feedback-department" label="Phòng ban">
-              <SelectInput
-                id="feedback-department"
-                value={departmentId}
-                onChange={(event) => {
-                  setPage(1);
-                  setDepartmentId(event.target.value);
-                }}
-              >
-                <option value="">Tất cả phòng ban</option>
-                {(departmentsQuery.data?.data ?? []).map((department) => (
-                  <option key={department.id} value={department.id}>
-                    {department.name}
-                  </option>
-                ))}
-              </SelectInput>
-            </FieldWrapper>
-          </div>
-        ) : null}
+        <div className="w-60">
+          <FieldWrapper id="feedback-department" label="Phòng ban">
+            <SelectInput
+              id="feedback-department"
+              value={departmentId}
+              onChange={(event) => {
+                setPage(1);
+                setDepartmentId(event.target.value);
+              }}
+            >
+              <option value="">Tất cả phòng ban</option>
+              {(departmentsQuery.data?.data ?? []).map((department) => (
+                <option key={department.id} value={department.id}>
+                  {department.name}
+                </option>
+              ))}
+            </SelectInput>
+          </FieldWrapper>
+        </div>
         {feedbackQuery.data ? (
           <p className="ml-auto text-sm text-muted">{feedbackQuery.data.meta.total} phản hồi</p>
         ) : null}

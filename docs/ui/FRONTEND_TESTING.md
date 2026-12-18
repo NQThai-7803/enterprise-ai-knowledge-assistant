@@ -39,6 +39,8 @@ Unit and component tests cover:
   - Each of these checks was run against a mutant of the code it guards, and the mutant failed it.
 - Answer rating (`AnswerCard.test.tsx`, `backgroundAnswers.test.tsx`): the words and `aria-pressed`, no second send of the same rating, the optional note (kept when it could not be sent), the choice after visiting another page and after a failed save.
 - Refusal hints (`AnswerCard.test.tsx`): under a refusal only; the diacritics hint for four or more unaccented words, not for `đ`, one accented word or NFD text.
+- Feedback page by role (`FeedbackPage.test.tsx`): Admin keeps the report and filters and never asks for the summary; a Manager sees only the two counts (also 0 and 0 for `[]`), never asks for the rows, and is told why when they have no Department.
+- Upload limit (`DocumentUploadPage.test.tsx`): the limit and the size check follow `GET /documents/upload-limits`, and fall back to 25 MB when it fails.
 - Shared loading, empty, and error state components.
 - The shell by role (`layouts/AppShell.test.tsx`): `/system`, its menu item and the API dot are for Admin only; one notice while the API does not answer, also when the browser is offline, gone once it answers.
 - Citation cards (`features/chat/CitationPanel.test.tsx`): long excerpts and titles collapse and expand.
@@ -48,6 +50,7 @@ Playwright smoke tests cover:
 - Unauthenticated protected-route redirect to login.
 - Document upload (`src/test/e2e/upload.mocked.spec.ts`): the browser's own multipart request, no request for a file over the limit, and the processing steps up to "Sẵn sàng". The unit tests (`api/client.test.ts`, `DocumentUploadPage.test.tsx`, `DocumentDetailPage.test.tsx`) cover progress, the 401 refresh, a stalled or aborted upload, leaving the page, a logout, and the causes of a processing failure.
 - Login form client validation before network submission.
+- Toasts (`accessibility.qualification.spec.ts`, `layout.mocked.spec.ts`): an opaque card, title and message at 4.5:1 or more in the light and dark themes, clear of the page's `h1`; in the chat at 1366x768, 125% zoom and 1920x1080, clear of the send button and the session title. Checked against the old toast (it covered the title), a translucent one and one at the bottom right (it covered the send button).
 - The fixed chat layout (`src/test/e2e/layout.mocked.spec.ts`, long content): at 1366x768, 1920x1080, both at 125% zoom, and a phone, neither the page nor `main` is longer or wider than what it shows, each column scrolls, the composer is on screen and an expanded excerpt does not change that. Also the two drawers (focus, delete confirmation), the connection notice, and a viewport of 341x192 px (400% zoom).
 
 `npm run typecheck` (run by Frontend CI) also type-checks the live specs under `tests/e2e-live` (`tsconfig.e2e-live.json`: Node plus the DOM, for the code they run in the page).
