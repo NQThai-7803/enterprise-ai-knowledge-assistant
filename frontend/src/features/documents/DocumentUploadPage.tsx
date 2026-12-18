@@ -11,11 +11,15 @@ import type { DocumentAccessScope, DocumentLifecycleStatus } from "../../api/typ
 import { useToast } from "../../components/feedback/ToastProvider";
 import { Button } from "../../components/ui/Button";
 import { FieldWrapper, SelectInput, TextArea, TextInput } from "../../components/ui/Field";
+import { appConfig } from "../../lib/config";
 import { formatBytes } from "../../lib/format";
 import { applyFieldErrors } from "../../lib/formErrors";
 import { lifecycleLabels } from "../../lib/labels";
 import { useAuth } from "../auth/AuthProvider";
+import { useRunningAnswers } from "../chat/runningAnswers";
 
+const FILE_RULE = `Chỉ nhận PDF · tối đa ${appConfig.maxUploadSizeMb} MB`;
+const TOO_LARGE_TEXT = `Tệp vượt giới hạn ${appConfig.maxUploadSizeMb} MB. Hãy nén hoặc tách tệp rồi chọn lại.`;
 const EFFECTIVE_ORDER_TEXT = "Ngày hết hiệu lực không được trước ngày bắt đầu hiệu lực.";
 
 const uploadSchema = z
@@ -35,7 +39,8 @@ const uploadSchema = z
       .refine(
         (files) => files[0]?.type === "application/pdf" || files[0]?.name.toLowerCase().endsWith(".pdf"),
         "Chỉ nhận tệp PDF.",
-      ),
+      )
+      .refine((files) => files[0]?.size <= appConfig.maxUploadSizeMb * 1024 * 1024, TOO_LARGE_TEXT),
   })
   .superRefine((values, context) => {
     if (values.access_scope === "DEPARTMENT" && !values.department_id) {
@@ -84,11 +89,21 @@ export function DocumentUploadPage() {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
   const { user } = useAuth();
+  const uploads = useRunningAnswers();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [versionOpen, setVersionOpen] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [sent, setSent] = useState(0); // share of the upload sent, 0 to 1
+  // The upload goes on when the user opens another page; its end is then told by a toast.
+  const onPageRef = useRef(true);
+  useEffect(() => {
+    onPageRef.current = true;
+    return () => {
+      onPageRef.current = false;
+    };
+  }, []);
   const {
     register,
     handleSubmit,
@@ -150,26 +165,47 @@ export function DocumentUploadPage() {
   }, [clearErrors, requiresDepartment, setValue]);
 
   const uploadMutation = useMutation({
-    mutationFn: (values: UploadForm) =>
-      apiClient.documents.upload({
-        file: values.file[0],
-        title: values.title,
-        description: values.description || null,
-        access_scope: values.access_scope,
-        department_id: values.access_scope === "DEPARTMENT" ? values.department_id || null : null,
-        document_code: values.document_code || null,
-        document_version: values.document_version || null,
-        effective_from: values.effective_from || null,
-        effective_to: values.effective_to || null,
-        lifecycle_status: values.lifecycle_status,
-        supersedes_document_id: values.supersedes_document_id || null,
-      }),
+    mutationFn: (values: UploadForm) => {
+      const { controller, release } = uploads.openReader(); // a logout stops it
+      return apiClient.documents
+        .upload({
+          file: values.file[0],
+          title: values.title,
+          description: values.description || null,
+          access_scope: values.access_scope,
+          department_id: values.access_scope === "DEPARTMENT" ? values.department_id || null : null,
+          document_code: values.document_code || null,
+          document_version: values.document_version || null,
+          effective_from: values.effective_from || null,
+          effective_to: values.effective_to || null,
+          lifecycle_status: values.lifecycle_status,
+          supersedes_document_id: values.supersedes_document_id || null,
+          onProgress: setSent,
+          signal: controller.signal,
+        })
+        .finally(release);
+    },
     onSuccess: async (response) => {
+      const open = () => navigate(`/documents/${response.data.id}`);
       await queryClient.invalidateQueries({ queryKey: ["documents"] });
-      pushToast({ tone: "success", title: "Đã nhận tài liệu", message: "Tài liệu đang được xử lý nền." });
-      navigate(`/documents/${response.data.id}`);
+      pushToast({
+        tone: "success",
+        title: "Đã nhận tài liệu",
+        message: "Tài liệu đang được xử lý nền.",
+        action: onPageRef.current ? undefined : { label: "Mở tài liệu", onClick: open },
+      });
+      if (onPageRef.current) {
+        open();
+      }
     },
     onError: (error) => {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return; // logged out: nothing to tell the next user
+      }
+      if (!onPageRef.current) {
+        pushToast({ tone: "error", title: "Tải tài liệu lên không thành công", message: uploadErrorMessage(error) });
+        return;
+      }
       // BR-10: put each 422 detail on its field; what matches no field becomes the form error.
       const result = applyFieldErrors(error, setError, UPLOAD_FIELDS, {
         "effective_to.INVALID_RANGE": EFFECTIVE_ORDER_TEXT,
@@ -200,6 +236,7 @@ export function DocumentUploadPage() {
   const onSubmit = handleSubmit(
     (values) => {
       setServerError(null);
+      setSent(0);
       uploadMutation.mutate(values);
     },
     (formErrors) => {
@@ -218,7 +255,8 @@ export function DocumentUploadPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-normal text-ink">Tải tài liệu lên</h1>
         <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">
-          Chỉ nhận PDF. Hệ thống kiểm tra tệp, rồi xử lý nền trước khi tài liệu được dùng để trả lời.
+          <span className="font-medium text-ink">{FILE_RULE}.</span> Hệ thống kiểm tra tệp, rồi xử lý nền trước khi tài
+          liệu được dùng để trả lời.
         </p>
       </div>
 
@@ -240,8 +278,9 @@ export function DocumentUploadPage() {
                 </div>
                 <button
                   type="button"
-                  className="flex h-8 w-8 items-center justify-center rounded-token text-muted transition hover:bg-canvas hover:text-ink"
+                  className="flex h-8 w-8 items-center justify-center rounded-token text-muted transition hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={removeFile}
+                  disabled={uploadMutation.isPending}
                   aria-label="Bỏ tệp đã chọn"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
@@ -279,7 +318,7 @@ export function DocumentUploadPage() {
               >
                 <Upload className="mx-auto h-7 w-7 text-accent" aria-hidden="true" />
                 <p className="mt-2 text-sm font-medium text-ink">Kéo thả tệp PDF vào đây hoặc bấm để chọn</p>
-                <p className="mt-1 text-xs text-muted">Một tệp PDF mỗi lần tải lên.</p>
+                <p className="mt-1 text-xs text-muted">{FILE_RULE} · một tệp mỗi lần</p>
               </div>
             )}
             {/* A plain input: TextInput's w-full would override sr-only's 1px width and overflow the page. */}
@@ -290,7 +329,11 @@ export function DocumentUploadPage() {
               accept="application/pdf,.pdf"
               name={fileRegister.name}
               onBlur={fileRegister.onBlur}
-              onChange={(event) => void fileRegister.onChange(event)}
+              onChange={(event) => {
+                const chosen = Boolean(event.target.files?.length);
+                // Checked when chosen, not only on submit: a file too large is known before the form is filled in.
+                void fileRegister.onChange(event).then(() => (chosen ? trigger("file") : undefined));
+              }}
               ref={(element) => {
                 fileRegister.ref(element);
                 fileInputRef.current = element;
@@ -463,6 +506,24 @@ export function DocumentUploadPage() {
             </p>
           ) : null}
 
+          {uploadMutation.isPending ? (
+            <div className="space-y-2 rounded-xl border border-border/70 bg-elevated px-4 py-3">
+              <div className="flex items-center justify-between gap-3 text-sm font-medium">
+                <p role="status">{sent < 1 ? "Đang tải lên" : "Đã gửi xong. Máy chủ đang kiểm tra tệp…"}</p>
+                <span aria-hidden="true">{Math.floor(sent * 100)}%</span>
+              </div>
+              <progress
+                className="block h-2 w-full appearance-none overflow-hidden rounded-full border-0 bg-border/60 [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-accent"
+                max={100}
+                value={Math.floor(sent * 100)}
+                aria-label="Tiến độ tải lên"
+              />
+              <p className="text-xs text-muted">
+                Bạn có thể sang trang khác trong ứng dụng. Đừng đóng hoặc tải lại tab này trước khi gửi xong.
+              </p>
+            </div>
+          ) : null}
+
           <Button
             type="submit"
             loading={uploadMutation.isPending}
@@ -492,7 +553,7 @@ export function DocumentUploadPage() {
 
 function uploadErrorMessage(error: unknown): string {
   if (!isApiError(error)) {
-    return safeErrorMessage(error);
+    return "Mất kết nối khi đang gửi tệp. Kiểm tra mạng rồi bấm Tải lên lần nữa.";
   }
   if (error.status === 403) {
     return "Bạn không được tải lên với phạm vi hoặc phòng ban này.";
@@ -504,7 +565,7 @@ function uploadErrorMessage(error: unknown): string {
     return "Tệp này đã được tải lên trước đó.";
   }
   if (error.status === 413) {
-    return "Tệp quá lớn.";
+    return TOO_LARGE_TEXT;
   }
   if (error.status === 415) {
     return "Chỉ nhận tệp PDF.";

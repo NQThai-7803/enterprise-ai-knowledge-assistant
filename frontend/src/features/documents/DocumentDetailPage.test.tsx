@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../../api/client";
 import { ToastProvider } from "../../components/feedback/ToastProvider";
-import type { AuthenticatedUser } from "../../api/types";
+import type { AuthenticatedUser, DocumentStatus } from "../../api/types";
 import { contractDocument, contractDocumentForAdmin, contractManager } from "../../test/fixtures/contract";
 import { DocumentDetailPage } from "./DocumentDetailPage";
 
@@ -77,6 +77,75 @@ describe("DocumentDetailPage", () => {
 
     await screen.findByRole("heading", { level: 1, name: "Quy định nghỉ phép" });
     expect(screen.queryByText("Người tải lên")).not.toBeInTheDocument();
+  });
+
+  const withStatus = (status: DocumentStatus, errorMessage: string | null = null) =>
+    vi.mocked(apiClient.documents.status).mockResolvedValue({
+      data: { id: "uuid", status, error_message: errorMessage, updated_at: "2026-11-20T08:00:00Z" },
+      meta: null,
+    });
+  const steps = async () =>
+    within(await screen.findByRole("region", { name: "Trạng thái xử lý" }))
+      .getAllByRole("listitem")
+      .map((step) => `${step.querySelector("[aria-label]")?.getAttribute("aria-label")}: ${step.querySelector("p")?.textContent}`);
+
+  it.each([
+    ["UPLOADED", ["Xong: Đã tải lên", "Chưa tới: Trích xuất và tạo embedding", "Chưa tới: Sẵn sàng"], true],
+    ["PROCESSING", ["Xong: Đã tải lên", "Đang chạy: Đang trích xuất và tạo embedding", "Chưa tới: Sẵn sàng"], true],
+    ["READY", ["Xong: Đã tải lên", "Xong: Đã trích xuất và tạo embedding", "Xong: Sẵn sàng"], false],
+  ] as const)("shows the processing steps of %s", async (status, expected, inProgress) => {
+    withStatus(status);
+    renderPage();
+
+    await waitFor(async () => expect(await steps()).toEqual(expected));
+    expect(screen.queryAllByText("Bạn có thể rời trang này, hệ thống vẫn xử lý tiếp.")).toHaveLength(inProgress ? 1 : 0);
+  });
+
+  it("follows the processing on its own until the document is ready", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderPage();
+      expect(await screen.findByText("Đang trích xuất và tạo embedding")).toBeInTheDocument();
+      withStatus("READY");
+      await act(() => vi.advanceTimersByTimeAsync(5_100));
+      expect(await screen.findByText("Đã trích xuất và tạo embedding")).toBeInTheDocument();
+      const asked = vi.mocked(apiClient.documents.status).mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(apiClient.documents.status).toHaveBeenCalledTimes(asked); // ready: no more polling
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // The backend's fixed texts (app/document_processing/errors.py).
+  it.each([
+    ["Password-protected PDF files are not supported.", "Tệp PDF có mật khẩu.", "Bỏ mật khẩu của tệp."],
+    ["The PDF file is invalid or corrupted.", "Tệp PDF bị hỏng hoặc không hợp lệ.", /lưu lại thành một tệp PDF mới/],
+    ["No usable text was found in the document.", "Không đọc được chữ nào trong tệp.", /quét lại cho rõ nét/],
+    ["The document exceeds the maximum OCR page count.", "Tài liệu dài hơn mức hệ thống xử lý được.", /Tách tài liệu/],
+    ["The document processing operation failed.", "Hệ thống chưa xử lý được tệp này.", /Mở thử tệp trên máy/],
+    [null, "Hệ thống chưa xử lý được tệp này.", /Mở thử tệp trên máy/],
+  ])("explains a failure (%s) and what to do next", async (message, reason, fix) => {
+    withStatus("FAILED", message);
+    renderPage();
+
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.getByText(fix)).toBeInTheDocument();
+    expect(screen.getByText(/^Xóa tài liệu này\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tải tệp lên lại" })).toHaveAttribute("href", "/documents/upload");
+    if (message) {
+      expect(screen.queryByText(message)).not.toBeInTheDocument(); // English: kept in the tooltip
+      expect(screen.getByTitle(message)).toBeInTheDocument();
+    }
+  });
+
+  it("sends a user who cannot upload to someone who can", async () => {
+    currentUser = { ...contractManager, role: "STAFF" };
+    withStatus("FAILED", "The PDF file is invalid or corrupted.");
+    renderPage();
+
+    expect(await screen.findByText(/Hãy báo người tải lên hoặc quản trị viên/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Tải tệp lên lại" })).not.toBeInTheDocument();
   });
 
   it("asks before deleting, in the artboard's words", async () => {

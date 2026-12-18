@@ -6,7 +6,7 @@
 | Shell | authenticated routes | `/health/ready`, `/auth/logout` | Authenticated | Role-aware navigation, backend remains authority. Everyone gets one notice when `/health/ready` stops answering; the API status dot is for Admin only. |
 | Chat | `/chat` | `/chat/sessions`, `/chat/sessions/{id}`, streaming `/messages/stream`, feedback | Authenticated | POST SSE parser, buffer-after-validation UX. |
 | Document library | `/documents` | `/documents` | Authenticated | Permission-filtered backend list. |
-| Upload | `/documents/upload` | `POST /documents` | Admin, Manager | Multipart upload, processing distinction. |
+| Upload | `/documents/upload` | `POST /documents` | Admin, Manager | Multipart upload with progress and a size check, processing distinction. |
 | Document detail | `/documents/:id` | detail/status/download/delete | Authenticated by backend permission | No raw storage paths. |
 | Permissions | `/documents/:id/permissions` | direct permissions APIs | Admin | Grant/revoke with confirmation. |
 | Users | `/users` | `/users` | Admin | Create/edit/activate/deactivate. |

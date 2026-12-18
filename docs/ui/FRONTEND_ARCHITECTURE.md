@@ -54,7 +54,7 @@ The frontend uses one typed API client built on `fetch`. It supports:
 
 - Base URL from `VITE_API_BASE_URL`.
 - Bearer access token from session storage.
-- JSON requests and multipart upload.
+- JSON requests and multipart upload. The document upload goes through `XMLHttpRequest`, since `fetch` cannot report progress; headers, the one refresh on a 401 and error reading are the same. It gives up when nothing moves for 120 s, not after a fixed total.
 - Abort signals and request timeouts.
 - Safe standard error parsing into `ApiError`.
 - Request id propagation from backend error envelope or `X-Request-ID` header.
@@ -74,6 +74,14 @@ The parser handles:
 - Malformed JSON rejection.
 - Terminal event stop.
 - Unknown event names: skipped with a `console.debug` line, never an error, so a backend that adds an event does not break the answer (BR-17).
+
+## Document upload
+
+- The limit is `appConfig.maxUploadSizeMb` (25), the only place it is written. It must match the backend's `max_upload_size_mb` until an API returns it (BR-19). A file over it is refused when chosen; a 413 names it too.
+- The page shows the share sent, then "Máy chủ đang kiểm tra tệp…" until the answer comes.
+- The upload goes on when the user opens another page of the app; a toast then tells how it ended, with a button that opens the document. Closing or reloading the tab stops it. A logout aborts it (`runningAnswers.openReader()`).
+- The document page asks `GET /documents/{id}/status` every 5 s until processing ends. That API has one status for extraction and embedding, so they are one step (BR-7).
+- A failure shows a Vietnamese cause and what to do next. The API returns fixed English texts and no code, so the page tells the causes apart by their words; the original text is in the tooltip.
 
 ## Background answers (BR-17)
 

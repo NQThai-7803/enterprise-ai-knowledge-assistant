@@ -44,6 +44,7 @@ Unit and component tests cover:
 Playwright smoke tests cover:
 
 - Unauthenticated protected-route redirect to login.
+- Document upload (`src/test/e2e/upload.mocked.spec.ts`): the browser's own multipart request, no request for a file over the limit, and the processing steps up to "Sẵn sàng". The unit tests (`api/client.test.ts`, `DocumentUploadPage.test.tsx`, `DocumentDetailPage.test.tsx`) cover progress, the 401 refresh, a stalled or aborted upload, leaving the page, a logout, and the causes of a processing failure.
 - Login form client validation before network submission.
 - The fixed chat layout (`src/test/e2e/layout.mocked.spec.ts`, long content): at 1366x768, 1920x1080, both at 125% zoom, and a phone, neither the page nor `main` is longer or wider than what it shows, each column scrolls, the composer is on screen and an expanded excerpt does not change that. Also the two drawers (focus, delete confirmation), the connection notice, and a viewport of 341x192 px (400% zoom).
 
