@@ -1,6 +1,6 @@
 # The same question answered differently, and unrelated questions mixed -- analysis, 2026-12-18
 
-Two findings of the pilot, analysed and **not fixed** (owner). Every question here is invented; no pilot content was used. Both go back mostly to one cause: `app/chat/follow_up_resolver.py` takes ordinary Vietnamese words for pronouns.
+Two findings of the pilot. **Fixed on 2026-12-19 behind `RAG_FOLLOW_UP_STRICT_CUES_ENABLED`** (DEC-063): see "The fix" at the end. Every question here is invented; no pilot content was used. Both go back mostly to one cause: `app/chat/follow_up_resolver.py` takes ordinary Vietnamese words for pronouns.
 
 The conversation history never goes into the prompt (`history_messages=()`). The resolver is therefore the only way an earlier question can reach a later one: it rewrites the question that is retrieved, put in the prompt and validated.
 
@@ -72,3 +72,27 @@ The resolver's and the context builder's 23 unit tests pass with it. The questio
 - **With the LLM:** a fix only changes questions that follow another. The single-question sets stay as they are, so a few sessions at the next rental are enough.
 
 **Recommendation:** fix before T13. The demo runs in sessions, and one short question after another is enough to trigger it.
+
+## The fix (2026-12-19, DEC-063)
+
+The four rules above are in `app/chat/follow_up_resolver.py`, behind `RAG_FOLLOW_UP_STRICT_CUES_ENABLED`. A word is blanked before the cues are read when it only folds to a pronoun, so the resolver's other steps are unchanged.
+
+**Gate 1, the single-question dev sets** (`scripts/eval/follow_up_gate.py`): all eight sets, and corpus v3 typed without diacritics, resolve identically with the flag on. That is certain by construction: the runners ask each item in a session of its own, and a question with no history is never changed. As information, each question asked right after the item before it changes only DEV3-013 ("hồ"), the fault being fixed.
+
+**Also unchanged:** the 13 turns with history of the acceptance spec `task_034_1_2` (10 follow-ups recognised with the flag off and on), and the 23 tests of the resolver and the context builder.
+
+**Gate 2, sessions written by the test team:** waiting for the set. The flag is turned on by default once it passes (at least 95% of unrelated questions kept, no fewer follow-ups recognised). The team saves it as `C:\dev\eaka-private\follow-up\sessions_v1.yaml`, in the format the script's docstring gives, then:
+
+```bash
+python scripts/eval/follow_up_gate.py --dev C:/dev/eaka-private/corpus-v3-dev/corpus_v3_dev.yaml --sessions C:/dev/eaka-private/follow-up/sessions_v1.yaml
+```
+
+**Order with DEC-061.** The resolver runs first, in the context builder; DEC-061 restores the diacritics later, in the simple path, and only in a question with no mark at all.
+- A bare unrelated question after a marked one now stays as typed, so DEC-061 still restores it (tested).
+- A bare real follow-up ("Con xe dap thi sao?") is merged with the marked topic before it. The merged question has marks, so its bare words stay bare (tested, a known limit). Retrieval still has the topic's words with their marks.
+
+**Known limits, not fixed:**
+- "Nó có mở cuối tuần không?" after "Ai là đội trưởng đội bóng?" becomes "Ai là đội trưởng đội bóng có mở cuối tuần không?": the topic of a "who" question keeps "Ai là".
+- The bare follow-up above.
+
+**The rental is not affected:** every eval item is asked in a new session, so the flag changes no measured answer. It matters for sessions, such as T13's demo.

@@ -14,6 +14,7 @@ The pilot runs DEC-058's configuration: `qwen3.5-text:4b` with the four Việc 9
 | Unit guard | The answer unit guard reads number words without diacritics ("sau ngày" counts as a number of days). Claim validation still runs after it. | Rare: an answer without the number asked for is not retried. | Strict-xfail `test_answer_unit_guard_reads_number_words_with_diacritics`. | After v5, not yet fixed. |
 | Latency | One answer at a time (`--concurrency=1`). The first answer after idle or after `up` is slower. | Warm p50 22 s and p95 46 s. About 30 s more after 30 minutes idle. Questions asked together wait in turn. | `docs/ops/pilot-latency.md`. | Unchanged. `pilot-open.ps1` warms up first. |
 | Measurement | Held-out v5 ran once, on a rented RTX 5080, not on the pilot machine. Small groups have wide intervals. | n/a | `docs/eval/heldout-v5-report.md`, "Limits". | v5 is spent; the next measurement needs v6. |
+| Session | After a "who" question, "Nó …" takes the whole question ("Ai là …") as its topic. A follow-up typed without diacritics after one with them keeps its words without diacritics. | An answer about the wrong thing, or a refusal. | Invented questions (`docs/design/session-context-analysis.md`). | Not fixed by DEC-063. |
 
 ## Seen in the smoke test, 2026-12-13: for analysis after the pilot
 

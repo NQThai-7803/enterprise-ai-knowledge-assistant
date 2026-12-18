@@ -50,6 +50,20 @@ _FOLLOW_UP_REFERENCES = (
     " it ",
 )
 
+# DEC-063 (strict cues): what a word that folds to a pronoun must be to count as one.
+_MARKED_PRONOUNS = {"no": "nó", "ho": "họ"}
+_ENGLISH_PRONOUNS = frozenset({"he", "him", "she", "her", "they", "them", "it"})
+# Words no Vietnamese question typed without diacritics contains: one of them makes it English.
+_ENGLISH_WORDS = frozenset(
+    {"what", "when", "where", "who", "whom", "why", "how", "which", "does", "is", "are", "was",
+     "were", "will", "should", "could", "would", "your", "their", "about", "with", "from",
+     "for", "of", "and", "or"}
+)  # fmt: skip
+# Prefixes that ask something new on their own: not a follow-up without another cue.
+_WEAK_PREFIXES = ("if ", "when ", "is it ", "are there ")
+# A prefix whose "con" must be "còn" when the question has diacritics ("Con nhỏ…" is a child).
+_MARKED_CON_PREFIXES = {"con ": "còn ", "the con ": "thế còn ", "vay con ": "vậy còn "}
+
 _FRAME_PREFIXES = (
     "the con ",
     "vay con ",
@@ -124,31 +138,38 @@ def resolve_conversation_question(
     question: str,
     *,
     messages: Sequence[object],
+    strict_cues: bool = False,
 ) -> ResolvedConversationQuestion:
     current_question = question.strip()
     previous_user_messages = tuple(_user_messages(messages))
-    if not previous_user_messages or not is_context_dependent_question(current_question):
+    if strict_cues:
+        previous_user_messages = _before_first_asking(previous_user_messages, current_question)
+    if not previous_user_messages or not is_context_dependent_question(
+        current_question, strict_cues=strict_cues
+    ):
         return ResolvedConversationQuestion(
             original_question=current_question,
             standalone_question=current_question,
             context_dependent=False,
         )
 
-    anchor_index = _latest_standalone_anchor_index(previous_user_messages)
+    anchor_index = _latest_standalone_anchor_index(previous_user_messages, strict_cues=strict_cues)
     relevant_messages = previous_user_messages[anchor_index:]
     previous_question = _message_content(relevant_messages[0])
     for previous_message in relevant_messages[1:]:
         message_question = _message_content(previous_message)
-        if is_context_dependent_question(message_question):
+        if is_context_dependent_question(message_question, strict_cues=strict_cues):
             previous_question = _resolve_against_previous_question(
                 previous_question=previous_question,
                 current_question=message_question,
+                strict_cues=strict_cues,
             )
         else:
             previous_question = message_question
     standalone_question = _resolve_against_previous_question(
         previous_question=previous_question,
         current_question=current_question,
+        strict_cues=strict_cues,
     )
     if not standalone_question.strip():
         standalone_question = current_question
@@ -161,13 +182,23 @@ def resolve_conversation_question(
     )
 
 
-def is_context_dependent_question(question: str) -> bool:
-    normalized = _fold_text(re.sub(r"\s+", " ", question.strip()))
+def is_context_dependent_question(question: str, *, strict_cues: bool = False) -> bool:
+    question = re.sub(r"\s+", " ", question.strip())
+    prefixes = _FOLLOW_UP_PREFIXES
+    if strict_cues:
+        prefixes = tuple(p for p in prefixes if p not in _WEAK_PREFIXES)
+        if _has_diacritics(question):
+            typed = unicodedata.normalize("NFC", question).casefold()
+            prefixes = tuple(p for p in prefixes if p not in _MARKED_CON_PREFIXES) + tuple(
+                p for p, marked in _MARKED_CON_PREFIXES.items() if typed.startswith(marked)
+            )
+        question = _mask_false_pronouns(question)
+    normalized = _fold_text(question)
 
     if not normalized:
         return False
 
-    if any(normalized.startswith(prefix) for prefix in _FOLLOW_UP_PREFIXES):
+    if any(normalized.startswith(prefix) for prefix in prefixes):
         return True
 
     word_count = len(normalized.split())
@@ -185,6 +216,7 @@ def _resolve_against_previous_question(
     *,
     previous_question: str,
     current_question: str,
+    strict_cues: bool = False,
 ) -> str:
     previous_question = previous_question.strip()
     current_question = current_question.strip()
@@ -193,15 +225,14 @@ def _resolve_against_previous_question(
     if not target:
         target = _extract_short_reference_topic(previous_question)
     if target:
-        pronoun_resolved = _replace_pronoun_reference(current_question, target)
+        pronoun_resolved = _replace_pronoun_reference(current_question, target, strict_cues)
         if pronoun_resolved != current_question:
             return _ensure_question(pronoun_resolved)
 
     mode_topic = _extract_previous_mode_topic(previous_question)
     if mode_topic:
         mode_resolved = _replace_pronoun_reference(
-            current_question,
-            f"che do {mode_topic}",
+            current_question, f"che do {mode_topic}", strict_cues
         )
         if mode_resolved != current_question:
             return _ensure_question(mode_resolved)
@@ -241,9 +272,11 @@ def _user_messages(messages: Sequence[object]) -> tuple[object, ...]:
     return tuple(users)
 
 
-def _latest_standalone_anchor_index(messages: Sequence[object]) -> int:
+def _latest_standalone_anchor_index(messages: Sequence[object], *, strict_cues: bool) -> int:
     for index in range(len(messages) - 1, -1, -1):
-        if not is_context_dependent_question(_message_content(messages[index])):
+        if not is_context_dependent_question(
+            _message_content(messages[index]), strict_cues=strict_cues
+        ):
             return index
     return 0
 
@@ -492,7 +525,7 @@ def _extract_previous_mode_topic(previous_question: str) -> str:
     return ""
 
 
-def _replace_pronoun_reference(question: str, replacement: str) -> str:
+def _replace_pronoun_reference(question: str, replacement: str, strict_cues: bool = False) -> str:
     replacements = (
         "che do nay",
         "che do do",
@@ -510,7 +543,7 @@ def _replace_pronoun_reference(question: str, replacement: str) -> str:
         "them",
         "it",
     )
-    folded = _fold_text(question)
+    folded = _fold_text(_mask_false_pronouns(question) if strict_cues else question)
     for pronoun in replacements:
         match = re.search(
             _WORD_PATTERN_TEMPLATE.format(word=re.escape(pronoun)),
@@ -519,6 +552,42 @@ def _replace_pronoun_reference(question: str, replacement: str) -> str:
         if match is not None:
             return f"{question[: match.start()]}{replacement}{question[match.end() :]}"
     return question
+
+
+def _before_first_asking(messages: tuple[object, ...], question: str) -> tuple[object, ...]:
+    """The history before the first time this question was asked: asked again, it resolves as
+    it did then, not against itself."""
+    key = " ".join(question.casefold().split())
+    for index, message in enumerate(messages):
+        if " ".join(_message_content(message).casefold().split()) == key:
+            return messages[:index]
+    return messages
+
+
+def _has_diacritics(text: str) -> bool:
+    return _fold_text(text) != unicodedata.normalize("NFC", text).casefold()
+
+
+def _mask_false_pronouns(question: str) -> str:
+    """The question with each word that only folds to a pronoun ("hồ", "hệ", "thêm", "IT")
+    blanked, at the same length, so positions still match the question."""
+    marked = _has_diacritics(question)
+    words = re.findall(r"\w+", question.casefold())
+    english = not marked and any(word in _ENGLISH_WORDS for word in words)
+
+    def blank(match: re.Match[str]) -> str:
+        word = match.group(0)
+        folded = _fold_text(word)
+        if folded in _MARKED_PRONOUNS:
+            typed = unicodedata.normalize("NFC", word).casefold()
+            real = marked and typed == _MARKED_PRONOUNS[folded]
+        elif folded in _ENGLISH_PRONOUNS:
+            real = english and not (len(word) > 1 and word.isupper())  # "IT" is a department
+        else:
+            return word
+        return word if real else "\0" * len(word)
+
+    return re.sub(r"\w+", blank, question)
 
 
 def _starts_with_any(text: str, prefixes: tuple[str, ...]) -> bool:

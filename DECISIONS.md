@@ -1735,3 +1735,19 @@ Each one can still be set to `false`.
   - the answer LLM as the restorer: it changes words in 28 of 72 questions.
 - **The LLM reads the restored question, not both forms.** About 7% of the words get a wrong mark, so the risk is a wrong answer in place of a refusal.
 - **Turned on only after** the next rental: both jobs, flag on against off, on the dev set typed with and without diacritics, by the rule written before the run (`docs/ops/cloud-eval.md`).
+
+## DEC-063 — Session context: the follow-up resolver reads pronouns as pronouns, behind a flag (2026-12-19)
+
+**Owner, 2026-12-19: fix before the rental and turn it on once the offline gate passes.** `RAG_FOLLOW_UP_STRICT_CUES_ENABLED`, default `false` until then.
+
+- **The four rules** of `docs/design/session-context-analysis.md`:
+  - "nó" and "họ" count only with their marks, and not at all in a question typed without diacritics;
+  - English pronouns count only in an English question;
+  - "When", "If", "Is it", "Are there" alone are not cues, and "Còn" needs its mark in a question that has diacritics;
+  - a repeated question resolves against the history before its first asking.
+- **Gate, fixed by the owner before measuring:**
+  1. the eight single-question dev sets resolve identically: **passed**;
+  2. sessions written by the test team: at least 95% of unrelated questions unchanged, and no fewer follow-ups recognised than with the flag off: **waiting for the set**.
+- **When gate 2 passes,** the default becomes `true` in a separate change that records the counts here.
+- **No measured answer moves.** The eval runners ask each item in its own session, so the rental's results are the same either way.
+- **Known limits:** a "who" topic keeps "Ai là" when "nó" refers to it; a bare follow-up merged with a marked topic is not restored by DEC-061.
