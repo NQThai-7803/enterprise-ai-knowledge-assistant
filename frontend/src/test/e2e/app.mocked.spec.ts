@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 
 type Role = "ADMIN" | "MANAGER" | "STAFF";
 
@@ -391,12 +391,14 @@ test("a refusal's options are reached and asked by keyboard, with AA contrast in
   await page.route("**/api/v1/chat/sessions/s1?**", (route) =>
     route.fulfill({ json: { data: { ...session, messages, message_pagination: { page: 1, page_size: 100, total: 2, total_pages: 1 } }, meta: null } }),
   );
-  const asked: unknown[] = [];
-  await page.route("**/api/v1/chat/sessions/s1/messages/stream?**", (route) => {
-    asked.push(route.request().postDataJSON());
-    return route.fulfill({
-      contentType: "text/event-stream; charset=utf-8",
-      body: 'event: stream.started\nid: 1-0\ndata: {"request_id":"r2","session_id":"s1","strategy":"buffer_after_validation","message_id":"a2","user_message_id":"u2"}\n\n',
+  // The answer stays unsent until the test says so, as a real one that is still running. A stream
+  // that ended at once, with no terminal event, cleared the waiting question before a slow runner
+  // looked for it.
+  let answer!: Route;
+  const held = new Promise<void>((resolve) => {
+    void page.route("**/api/v1/chat/sessions/s1/messages/stream?**", (route) => {
+      answer = route;
+      resolve();
     });
   });
   await page.goto("/chat?session=s1");
@@ -436,13 +438,25 @@ test("a refusal's options are reached and asked by keyboard, with AA contrast in
   await expect(second).toBeFocused();
   const outline = await second.evaluate((element) => getComputedStyle(element).outlineStyle);
   expect(outline).not.toBe("none");
-  expect((await second.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  expect(await second.evaluate((element: HTMLElement) => element.offsetHeight)).toBeGreaterThanOrEqual(24);
 
   await page.keyboard.press("Enter");
+  await held;
+  expect(answer.request().postDataJSON()).toEqual({ content: "Thẻ thư viện: Cấp lại thẻ" });
   await expect(page.getByText("Thẻ thư viện: Cấp lại thẻ", { exact: true })).toBeVisible();
-  expect(asked).toEqual([{ content: "Thẻ thư viện: Cấp lại thẻ" }]);
   await expect(page.getByRole("textbox", { name: "Câu hỏi" })).toBeFocused();
-  await expect(first).toBeDisabled();
+  await expect(first).toBeDisabled(); // one answer at a time
+
+  await answer.fulfill({
+    contentType: "text/event-stream; charset=utf-8",
+    body: [
+      'event: stream.started\nid: 1-0\ndata: {"request_id":"r2","session_id":"s1","strategy":"buffer_after_validation","message_id":"a2","user_message_id":"u2"}\n',
+      'event: message.completed\nid: 1-1\ndata: {"message_id":"a2","session_id":"s1","content":"Mang theo thẻ cũ khi cấp lại.","citations":[],"grounding_status":"ANSWERED","retrieved_chunk_count":1}\n',
+      "",
+    ].join("\n"),
+  });
+  await expect(page.getByText("Mang theo thẻ cũ khi cấp lại.")).toBeVisible();
+  await expect(first).toBeEnabled(); // the answer is in, so the options can be asked again
 });
 
 // PR 7: the rating is two small icons; a press bounces the icon unless the user asks for less motion.
@@ -465,10 +479,16 @@ for (const motion of ["no-preference", "reduce"] as const) {
       await expect(button).toHaveAttribute("title", label);
       await expect(button).toHaveAttribute("aria-pressed", "false");
       await expect(button).toHaveText("");
-      const box = (await button.boundingBox())!;
-      expect(box.width).toBeGreaterThanOrEqual(32);
-      expect(box.height).toBeGreaterThanOrEqual(32);
-      expect((await button.locator("svg").boundingBox())!.width).toBeLessThanOrEqual(16);
+      // Layout sizes: boundingBox() includes the card's entry animation (translateY), which once gave
+      // 31.99998 for a 32 px button.
+      const size = await button.evaluate((element: HTMLElement) => ({
+        width: element.offsetWidth,
+        height: element.offsetHeight,
+        icon: Number.parseFloat(getComputedStyle(element.querySelector("svg")!).width),
+      }));
+      expect(size.width).toBeGreaterThanOrEqual(32);
+      expect(size.height).toBeGreaterThanOrEqual(32);
+      expect(size.icon).toBeLessThanOrEqual(16);
     }
 
     await up.focus();
