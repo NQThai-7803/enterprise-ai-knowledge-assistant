@@ -129,3 +129,30 @@ test("a very short viewport (400% zoom) scrolls the page rather than hide the co
   await expect(page.getByRole("button", { name: "Gửi câu hỏi" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByText(/^Ctrl \+ Enter để gửi/)).toBeInViewport({ ratio: 1 }); // the last line under it
 });
+
+for (const { name, width, height } of [
+  { name: "1366x768", width: 1366, height: 768 },
+  { name: "1366x768 at 125% zoom", width: 1093, height: 614 },
+  { name: "1920x1080", width: 1920, height: 1080 },
+]) {
+  test(`${name}: a toast covers neither the send button nor the session title`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.route("**/api/v1/messages/*/feedback", (route) =>
+      route.fulfill({
+        json: { data: { id: "f1", message_id: "a11", rating: "HELPFUL", reason: null, created_at: CREATED, updated_at: CREATED }, meta: null },
+      }),
+    );
+    await openChat(page);
+    await page.getByRole("button", { name: "Câu trả lời hữu ích" }).last().click();
+    const toast = page.locator("article", { hasText: "Đã lưu đánh giá" });
+    await expect(toast).toBeVisible();
+    await toast.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));
+
+    const card = (await toast.boundingBox())!;
+    for (const target of [page.getByRole("button", { name: "Gửi câu hỏi" }), page.getByRole("heading", { name: "Cuộc trò chuyện 1" })]) {
+      const box = (await target.boundingBox())!;
+      const overlaps = card.x < box.x + box.width && box.x < card.x + card.width && card.y < box.y + box.height && box.y < card.y + card.height;
+      expect(overlaps, await target.textContent() ?? "").toBe(false);
+    }
+  });
+}

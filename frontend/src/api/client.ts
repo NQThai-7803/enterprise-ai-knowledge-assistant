@@ -26,10 +26,12 @@ import type {
   Feedback,
   FeedbackRating,
   FeedbackReportItem,
+  FeedbackSummaryItem,
   HealthLiveResponse,
   HealthReadyResponse,
   ListResponse,
   TokenPairData,
+  UploadLimits,
   User,
   UserRole,
 } from "./types";
@@ -162,6 +164,10 @@ export const apiClient = {
     },
     status(documentId: string) {
       return request<DataResponse<DocumentStatusResponse>>(`/documents/${documentId}/status`);
+    },
+    /** BR-19 (T05): the limits the upload enforces. Admin and Manager only. */
+    uploadLimits() {
+      return request<DataResponse<UploadLimits>>("/documents/upload-limits");
     },
     upload(payload: {
       file: File;
@@ -317,6 +323,10 @@ export const apiClient = {
       date_to?: string;
     }) {
       return request<ListResponse<FeedbackReportItem>>("/feedback", { query });
+    },
+    /** T06: counts per Department, the only feedback a Manager may read. */
+    summary() {
+      return request<{ data: FeedbackSummaryItem[]; meta: null }>("/feedback/summary");
     },
   },
   audit: {

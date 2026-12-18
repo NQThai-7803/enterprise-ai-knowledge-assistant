@@ -230,7 +230,7 @@ function AnswerFeedback({
             aria-describedby={`${noteId}-readers`}
           />
           <p id={`${noteId}-readers`} className="text-xs text-muted">
-            Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này.
+            Chỉ quản trị viên đọc được góp ý này.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" loading={sending} disabled={!note.trim()}>
