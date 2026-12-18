@@ -191,8 +191,8 @@ def make_service(
         (
             "Leave policy?",
             "Employees get 12 annual leave days.",
-            "If working 5 years then what?",
-            "Leave policy - If working 5 years then what?",
+            "How about after 5 years of work?",
+            "Leave policy - after 5 years of work?",
             "Leave policy: employees working 5 years get 14 annual leave days.",
             "Employees working 5 years get 14 annual leave days.",
         ),

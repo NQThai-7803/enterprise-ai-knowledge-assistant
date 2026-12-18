@@ -342,13 +342,13 @@ def test_non_streaming_chat_uses_current_session_conversation_memory_only(
         make_auth_headers,
         owner,
         chat,
-        {"content": "If working 5 years then what?"},
+        {"content": "How about after 5 years of work?"},
     )
 
     assert response.status_code == 201
     # Same-session history resolves the follow-up into the retrieval/grounding
     # query; prior assistant answers never become prompt evidence.
-    assert retrieval.queries == ["Leave policy - If working 5 years then what?"]
+    assert retrieval.queries == ["Leave policy - after 5 years of work?"]
     assert retrieval.queries[0] in llm.messages[1].content
     assert "Employees get 12 annual leave days." not in llm.messages[1].content
     assert "Other session confidential topic" not in retrieval.queries[0]
