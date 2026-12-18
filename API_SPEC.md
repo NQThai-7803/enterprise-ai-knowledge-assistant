@@ -502,7 +502,19 @@ Implemented in TASK-010. Requires view access. Missing or inaccessible Documents
 
 ### GET `/documents/{document_id}/status`
 
-Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, and `updated_at`. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
+Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, `error_code`, and `updated_at`. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
+
+`error_code` (BR-7, 2026-12-19) is `null` unless `status` is `FAILED`, and also `null` for documents that failed before then. Match on the code, not on `error_message`, whose words may change. The codes a user can act on:
+
+| `error_code` | Cause |
+|---|---|
+| `ENCRYPTED_PDF` | the PDF has a password |
+| `INVALID_PDF` | the file is damaged or not a real PDF |
+| `PDF_NO_USABLE_TEXT` | no text could be read: a blank PDF, or a scan that OCR could not read |
+| `PDF_PAGE_LIMIT_EXCEEDED` | more pages than the limit |
+| `DOCUMENT_FILE_UNAVAILABLE` | the stored file is missing or its size changed |
+
+Others are internal (`PDF_PAGE_EXTRACTION_FAILED`, `PDF_EXTRACTION_FAILED`, the `DOCUMENT_OCR_*`, `DOCUMENT_IMAGE_*`, `DOCUMENT_PDF_*` and `DOCUMENT_EXTRACT*` codes of the extraction router, chunking and `EMBEDDING_*` codes, `DOCUMENT_PROCESSING_FAILED`, `DOCUMENT_PROCESSING_TRANSIENT_FAILED`): show a general failure and offer a retry.
 
 ### GET `/documents/{document_id}/download`
 

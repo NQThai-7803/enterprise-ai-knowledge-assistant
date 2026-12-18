@@ -108,6 +108,7 @@ async def process_document_async(document_id: UUID) -> dict[str, Any]:
                 await DocumentProcessingStatusService(session).mark_document_failed(
                     document_id,
                     exc.safe_message,
+                    exc.code,
                 )
         return _task_result(
             document_id=str(document_id),
@@ -147,11 +148,14 @@ async def _reset_document_for_retry(document_id: UUID) -> None:
         await DocumentProcessingStatusService(session).reset_document_for_retry(document_id)
 
 
-async def _mark_transient_final_failure(document_id: UUID) -> None:
+async def _mark_transient_final_failure(
+    document_id: UUID, code: str = DOCUMENT_PROCESSING_TRANSIENT_FAILED_REASON
+) -> None:
     async with worker_session() as session:
         await DocumentProcessingStatusService(session).mark_document_failed(
             document_id,
             DOCUMENT_PROCESSING_TRANSIENT_FAILED_MESSAGE,
+            code,
         )
 
 
@@ -160,6 +164,7 @@ async def _mark_unexpected_failure(document_id: UUID) -> None:
         await DocumentProcessingStatusService(session).mark_document_failed(
             document_id,
             DOCUMENT_PROCESSING_FAILED_MESSAGE,
+            DOCUMENT_PROCESSING_FAILED_REASON,
         )
 
 
@@ -171,7 +176,7 @@ def _retry_or_return_final_failure(
     settings = get_settings()
     reason = getattr(exc, "code", DOCUMENT_PROCESSING_TRANSIENT_FAILED_REASON)
     if task.request.retries >= settings.celery_task_max_retries:
-        run_async(_mark_transient_final_failure(document_id))
+        run_async(_mark_transient_final_failure(document_id, str(reason)))
         return _task_result(
             document_id=str(document_id),
             outcome=DocumentProcessingOutcome.FAILED.value,

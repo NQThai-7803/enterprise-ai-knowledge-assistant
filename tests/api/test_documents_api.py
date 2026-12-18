@@ -209,6 +209,7 @@ def test_status_endpoint_reflects_pipeline_statuses_without_internal_content(
             assert saved is not None
             saved.status = status
             saved.error_message = error_message
+            saved.error_code = "ENCRYPTED_PDF" if error_message else None
             await session.commit()
 
     for status_value in (
@@ -231,6 +232,7 @@ def test_status_endpoint_reflects_pipeline_statuses_without_internal_content(
 
         assert response.status_code == 200
         assert body["status"] == status_value.value
+        assert body["error_code"] == ("ENCRYPTED_PDF" if error_message else None)  # BR-7
         assert "chunks" not in body
         assert "embedding" not in body
         assert "traceback" not in response.text.lower()

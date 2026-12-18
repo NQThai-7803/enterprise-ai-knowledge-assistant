@@ -27,6 +27,7 @@ from app.workers import document_tasks
 class FakeStatusService:
     claim_result = DocumentProcessingClaimResult(DocumentProcessingClaimOutcome.NOT_FOUND)
     failed_messages: list[str] = []
+    failed_codes: list[str | None] = []
     retry_resets: list[str] = []
 
     def __init__(self, session: object) -> None:
@@ -35,8 +36,11 @@ class FakeStatusService:
     async def claim_document_for_processing(self, document_id):
         return self.claim_result
 
-    async def mark_document_failed(self, document_id, error_message: str) -> bool:
+    async def mark_document_failed(
+        self, document_id, error_message: str, error_code: str | None = None
+    ) -> bool:
         self.failed_messages.append(error_message)
+        self.failed_codes.append(error_code)
         return True
 
     async def reset_document_for_retry(self, document_id) -> bool:
@@ -55,6 +59,7 @@ def reset_fake_service(monkeypatch: pytest.MonkeyPatch) -> None:
         DocumentProcessingClaimOutcome.NOT_FOUND
     )
     FakeStatusService.failed_messages = []
+    FakeStatusService.failed_codes = []
     FakeStatusService.retry_resets = []
     monkeypatch.setattr(document_tasks, "DocumentProcessingStatusService", FakeStatusService)
     monkeypatch.setattr(document_tasks, "worker_session", fake_worker_session)
@@ -238,6 +243,7 @@ def test_permanent_processing_error_marks_document_failed(monkeypatch: pytest.Mo
         "reason": "PDF_NO_USABLE_TEXT",
     }
     assert FakeStatusService.failed_messages == ["No usable text was found in the PDF."]
+    assert FakeStatusService.failed_codes == ["PDF_NO_USABLE_TEXT"]  # BR-7
 
 
 def test_process_document_stores_sanitized_error() -> None:
@@ -347,6 +353,7 @@ def test_retry_exhaustion_marks_failed() -> None:
     assert FakeStatusService.failed_messages == [
         "Document processing failed after retryable error."
     ]
+    assert FakeStatusService.failed_codes == ["TEMPORARY_MODEL_LOAD"]
 
 
 def test_enqueue_document_processing_sends_only_document_id(

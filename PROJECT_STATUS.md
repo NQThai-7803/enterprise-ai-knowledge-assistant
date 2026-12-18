@@ -1,5 +1,9 @@
 # Project Status
 
+## BR-7, document failure codes -- 2026-12-19
+
+- **Done:** `error_code` on the document status (password, damaged, unreadable scan, and the others). **Not done:** BR-7's `stage`.
+
 ## T10, sections after a refusal -- 2026-12-19
 
 - **Done:** trigger A, behind `RAG_CLARIFY_SUGGESTIONS_ENABLED` (off, DEC-064). Offline on corpus v3 dev it gives the design's table; 0.4 ms per refusal.

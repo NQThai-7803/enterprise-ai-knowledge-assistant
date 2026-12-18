@@ -117,6 +117,8 @@ class DocumentStatusResponse(BaseModel):
     id: UUID
     status: DocumentStatus
     error_message: str | None
+    # BR-7: a stable code for why processing failed (API_SPEC §7); null unless FAILED.
+    error_code: str | None = None
     updated_at: datetime
 
     @classmethod

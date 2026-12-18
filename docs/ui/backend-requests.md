@@ -93,6 +93,7 @@ Tình trạng 17/11/2026: BR-1 → BR-9 đều ở trạng thái CHỜ OWNER CHU
   - Owner muốn tách "Đang trích xuất" và "Đang tạo embedding". Cần `stage` ở trên thì UI mới tách được.
   - Khi `status = FAILED`, cần thêm `error_code` (ví dụ `DOCUMENT_PDF_ENCRYPTED`, đã có sẵn trong `app/document_processing/errors.py`). Hiện chỉ có `error_message` tiếng Anh, nên UI phải nhận ra nguyên nhân qua câu chữ; đổi câu chữ là UI chỉ còn báo lỗi chung.
 - Trạng thái: CHỜ OWNER CHUYỂN
+- Trạng thái backend: phần `error_code` đã xong (#151). Mã của PDF có mật khẩu là `ENCRYPTED_PDF` (không phải `DOCUMENT_PDF_ENCRYPTED`); bảng mã ở `API_SPEC.md` §7. Phần `stage` chưa làm.
 
 ### BR-8: Ví dụ JSON cho các endpoint giám sát Admin
 - Ưu tiên: Tùy chọn
