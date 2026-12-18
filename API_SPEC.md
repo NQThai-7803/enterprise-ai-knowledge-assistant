@@ -613,6 +613,7 @@ Behavior:
 - SYSTEM messages are hidden.
 - Assistant messages include `citations` for the current page, loaded in a batch query.
 - Every message has `status` and `error_code` (BR-17, see "BR-17 message status"): an answer still `PENDING` or `STREAMING` is listed with empty `content`, and its question has the same status.
+- BR-18: every ASSISTANT message has `my_feedback`, the viewer's own rating: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null }`, or `null` when they gave none. Another user's rating is never returned. USER messages and the answers of `POST .../messages` have `null`.
 - Every message has `grounding_status` (BR-3): `ANSWERED` or `NO_ANSWER` on an ASSISTANT message, as returned when it was sent; `null` on USER messages and on ASSISTANT messages stored before migration `20261120_0013`. The `assistant_message` of `POST .../messages` carries the same field; the stream's `message.completed` already has `grounding_status` at the top level. Example:
 
   ```json
@@ -975,6 +976,7 @@ Rules:
 
 - `rating` must be `HELPFUL` or `NOT_HELPFUL`.
 - `reason` is optional, trimmed, and blank values become `null`.
+- BR-18: a request **without** the `reason` key keeps the stored note when `rating` is unchanged, so pressing the same rating again loses nothing. With another `rating` and no `reason` key, the note becomes `null`. `"reason": null` always clears it.
 - `reason` must not exceed `FEEDBACK_REASON_MAX_CHARACTERS` and the database hard maximum of `1000` characters.
 - Client cannot send `message_id`, `user_id`, feedback id, timestamps, role, Department, or arbitrary metadata in the body.
 - The target query filters `chat_messages.id`, `chat_messages.role = ASSISTANT`, and `chat_sessions.user_id = current_user.id` in PostgreSQL.

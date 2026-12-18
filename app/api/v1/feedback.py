@@ -44,6 +44,7 @@ async def upsert_message_feedback(
         rating=payload.rating,
         reason=payload.reason,
         audit_context=audit_context,
+        keep_reason="reason" not in payload.model_fields_set,  # BR-18: only null clears it
     )
     return DataResponse[FeedbackRead](data=FeedbackRead.from_row(feedback), meta=None)
 

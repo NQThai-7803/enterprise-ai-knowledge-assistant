@@ -140,6 +140,7 @@ async def read_chat_session(
             chat_session=detail.chat_session,
             messages=detail.messages,
             citations_by_message_id=detail.citations_by_message_id,
+            feedback_by_message_id=detail.feedback_by_message_id,
             message_pagination=detail.message_pagination,
         ),
         meta=None,

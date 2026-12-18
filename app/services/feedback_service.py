@@ -57,6 +57,7 @@ class FeedbackService:
         rating: FeedbackRating,
         reason: str | None,
         audit_context: AuditContext | None = None,
+        keep_reason: bool = False,
     ) -> FeedbackRow:
         normalized_reason = normalize_feedback_reason(
             reason,
@@ -77,6 +78,7 @@ class FeedbackService:
                 user_id=current_user.id,
                 rating=rating,
                 reason=normalized_reason,
+                keep_reason=keep_reason,
             )
             await AuditService(self.session, settings=self.settings).record_success(
                 actor_user_id=current_user.id,

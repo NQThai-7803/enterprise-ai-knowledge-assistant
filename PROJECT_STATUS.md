@@ -1,5 +1,9 @@
 # Project Status
 
+## BR-18: the user's own rating in the history -- 2026-12-19
+
+- **Done (backend):** `my_feedback` on ASSISTANT messages; pressing the same rating again no longer clears the note. The UI session uses it.
+
 ## Rental 4: DEC-062 and held-out v6 -- 2026-12-19
 
 - **Checklist updated:** DEC-062's rule for `nodiac`, held-out v6 in both jobs, 1.8-1.9 h (32,000 CP).

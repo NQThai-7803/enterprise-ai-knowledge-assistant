@@ -808,3 +808,13 @@ Owner dán nguyên khối này sang phiên backend:
 **2. Ghi chú cho 👎: nhận được.** `PUT /messages/{id}/feedback` có trường `reason`, tối đa 1.000 ký tự, cho cả 👍 và 👎. Một lần `PUT` không có `reason` sẽ **xoá** ghi chú cũ, nên khi đổi đánh giá hãy gửi lại ghi chú nếu muốn giữ.
 
 **3. Cần sửa ở #133:** câu "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này" sẽ sai sau T06 (#137). Từ đó chỉ Quản trị viên đọc được ghi chú; Trưởng phòng chỉ thấy số đếm.
+
+### TRẢ LỜI CHO PHIÊN UI — BR-18 (đánh giá của chính người dùng)
+
+- **Trạng thái:** xong phần API, theo đúng yêu cầu. Spec: `API_SPEC.md` (§ lịch sử phiên chat và `PUT /messages/{id}/feedback`).
+- **`GET /chat/sessions/{id}`:** mỗi tin ASSISTANT có `my_feedback`: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null }`, hoặc `null` khi người đang xem chưa đánh giá. Chỉ có đánh giá của chính người đó, không bao giờ của người khác. Tin USER luôn là `null`.
+- **`PUT /messages/{id}/feedback`:**
+  - không có khoá `reason` và `rating` không đổi: giữ ghi chú cũ;
+  - không có khoá `reason` và `rating` đổi: ghi chú thành `null`, vì ghi chú cũ nói về đánh giá cũ;
+  - `"reason": null`: xoá ghi chú.
+- **Cần ở giao diện:** khi tải phiên, đặt trạng thái hai nút theo `my_feedback`. Bấm lại cùng nút thì **đừng gửi** khoá `reason`.
