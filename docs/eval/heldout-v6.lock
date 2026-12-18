@@ -17,7 +17,7 @@
  "encrypted_to": "age1ng7a4xcx3rln5c374m5plcdnxeyqe36kpjplf8r8964wjnj07fns2xyn8z (the owner, HELDOUT_AGE_RECIPIENT)",
  "configurations": "base=qwen3.5-text:4b nodiac=qwen3.5-text:4b,RAG_RESTORE_QUESTION_DIACRITICS_ENABLED=true",
  "decided_by": "DEC-062",
- "main_commit": "6931b393fe724215550af6db483f5bb9bac2dfcb",
+ "main_commit": "678990753c4ed41599b600a1dd0982d99aada611",
  "frozen_at": "2026-12-18",
  "rule": "runs once per job of rental 4 (docs/ops/rental-4-checklist.md); a changed workbook needs a new sha256 and a new lock commit"
 }
