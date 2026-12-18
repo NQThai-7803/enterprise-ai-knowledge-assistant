@@ -1,0 +1,23 @@
+{
+ "version": "heldout_v6",
+ "file": "heldout_v6.xlsx (the test team's; never in the repository)",
+ "sha256": "23ba24bcdd48fb451bd2bd8969f11873378b8bf0a87d25f42deb06655b94bb82",
+ "age_file": "heldout_v6.xlsx.age, in C:\\dev\\eaka-private\\heldout-v6 (encrypted by the owner; header checked, never decrypted here)",
+ "age_sha256": "c24dbf877f76f9937360e8807b8effcb2c4f1ecc02fee64f1500ee10d68c7992",
+ "items": 30,
+ "items_by_expectation": {
+  "answer": 20,
+  "no_answer": 10
+ },
+ "ids": "HO6-001 to HO6-030",
+ "reference_dates": {
+  "2026-12-15": 29,
+  "2027-01-15": 1
+ },
+ "encrypted_to": "age1ng7a4xcx3rln5c374m5plcdnxeyqe36kpjplf8r8964wjnj07fns2xyn8z (the owner, HELDOUT_AGE_RECIPIENT)",
+ "configurations": "base=qwen3.5-text:4b nodiac=qwen3.5-text:4b,RAG_RESTORE_QUESTION_DIACRITICS_ENABLED=true",
+ "decided_by": "DEC-062",
+ "main_commit": "6931b393fe724215550af6db483f5bb9bac2dfcb",
+ "frozen_at": "2026-12-18",
+ "rule": "runs once per job of rental 4 (docs/ops/rental-4-checklist.md); a changed workbook needs a new sha256 and a new lock commit"
+}
