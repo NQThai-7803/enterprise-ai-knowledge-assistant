@@ -74,6 +74,8 @@ In use: how often an option is picked after a refusal, and the rating of the nex
 
 **Built (2026-12-19):** `app/chat/clarify_suggestions.py`, called by the simple path's refusals. Checked offline on the same recorded top 20: the code gives the table under "What A would have shown" (14 of 14, 16 of 16, 14 and 5), 0.36 ms per call (median), 0.76 ms at most. The counter `simple_clarify_suggestions` counts refusals that offer options. The interface part is the UI session's; the field is in `API_SPEC.md` (chat history, `suggestions`).
 
+**Measured on the test team's set (2026-12-18): failed** (DEC-064). An accepted section was among the options for 10 of the 24 vague questions, and 14 of 24 with every heading of a chunk, against the 17 needed. Leaks: 0 on all 13 accounts. Options for 8 of the 8 questions the corpus does not answer. 0.4 to 0.6 ms per refusal. The flag stays off, and the set has become a dev set.
+
 ## For the owner
 
 Decided 2026-12-19:

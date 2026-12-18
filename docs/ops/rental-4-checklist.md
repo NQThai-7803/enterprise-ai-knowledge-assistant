@@ -185,6 +185,6 @@ done
 ```
 
 - **L17, which items the check decides:** `replay_claims.py --rules` on `base`'s traces, with and without `--fix rag_claim_numbers_in_evidence_enabled`.
-- **T23 (DEC-060), no VM time:** the same replay with `--fix rag_claim_source_rebind_enabled`. Its `moved_citations` line lists each moved citation by item, labels and pages; each one is read by hand in the trace, and none may be wrong. The 44 dev runs before the rental moved one (`docs/eval/runs/t23-claim-source-rebind.md`).
+- **T23 (DEC-060), no VM time:** the same replay. Rebinding is on by default since DEC-060 (owner, 2026-12-18), so `base` ran with it, and the replay's `moved_citations` line lists each citation it moved, by item, labels and pages; each one is read by hand in the trace, and none may be wrong (`--off rag_claim_source_rebind_enabled` gives the replay without it). The 44 dev runs before the rental moved one (`docs/eval/runs/t23-claim-source-rebind.md`).
 - **Held-out v6:** only `C:/dev/eaka-private/heldout-v6/v6-public.txt` is read: for each job, the `all` line of `base` and of `nodiac` (leaks and `fa_wrong`).
 - **T07:** per item of the set without diacritics, the restored question of each wrong answer is read, and the report counts the wrong answers that a wrong mark caused.

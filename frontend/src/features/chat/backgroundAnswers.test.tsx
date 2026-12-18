@@ -628,7 +628,7 @@ describe("answer feedback", () => {
   it("sends the rating, then the note with it; the choice outlives a visit to another page", async () => {
     const { user, bodies } = open(() => json({ data: { id: "f1" }, meta: null }));
 
-    await user.click(await screen.findByRole("button", { name: "Câu trả lời chưa đúng" }));
+    await user.click(await screen.findByRole("button", { name: "Chưa hữu ích" }));
     expect(await screen.findByText("Đã lưu đánh giá")).toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: /Chưa đúng ở đâu\?/ }), "Sai số ngày");
     await user.click(screen.getByRole("button", { name: "Gửi góp ý" }));
@@ -637,29 +637,29 @@ describe("answer feedback", () => {
 
     await user.click(screen.getByRole("link", { name: "Hồ sơ" }));
     await user.click(await screen.findByRole("link", { name: "Trò chuyện" }));
-    expect(await screen.findByRole("button", { name: "Câu trả lời chưa đúng" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("button", { name: "Chưa hữu ích" })).toHaveAttribute("aria-pressed", "true");
 
-    // Another rating drops the note sent in this tab too (BR-18), so "Chưa đúng" opens empty after it.
+    // Another rating drops the note sent in this tab too (BR-18), so 👎 opens empty after it.
     const noteBox = () => screen.queryByRole("textbox", { name: /Chưa đúng ở đâu\?/ });
-    await user.click(screen.getByRole("button", { name: "Câu trả lời hữu ích" }));
-    await user.click(screen.getByRole("button", { name: "Câu trả lời chưa đúng" }));
+    await user.click(screen.getByRole("button", { name: "Hữu ích" }));
+    await user.click(screen.getByRole("button", { name: "Chưa hữu ích" }));
     await user.click(screen.getByRole("button", { name: "Bỏ qua" }));
-    await user.click(screen.getByRole("button", { name: "Câu trả lời chưa đúng" }));
+    await user.click(screen.getByRole("button", { name: "Chưa hữu ích" }));
     expect(noteBox()).toHaveValue("");
   });
 
   it("takes the choice back when it could not be saved", async () => {
     const { user } = open(() => json({ error: { code: "INTERNAL_ERROR", message: "x" } }, 500));
 
-    await user.click(await screen.findByRole("button", { name: "Câu trả lời hữu ích" }));
+    await user.click(await screen.findByRole("button", { name: "Hữu ích" }));
     expect(await screen.findByText("Lưu đánh giá thất bại")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Câu trả lời hữu ích" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Hữu ích" })).toHaveAttribute("aria-pressed", "false");
   });
 
   // BR-18: the history returns the viewer's own rating and note.
   it("shows the saved rating and note after a reload, and keeps the note as the server does", async () => {
     const { user, bodies } = open(() => json({ data: { id: "f1" }, meta: null }), { rating: "NOT_HELPFUL", reason: "Sai số ngày" });
-    const notHelpful = await screen.findByRole("button", { name: "Câu trả lời chưa đúng" });
+    const notHelpful = await screen.findByRole("button", { name: "Chưa hữu ích" });
     const noteBox = () => screen.queryByRole("textbox", { name: /Chưa đúng ở đâu\?/ });
     expect(notHelpful).toHaveAttribute("aria-pressed", "true");
 
@@ -667,7 +667,7 @@ describe("answer feedback", () => {
     expect(noteBox()).toHaveValue("Sai số ngày");
     await user.click(screen.getByRole("button", { name: "Bỏ qua" }));
 
-    await user.click(screen.getByRole("button", { name: "Câu trả lời hữu ích" })); // another rating drops it
+    await user.click(screen.getByRole("button", { name: "Hữu ích" })); // another rating drops it
     expect(await screen.findByText("Đã lưu đánh giá")).toBeInTheDocument();
     await user.click(notHelpful);
     expect(noteBox()).toHaveValue("");
@@ -679,13 +679,13 @@ describe("answer feedback", () => {
 
   it("goes back to the saved rating when a new one could not be saved", async () => {
     const { user } = open(() => json({ error: { code: "INTERNAL_ERROR", message: "x" } }, 500), { rating: "HELPFUL", reason: null });
-    const helpful = await screen.findByRole("button", { name: "Câu trả lời hữu ích" });
+    const helpful = await screen.findByRole("button", { name: "Hữu ích" });
     expect(helpful).toHaveAttribute("aria-pressed", "true");
 
-    await user.click(screen.getByRole("button", { name: "Câu trả lời chưa đúng" }));
+    await user.click(screen.getByRole("button", { name: "Chưa hữu ích" }));
     expect(await screen.findByText("Lưu đánh giá thất bại")).toBeInTheDocument();
     expect(helpful).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Câu trả lời chưa đúng" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Chưa hữu ích" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("hints at missing diacritics from the question before the refusal", async () => {

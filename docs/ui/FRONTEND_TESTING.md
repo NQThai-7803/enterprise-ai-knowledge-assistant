@@ -37,7 +37,12 @@ Unit and component tests cover:
 
   Each check failed against a mutant: `.length` instead of code points, no strip, Gửi not locked, Ctrl + Enter not guarded.
   - Each of these checks was run against a mutant of the code it guards, and the mutant failed it.
-- Answer rating (`AnswerCard.test.tsx`, `backgroundAnswers.test.tsx`): the words and `aria-pressed`, no second send of the same rating, the optional note (kept when it could not be sent), the choice after visiting another page and after a failed save; BR-18: the saved rating after a reload, the saved note offered when "Chưa đúng" is pressed again, no note after another rating (from the history or sent in this tab), and a failed save going back to the saved rating.
+- Answer rating (`AnswerCard.test.tsx`, `backgroundAnswers.test.tsx`): icons only with names and tooltips, a 32×32 target, `aria-pressed`, Enter and Space, the bounce replayed on each press, no second send of the same rating, the optional note (kept when it could not be sent), the choice after visiting another page and after a failed save; BR-18: the saved rating after a reload, the saved note offered when 👎 is pressed again, no note after another rating (from the history or sent in this tab), and a failed save going back to the saved rating.
+- Rating icons in a browser (`app.mocked.spec.ts`, Playwright), run with and without reduced motion:
+  - 32×32 targets around icons of at most 16 px, the tooltips, Tab, Enter and Space;
+  - the bounce and dots run, or with reduced motion do not, and the dots stay invisible;
+  - the chosen icon is filled;
+  - 4.5:1 or more against the card for both icons, chosen or not, in both themes.
 - Refusal hints (`AnswerCard.test.tsx`): under a refusal only; the diacritics hint for four or more unaccented words, not for `đ`, one accented word or NFD text.
 - T10 options, with invented documents:
   - `AnswerCard.test.tsx`: they replace the static hints and keep the diacritics hint; at most 4; a label cut at 80 characters; markup shown as text; mouse, Enter and Space; disabled while an answer runs.

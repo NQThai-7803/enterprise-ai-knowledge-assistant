@@ -143,7 +143,7 @@ for (const { name, width, height } of [
       }),
     );
     await openChat(page);
-    await page.getByRole("button", { name: "Câu trả lời hữu ích" }).last().click();
+    await page.getByRole("button", { name: "Hữu ích", exact: true }).last().click();
     const toast = page.locator("article", { hasText: "Đã lưu đánh giá" });
     await expect(toast).toBeVisible();
     await toast.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));

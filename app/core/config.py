@@ -240,14 +240,14 @@ class Settings(BaseSettings):
     rag_claim_numbers_in_evidence_enabled: bool = False
     # T23 (2026-12-18, off until measured): in the simple path, a claim whose cited sources hold
     # less than half of it is cited to the retrieved source that clearly holds more of it;
-    rag_claim_source_rebind_enabled: bool = False
+    rag_claim_source_rebind_enabled: bool = True
     # T07 (2026-12-18, off until measured): in the simple path, a Vietnamese question typed without
     # diacritics takes them from the permitted chunks it finds, then is asked again with them;
     rag_restore_question_diacritics_enabled: bool = False
     # Session context (2026-12-19, DEC-063): the follow-up resolver takes a word for a pronoun
     # only when it is one ("hồ", "hệ", "thêm" are not), and a repeated question resolves as the
     # first time;
-    rag_follow_up_strict_cues_enabled: bool = False
+    rag_follow_up_strict_cues_enabled: bool = True
     # T10 (DEC-064): a simple-path refusal offers up to four sections of the retrieved, permitted
     # chunks to ask about instead; grounding_status stays NO_ANSWER.
     rag_clarify_suggestions_enabled: bool = False

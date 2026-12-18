@@ -137,8 +137,8 @@ def test_only_the_first_marker_is_kept() -> None:
     assert _cited_to("A [SOURCE_1], b [SOURCE_3].", "SOURCE_2") == "A [SOURCE_2], b."
 
 
-def test_the_flag_is_off_by_default() -> None:
-    assert Settings(_env_file=None).rag_claim_source_rebind_enabled is False
+def test_the_flag_is_on_by_default_after_the_owners_reading() -> None:
+    assert Settings(_env_file=None).rag_claim_source_rebind_enabled is True
 
 
 def test_the_replay_lists_each_moved_citation_by_label_and_page() -> None:

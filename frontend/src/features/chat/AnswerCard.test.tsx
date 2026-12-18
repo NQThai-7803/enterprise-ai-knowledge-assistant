@@ -71,7 +71,7 @@ describe("AnswerCard", () => {
     expect(screen.getByText("Chưa có câu trả lời…")).toBeInTheDocument();
     expect(screen.queryByText(/Đã xác minh nguồn/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Mở trích dẫn/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Câu trả lời hữu ích" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hữu ích" })).toBeInTheDocument();
   });
 
   it("renders the server's segments: unverified grey without numbers, verified with its chips", () => {
@@ -141,15 +141,19 @@ describe("AnswerCard feedback", () => {
       />
     );
   }
-  const helpful = () => screen.getByRole("button", { name: "Câu trả lời hữu ích" });
-  const notHelpful = () => screen.getByRole("button", { name: "Câu trả lời chưa đúng" });
+  const helpful = () => screen.getByRole("button", { name: "Hữu ích" });
+  const notHelpful = () => screen.getByRole("button", { name: "Chưa hữu ích" });
   const noteBox = () => screen.queryByRole("textbox", { name: /Chưa đúng ở đâu\?/ });
 
-  it("puts the two buttons, in words, right under the answer and before its sources", () => {
+  it("puts two icon buttons, named and titled, right under the answer and before its sources", () => {
     render(<Rated send={vi.fn()} />);
 
-    expect(helpful()).toHaveTextContent("Hữu ích");
-    expect(notHelpful()).toHaveTextContent("Chưa đúng");
+    for (const [button, label] of [[helpful(), "Hữu ích"], [notHelpful(), "Chưa hữu ích"]] as const) {
+      expect(button).toHaveTextContent(""); // no words on screen: the icon, and the tooltip
+      expect(button).toHaveAttribute("title", label);
+      expect(button).toHaveClass("h-8", "w-8"); // a 32×32 target around a 16 px icon
+      expect(button.querySelector("svg")).toHaveClass("h-4", "w-4");
+    }
     const source = screen.getByRole("button", { name: /Quy định nghỉ phép/ });
     expect(notHelpful().compareDocumentPosition(source) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -170,7 +174,32 @@ describe("AnswerCard feedback", () => {
     expect(noteBox()).not.toBeInTheDocument();
   });
 
-  it("saves 'Chưa đúng' at once, then takes an optional note", async () => {
+  it("works from the keyboard, and each press replays the bounce and the dots", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn<SendFeedback>().mockResolvedValue(true);
+    render(<Rated send={send} />);
+    expect(document.querySelector(".rating-pop, .rating-burst")).toBeNull(); // nothing moves on its own
+
+    helpful().focus(); // after the answer's citation chip
+    await user.keyboard("{Enter}");
+    const firstIcon = helpful().querySelector("svg");
+    expect(firstIcon).toHaveClass("rating-pop", "fill-current");
+    expect(helpful().querySelectorAll(".rating-burst > span")).toHaveLength(6);
+
+    await user.tab();
+    expect(notHelpful()).toHaveFocus();
+    await user.keyboard(" ");
+    expect(notHelpful()).toHaveAttribute("aria-pressed", "true");
+    expect(notHelpful()).toHaveClass("text-danger");
+    expect(helpful()).toHaveAttribute("aria-pressed", "false");
+    expect(helpful().querySelector("svg")).not.toHaveClass("fill-current");
+
+    await user.click(helpful());
+    expect(helpful().querySelector("svg")).not.toBe(firstIcon); // a new icon, so the animation starts over
+    expect(send.mock.calls).toEqual([["HELPFUL", undefined], ["NOT_HELPFUL", undefined], ["HELPFUL", undefined]]);
+  });
+
+  it("saves 'Chưa hữu ích' at once, then takes an optional note", async () => {
     const user = userEvent.setup();
     const send = vi.fn<SendFeedback>().mockResolvedValue(true);
     render(<Rated send={send} />);
@@ -234,7 +263,7 @@ describe("AnswerCard feedback", () => {
     expect(send.mock.calls).toEqual([["HELPFUL", undefined], ["NOT_HELPFUL", undefined]]);
   });
 
-  it("does not offer the note of a 'Hữu ích' rating, which the server drops on 'Chưa đúng'", async () => {
+  it("does not offer the note of a 'Hữu ích' rating, which the server drops on 'Chưa hữu ích'", async () => {
     const user = userEvent.setup();
     render(<Rated send={vi.fn<SendFeedback>().mockResolvedValue(true)} saved={{ rating: "HELPFUL", reason: "Rõ ràng" }} />);
 

@@ -1715,13 +1715,14 @@ Each one can still be set to `false`.
 
 ## DEC-060 — T23: a claim is cited to the source that holds it, behind a flag (2026-12-18)
 
-**The pilot showed the label "Đã xác minh nguồn" on a claim cited to a cover page.** The main cause is the page shown for a chunk over two pages, fixed without a flag (T23a). The other is in the claim validator, and its fix is behind `RAG_CLAIM_SOURCE_REBIND_ENABLED`, default `false`.
+**The pilot showed the label "Đã xác minh nguồn" on a claim cited to a cover page.** The main cause is the page shown for a chunk over two pages, fixed without a flag (T23a). The other is in the claim validator, and its fix is behind `RAG_CLAIM_SOURCE_REBIND_ENABLED`, default `false`. **Turned on by default on 2026-12-18** (owner; see the last bullet).
 
 - **The citation moves; the claim is not failed.** The answer's words are right in this case and only its source is wrong, so refusing it would add a false refusal.
 - **The validator is not made stricter.** Its three-word test also accepts right answers in other words. Judging each claim alone, against its own sources, would fail claims in 4 dev items: 3 wrong answers (DEV3-007, 023, 055) and 1 correct one (DEV3-029, in 15 runs). It blocks a correct item, so it is not taken; it is worth another look in phase B.
 - **Limits (own below 0.5, margin 0.2) were chosen on the saved dev drafts:** 3 of 303 recorded citations move by coverage alone (1 wrong one corrected, 2 neutral), and 84% of citations swapped on purpose are found.
 - **Replay:** 1,826 drafts, 4 citations moved, all rightly, no grade changed. The fault is rare on dev.
-- **Turned on only after** a replay on the next rental's fresh traces: every moved citation is read by hand, and none may be wrong.
+- **Planned:** turned on only after a replay on the next rental's fresh traces, every moved citation read by hand, none wrong.
+- **Owner, 2026-12-18: turned on now, before rental 4.** The owner read every citation the 44 dev runs moved (`eaka-private/t23/moves-detail.json`): one, DEV3-080, from SOURCE_2 p.1–2 to SOURCE_3 p.2 of the same document, in 4 answered drafts (rental 3, variants a and v9a, both jobs), and judged it right. The item's grade is the same with the flag and without it. Rental 4 then runs with it, and its replay lists each citation `base` moved, for the same reading; `false` gives the earlier validator.
 - **Left open:** a claim that no retrieved source holds. No limit on the coverage separated those from right claims well enough.
 
 ## DEC-061 — T07: a question typed without diacritics gets them back from the chunks it finds, behind a flag (2026-12-18)
@@ -1738,7 +1739,7 @@ Each one can still be set to `false`.
 
 ## DEC-063 — Session context: the follow-up resolver reads pronouns as pronouns, behind a flag (2026-12-19)
 
-**Owner, 2026-12-19: fix before the rental and turn it on once the offline gate passes.** `RAG_FOLLOW_UP_STRICT_CUES_ENABLED`, default `false` until then.
+**Owner, 2026-12-19: fix before the rental and turn it on once the offline gate passes.** `RAG_FOLLOW_UP_STRICT_CUES_ENABLED`, default `false` until then. **Gate 2 passed on 2026-12-18: the default is `true`.**
 
 - **The four rules** of `docs/design/session-context-analysis.md`:
   - "nó" and "họ" count only with their marks, and not at all in a question typed without diacritics;
@@ -1747,10 +1748,13 @@ Each one can still be set to `false`.
   - a repeated question resolves against the history before its first asking.
 - **Gate, fixed by the owner before measuring:**
   1. the eight single-question dev sets resolve identically: **passed**;
-  2. sessions written by the test team: at least 95% of unrelated questions unchanged, and no fewer follow-ups recognised than with the flag off: **waiting for the set**.
-- **When gate 2 passes,** the default becomes `true` in a separate change that records the counts here.
+  2. sessions written by the test team: at least 95% of unrelated questions unchanged, and no fewer follow-ups recognised than with the flag off: **passed** on `sessions_v1.yaml` (20 two-question sessions, staff, 2026-12-15; kept outside the repository).
+     - unrelated: 10 of 10 unchanged with the flag on (100%), and 10 of 10 with it off too: this set does not hold the fault, so it shows the flag does no harm, not that it helps;
+     - follow-ups: 8 of 10 recognised, off and on (the same 8); each of the 10 resolves to the same question off and on. S2-14 and S2-18 are not recognised either way;
+     - gate 1, run again the same day: the eight sets resolve identically.
+- **The default became `true`** in a separate change after gate 2 (2026-12-18). `false` gives the earlier resolver.
 - **No measured answer moves.** The eval runners ask each item in its own session, so the rental's results are the same either way.
-- **Known limits:** a "who" topic keeps "Ai là" when "nó" refers to it; a bare follow-up merged with a marked topic is not restored by DEC-061.
+- **Known limits:** a "who" topic keeps "Ai là" when "nó" refers to it; a bare follow-up merged with a marked topic is not restored by DEC-061; an English follow-up that starts with "If" ("If working 5 years then what?") is no longer recognised, the price of keeping "If I lose my card, …" unrelated (three tests that used it now ask "How about after 5 years of work?").
 
 ## DEC-064 — T10: sections offered after a refusal, trigger A only, behind a flag (2026-12-19)
 
@@ -1762,6 +1766,20 @@ Each one can still be set to `false`.
 - **Permission:** only chunks the permission filter let through; on reload each option's document is checked again.
 - **Turning it on** needs the test team's 32 questions (24 vague, 8 the corpus does not answer) and the table under "How to measure": an accepted section among the options for at least 17 of the 24 (70%), 0 options from a document the account may not read.
 - **Checked offline** on corpus v3 dev (recorded top 20 of the v5 day's `final2`): the code gives the design's table (14 of 14 wrong refusals get options with the right document among them; 16 of 16 right refusals get options); 0.4 ms per refusal.
+- **Measured on 2026-12-18, no LLM: failed, so the flag stays off** (owner). Set `mo_ho_t10_v1` of the test team (24 vague questions, 8 the corpus does not answer, staff, 2026-12-15), outside the repository. The retrieval of a throwaway copy of the local corpus v3, at the current defaults, up to where a refusal builds its options; all 13 accounts. A match was fixed before measuring: same document code and same section number; a parent or child section does not count.
+
+  | | Rule as built (first heading) | Every heading of a chunk (the one allowed round) | Pass |
+  |---|---|---|---|
+  | Options from a document the account may not read (416 runs) | 0 | 0 | 0 |
+  | An accepted section among the options | **10 of 24** | **14 of 24** | 17 |
+  | An accepted document among the options | 24 of 24 | 22 of 24 | — |
+  | Questions the corpus does not answer that show options | 8 of 8 | 8 of 8 | reported |
+  | Time to build the options, median / most | 0.37 / 8.2 ms | 0.61 / 2.4 ms | under 20 ms |
+
+  - **Why the first rule misses 14:** in 10 the section asked about is a later heading inside a retrieved chunk (8 in the top 20, 2 below it); 3 offer its parent or child section; in 1 it is crowded out of the four.
+  - **Why every heading still misses 10:** in 7 the section is in the top 20 but earlier headings fill the four places; 2 are below the top 20; 1 offers its parent or child. The four places are then filled from fewer documents, so the accepted document drops from 24 to 22.
+  - **The set is now a dev set:** the round was measured on it. A next round, such as ordering the sections by the question's words, needs a fresh set to be judged. Not built: the round allowed was every heading, and it did not reach 17.
+  - The code is unchanged: every heading was measured on a branch and not kept. A reload's permission query (titles of the options' documents) took 5 to 8 ms (median) and up to 76 ms, on a busy laptop; it runs on `GET`, not on the answer.
 
 ## DEC-062 — Rental 4: the rule for questions without diacritics, and held-out v6 (2026-12-19)
 

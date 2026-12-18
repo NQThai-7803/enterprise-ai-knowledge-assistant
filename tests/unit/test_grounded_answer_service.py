@@ -539,10 +539,10 @@ def test_context_dependent_question_uses_resolved_retrieval_query() -> None:
         await service.answer_question(
             current_user=user(),
             session_id=chat_session().id,
-            question="If working 5 years then what?",
+            question="How about after 5 years of work?",
         )
 
-        assert retrieval.queries == ["Leave policy - If working 5 years then what?"]
+        assert retrieval.queries == ["Leave policy - after 5 years of work?"]
         assert "12 annual leave days" not in retrieval.queries[0]
         assert retrieval.top_ks == [2]
         assert message_repo.memory_call_args[0]["session_id"] == chat_session().id
