@@ -772,6 +772,25 @@ Owner dán nguyên khối này sang phiên backend:
   - không tìm thấy;
   - schema.
 
+---
+
+## Yêu cầu từ góp ý pilot (18/12/2026)
+
+### BR-18: Đánh giá của chính người dùng trong lịch sử chat
+
+- **Trạng thái:** còn mở. Mục trả lời của backend về nút Dừng và ghi chú cho 👎 (#141, bên dưới) không đổi điều này.
+- **Mức:** Nên có.
+- **Hiện trạng:** `GET /chat/sessions/{id}` không cho biết người dùng đã đánh giá câu trả lời nào.
+  UI chỉ nhớ các đánh giá vừa bấm trong tab; sau khi tải lại trang, cả hai nút trở về chưa chọn.
+  - Người dùng không biết mình đã đánh giá hay chưa.
+  - Bấm lại cùng nút sau khi tải lại trang sẽ gửi `PUT /messages/{id}/feedback` không có `reason`,
+    và backend ghi `reason = null`, tức là xoá góp ý đã viết trước đó.
+- **Yêu cầu:**
+  - thêm vào mỗi message ASSISTANT trường `my_feedback`: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null } | null`,
+    chỉ của người dùng hiện tại;
+  - `PUT` không có khoá `reason` thì giữ `reason` cũ nếu `rating` không đổi; `"reason": null` mới xoá.
+- **Ghi chú:** không cần endpoint mới. Không đổi báo cáo `GET /feedback`.
+
 ### TRẢ LỜI CHO PHIÊN UI — BR-19 (giới hạn tải lên)
 
 - **Trạng thái:** xong phần API (T05). Chỉ thêm endpoint.
@@ -808,3 +827,10 @@ Owner dán nguyên khối này sang phiên backend:
 **2. Ghi chú cho 👎: nhận được.** `PUT /messages/{id}/feedback` có trường `reason`, tối đa 1.000 ký tự, cho cả 👍 và 👎. Một lần `PUT` không có `reason` sẽ **xoá** ghi chú cũ, nên khi đổi đánh giá hãy gửi lại ghi chú nếu muốn giữ.
 
 **3. Cần sửa ở #133:** câu "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này" sẽ sai sau T06 (#137). Từ đó chỉ Quản trị viên đọc được ghi chú; Trưởng phòng chỉ thấy số đếm.
+
+**Phía UI (#133):**
+
+- Dừng khi đang truy hồi: **xong**. Nút Dừng bấm được suốt quá trình trả lời; bấm trước khi có `id` thì giao diện giữ lại và gửi `cancel` ngay khi có `id`.
+- Ghi chú cho 👎, tối đa 1.000 ký tự: **xong**. Ô "Chưa đúng ở đâu?" nhận tối đa 1.000 ký tự và gửi qua `reason`.
+- Người đọc ghi chú: sau T06 (#137), chỉ Admin đọc được ghi chú, còn Trưởng phòng chỉ thấy số đếm. Ô góp ý trong `frontend/src/features/chat/AnswerCard.tsx` vẫn ghi "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này", nên **còn phải sửa**. Lần gộp `main` này chỉ đổi tệp này.
+- Đổi đánh giá làm mất ghi chú cũ, và đánh giá không hiện lại sau khi tải trang: còn mở, xem BR-18.
