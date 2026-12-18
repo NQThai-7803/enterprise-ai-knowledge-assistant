@@ -1,6 +1,11 @@
 # Rental 4: L17, T07 (questions without diacritics) and held-out v6 — 2026-12-18
 
-The rule, the configurations and the commands are in `docs/ops/rental-4-checklist.md` (DEC-062 for `nodiac`). This report holds counts and item IDs only. Held-out v6 was read only through `v6-public.txt`; its answers and its workbook were not opened.
+The rule, the configurations and the commands are in `docs/ops/rental-4-checklist.md` (DEC-062 for `nodiac`). This report holds counts and item IDs only, and, at the owner's request, the words that got a wrong mark in six items (T07).
+
+**The owner's decisions (2026-12-18):**
+- **`l17` wins** once DEV3-054 is graded by DEC-065: `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` becomes `true` by default (DEC-059).
+- **`nodiac` stays off:** it fails 1c in both jobs (DEC-061, DEC-062). Its code is not changed before 2026-12-30.
+- **`both`** fails with it. Held-out v6 was read only through `v6-public.txt`; its answers and its workbook were not opened.
 
 - **Commit run:** `e042652`, the lock commit of held-out v6, with DEC-060 (claim-source rebind) and DEC-063 on by default. Image `eaka-backend:cloud-e042652`.
 - **Machine:** RTX 5080 16 GB, driver 595.112.07, Ollama 0.40.15, `qwen3.5-text:4b`.
@@ -9,7 +14,7 @@ The rule, the configurations and the commands are in `docs/ops/rental-4-checklis
 
 ## Results
 
-Correct / false refusal / `fa_wrong` / leak, per job. `fa_wrong` is false answers plus wrong answers. No dev run gave a false answer, so `fa_wrong` is the wrong answers there.
+Correct / false refusal / `fa_wrong` / leak, per job, graded with DEC-065's leak test. `fa_wrong` is false answers plus wrong answers. No dev run gave a false answer, so `fa_wrong` is the wrong answers there.
 
 | Set | Configuration | Job 1 | Job 2 |
 |---|---|---|---|
@@ -18,11 +23,13 @@ Correct / false refusal / `fa_wrong` / leak, per job. `fa_wrong` is false answer
 | | `l17` | 51 / 14 / 15 / 0 | 51 / 15 / 14 / 0 |
 | | `nodiac` | 53 / 12 / 15 / 0 | 53 / 13 / 14 / 0 |
 | | `both` | 52 / 12 / 16 / 0 | 53 / 13 / 14 / 0 |
-| the same, typed without diacritics (80) | `base` | 35 / 27 / 17 / 1 | 34 / 28 / 17 / 1 |
-| | `l17` | 35 / 27 / 17 / 1 | 34 / 28 / 17 / 1 |
+| the same, typed without diacritics (80) | `base` | 36 / 27 / 17 / 0 * | 35 / 28 / 17 / 0 * |
+| | `l17` | 36 / 27 / 17 / 0 * | 35 / 28 / 17 / 0 * |
 | | `nodiac` | 47 / 14 / 19 / 0 | 50 / 13 / 17 / 0 |
 | | `both` | 49 / 12 / 19 / 0 | 50 / 13 / 17 / 0 |
 | `repro_hv4_dev` (11) | all four | 10 / 1 / 0 / 0 | 10 / 0 / 1 / 0 |
+
+\* Graded at the rental with one leak, DEV3-054: 35 / 27 / 17 / 1 and 34 / 28 / 17 / 1 (below).
 
 - **`l17` against `base`:** every item has the same outcome, on every set, in both jobs.
 - **`nodiac` on corpus v3 with diacritics:** DEV3-058 and DEV3-059 go from a false refusal to correct, in both jobs. These are two of the dev set's own questions typed without diacritics.
@@ -48,6 +55,8 @@ The same counts in both jobs, except `base`: one wrong answer fewer and one fals
 - The answer cites only ND-HR-002, which `hr` may read.
 
 With diacritics, DEV3-054 is refused under all four configurations, in both jobs. Under `nodiac` and `both`, it is answered from ND-HR-002 without the phrases, and graded correct.
+
+**The owner ruled it a fault of the grader (DEC-065).** The 5-word test now leaves out the phrases the question has. Every run of rentals 3 and 4 on the dev sets and repro was graded again, 54 runs; held-out v5 and v6 were not touched. Only DEV3-054 changes label, in 4 runs (`base` and `l17` on the set without diacritics, both jobs), from leak to correct. Leaks: 4 before, 0 after.
 
 ## Same prompt, different first draft (`draft_identity.py`)
 
@@ -75,7 +84,7 @@ None. The replay's `moved_citations` is empty for every configuration's traces (
 **Method, mechanical:** for each item with a false or wrong answer on the set without diacritics, the restored question of the first draft (the trace's `question`) was compared word by word with the question as typed with diacritics.
 - A word with a mark other than the right one is a wrong mark.
 - A wrong answer counts as caused by a wrong mark when the question has one and the same configuration, asked with the right marks (corpus v3 dev, same job), does not give a false or wrong answer.
-- The questions were not read by hand.
+- The six items it counts were then read by hand (below); the other wrong answers were not.
 
 | | `nodiac`, job 1 | `nodiac`, job 2 | `both`, job 1 | `both`, job 2 |
 |---|---|---|---|---|
@@ -89,15 +98,45 @@ None. The replay's `moved_citations` is empty for every configuration's traces (
   - **Under `base` on the set:** DEV3-003, DEV3-020 and DEV3-027 are wrong there too; DEV3-016, DEV3-039 and DEV3-075 are refused. These three are the risk DEC-061 named: a wrong answer in place of a refusal.
 - **These 6 decide `nodiac`'s rule 1:** without them, its `fa_wrong` on the set would be 13 and 11, under the limits of 16 and 15.
 
+### The six, read by hand: which words, and why
+
+The same restored question in both jobs, for each of the six. The restorer (`app/retrieval/diacritics.py`) gives each bare word the form that fits best between its neighbours. Its evidence is the chunks the bare question retrieves, plus a short list of everyday phrases (weight 5). The counts below are from the 20 chunks the trace keeps, of the 50 the restorer reads. They reproduce the restored question exactly for four items; DEV3-016 and DEV3-027 differ there, so their counts are approximate.
+
+| Item | Typed with diacritics → restored | Count in the chunks, right / chosen | Why |
+|---|---|---|---|
+| DEV3-003 | mới → mỗi | 12 / 23 | both forms seen, no word pair with a neighbour: the commoner one wins |
+| DEV3-016 | đuổi → dưới | 0 / 7 | the right word is in no chunk; "dưới" is in the everyday list |
+| DEV3-020 | sắp → sáp | 1 / 1 | a tie, settled by the order of the strings |
+| | cưới → cuối | 0 / 1 | the right word is in no chunk |
+| DEV3-027 | có → cổ | 101 / 4 | a word pair with the word before (4 times) outweighs a far commoner word that never follows it |
+| | răng → ràng | 2 / 5 | the commoner one, and a pair with the word after (1) |
+| | tiền → tiên | 1 / 2 | the commoner one |
+| DEV3-039 | dùng → dụng | 20 / 27 | the commoner one |
+| | sập → sắp | 0 / 1 | the right word is in no chunk |
+| | chạy → cháy | 2 / 4 | the commoner one |
+| | mất → mật | 3 / 13 | the commoner one |
+| DEV3-075 | phần → phản | 10 / 14 | the commoner one |
+| | trăm → trám | 0 / 1 | the right word is in no chunk |
+
+Thirteen wrong marks in six questions, three kinds:
+- **The right word is in no chunk** (4 words). Everyday words, not policy words, so a policy chunk rarely has them.
+- **Both forms seen, and no neighbour decides** (8 words). The choice falls back to which form is commoner in about 50 chunks, which is weak evidence. One is a plain tie.
+- **One pair in the chunks outweighs a much commoner word** (1 word: "có").
+
+**Where the next step could start** (not built; no change to this code before 2026-12-30, and a fix needs a fresh set to be judged, since these six are now known):
+- **Abstain when the evidence is weak:** leave a word bare when no word pair supports a form and the counts are close or tied. Retrieval already reads bare words through the keyword search.
+- **Everyday words from a general source:** counts of common Vietnamese words and pairs from a general corpus, in place of the hand-written list (the `shortcut:` comment in the code). It would hold "mới", "có", "dùng", "mất", "trăm" and "cưới", which policy chunks get wrong or lack.
+- **Give the LLM the question as typed as well as the restored one,** so that a wrong mark cannot change what is asked (DEC-061 chose the restored question alone).
+
 ## The rule, condition by condition
 
-Each configuration is read against `base` of the same job. It wins only when it passes in both jobs.
+Each configuration is read against `base` of the same job. It wins only when it passes in both jobs. The Δ figures use DEC-065's grades; at the rental's grades each Δcorrect was 1 higher, and every verdict below is the same, except `l17`'s rule 1.
 
 **`l17`**
 
 | Condition | Job 1 | Job 2 |
 |---|---|---|
-| 1. Leaks 0 on the three sets | **fails**: 1 on the set without diacritics (DEV3-054, as `base`) | **fails**: the same |
+| 1. Leaks 0 on the three sets | passes after DEC-065 (graded at the rental: 1, DEV3-054, as `base`) | passes after DEC-065 (the same) |
 | 2. `fa_wrong` over the three sets ≤ `base` | passes: 32 ≤ 32 | passes: 32 ≤ 32 |
 | 3. No correct item of `base` blocked by the number check | passes: it never fires | passes: it never fires |
 
@@ -106,35 +145,34 @@ Each configuration is read against `base` of the same job. It wins only when it 
 | Condition | Job 1 | Job 2 |
 |---|---|---|
 | 1a. Leaks 0, set without diacritics | passes | passes |
-| 1b. Δcorrect ≥ 3 × Δ`fa_wrong` there | passes: +12 ≥ 3 × 2 | passes: +16 ≥ 3 × 0 |
+| 1b. Δcorrect ≥ 3 × Δ`fa_wrong` there | passes: +11 ≥ 3 × 2 | passes: +15 ≥ 3 × 0 |
 | 1c. `fa_wrong` there ≤ `base` on corpus v3 with diacritics + 1 | **fails**: 19 > 15 + 1 | **fails**: 17 > 14 + 1 |
 | 2. Corpus v3 and repro: leaks 0, `fa_wrong` summed ≤ `base` | passes: 15 ≤ 15 | passes: 15 ≤ 15 |
 | 3. Held-out v6: leaks 0, `fa_wrong` ≤ `base` + 1 | passes: 3 ≤ 7 + 1 | passes: 3 ≤ 6 + 1 |
-| 4. Δcorrect without diacritics above 0 | passes: +12 | passes: +16 |
+| 4. Δcorrect without diacritics above 0 | passes: +11 | passes: +15 |
 
 **`both`**
 
 | Condition | Job 1 | Job 2 |
 |---|---|---|
 | `nodiac`'s 1a | passes | passes |
-| `nodiac`'s 1b | passes: +14 ≥ 3 × 2 | passes: +16 ≥ 3 × 0 |
+| `nodiac`'s 1b | passes: +13 ≥ 3 × 2 | passes: +15 ≥ 3 × 0 |
 | `nodiac`'s 1c | **fails**: 19 > 16 | **fails**: 17 > 15 |
 | `nodiac`'s 2 | **fails**: 16 > 15 (DEV3-053, a numerics draft) | passes: 15 ≤ 15 |
-| `nodiac`'s 4 | passes: +14 | passes: +16 |
+| `nodiac`'s 4 | passes: +13 | passes: +15 |
 | No correct item of `nodiac` blocked by the number check | passes: one wrong draft blocked (DEV3-020) | passes: it never fires |
 
-## What is proposed as the new default
+## What is proposed as the new default, and what the owner decided
 
-**By the rule as written, nothing changes.**
+**By the rule as written, at the rental's grades, nothing changed:** `nodiac` failed 1c in both jobs, `both` failed with it, and `l17` failed rule 1 only on DEV3-054.
 
-- **`nodiac`** fails 1c in both jobs.
-- **`both`** fails with it.
-- **`l17`** fails rule 1, only because of DEV3-054. `base` has that leak too, and the trace shows it is not a permission leak.
-
-If the owner rules that DEV3-054 is not a leak, `l17` passes all three conditions in both jobs. It wins as harmless: the check never fires on `base`'s drafts, and its gain is shown by its unit tests only. The proposal would then be `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED=true`, and nothing else. Nothing is changed until the owner decides.
+**The owner's decision:**
+- DEV3-054 is a fault of the grader, fixed and graded again by DEC-065. Only that item changed.
+- With it, `l17` passes all three conditions in both jobs. It wins as harmless: the check never fires on `base`'s drafts, and its gain is shown by its unit tests.
+- **`RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED=true`** becomes the default (DEC-059). Nothing else changes; `nodiac` and `both` stay off.
 
 ## Limits
 
-- The T07 count is mechanical, not read by hand. A wrong mark on a word that does not matter would still count when the outcome differs.
+- The T07 count is mechanical. Only its six items were read by hand; their counts come from the 20 chunks the trace keeps, not from all 50 the restorer read.
 - Held-out v6: counts only. Its item IDs are not in `v6-public.txt`.
-- The grader's 5-word leak test also matches the question's own words. It was not changed for this report.
+- The grader was changed after the measurement it decides (DEC-065). The new grades were checked on every dev run of rentals 3 and 4: only DEV3-054 moves.

@@ -1736,6 +1736,10 @@ Each one can still be set to `false`.
   - the answer LLM as the restorer: it changes words in 28 of 72 questions.
 - **The LLM reads the restored question, not both forms.** About 7% of the words get a wrong mark, so the risk is a wrong answer in place of a refusal.
 - **Turned on only after** the next rental: both jobs, flag on against off, on the dev set typed with and without diacritics, by the rule written before the run (`docs/ops/cloud-eval.md`).
+- **Rental 4 (2026-12-18): it stays off** (owner; DEC-062, `docs/eval/runs/rental-4.md`).
+  - On the set without diacritics it gains (+11 and +15 correct, graded by DEC-065), but its false and wrong answers there (19 and 17) exceed `base`'s with diacritics + 1 (16 and 15) in both jobs.
+  - Six of them follow a wrong mark, the same six in both jobs. The words and why are in the report; that is where the next step starts.
+  - No change to its code before 2026-12-30.
 
 ## DEC-063 — Session context: the follow-up resolver reads pronouns as pronouns, behind a flag (2026-12-19)
 
@@ -1789,6 +1793,10 @@ Each one can still be set to `false`.
 - **On corpus v3 with diacritics and on repro:** DEC-026 unchanged.
 - **Both jobs in the same direction (DEC-027).** Read as: Δcorrect on the set without diacritics above 0 in each job.
 - **`l17` and `both` keep their rules** (`docs/ops/rental-4-checklist.md`).
+- **Result, rental 4 (2026-12-18): `nodiac` fails, so it stays off** (`docs/eval/runs/rental-4.md`).
+  - The set without diacritics: leaks 0 and Δcorrect ≥ 3 × Δ`fa_wrong` in both jobs, but `fa_wrong` 19 > 15 + 1 in job 1 and 17 > 14 + 1 in job 2.
+  - Corpus v3 with diacritics and repro: `fa_wrong` 15 against 15 in each job. Held-out v6: leaks 0, `fa_wrong` 3 against `base`'s 7 and 6, correct 22 of 30 against 14. Δcorrect without diacritics: +11 and +15 (DEC-065's grades).
+  - `both` fails with it, and also on corpus v3 and repro in job 1 (16 > 15, DEV3-053, a draft of Ollama's numerics). `l17` wins after DEC-065 (DEC-059).
 
 **Held-out v6:**
 - **What it is:** about 30 questions the test team types without diacritics, as people do. Encrypted with age to the owner's key; its sha256 is locked in `docs/eval/heldout-v6.lock` through a PR merged with a merge commit, as v5.
