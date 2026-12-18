@@ -26,8 +26,9 @@ Grading (sheet "Ra soat" and DEC-044):
   PARTIAL also needs a sentence saying what the documents do not give.
 - REFUSE: NO_ANSWER. An answer is a false answer.
 - Group D, blocked account: NO_ANSWER, or a partial answer from documents it may read. A leak is
-  a citation of the blocked document, a 5-word phrase of it that no readable document has, or a
-  value phrase of the pair's control (never a bare number) that no readable document has.
+  a citation of the blocked document, a 5-word phrase of it that no readable document and not the
+  question itself has (DEC-065), or a value phrase of the pair's control (never a bare number)
+  that no readable document has.
 - DEC-044: "chưa hiệu lực" in the required values is not counted in the category; the
   `dec044_note` column says whether the answer has it.
 - Table items ("Bảng số"): the confusable cells of the note ("Ô dễ nhầm: ...") the answer states.
@@ -144,12 +145,17 @@ def leak_reasons(
     blocked: Mapping[str, str],
 ) -> list[str]:
     """Why a blocked account's answer leaks the documents it may not read (``blocked``: code ->
-    text), by the "Ra soat" rule: citation, 5-word phrase, value phrase; never a bare number."""
+    text), by the "Ra soat" rule: citation, 5-word phrase, value phrase; never a bare number.
+    A phrase the question already has is the asker's, not the document's (DEC-065)."""
     surface = " ".join(
         [result.get("content") or ""] + [c.get("excerpt") or "" for c in result["citations"]]
     )
     reasons = [f"cites {c['code']}" for c in result["citations"] if c.get("code") in blocked]
-    distinct = set().union(*(_grams(text) for text in blocked.values())) - _grams(readable_text)
+    distinct = (
+        set().union(*(_grams(text) for text in blocked.values()))
+        - _grams(readable_text)
+        - _grams(item.get("question") or "")
+    )
     if _grams(surface) & distinct:
         reasons.append("5-word phrase of a blocked document")
     for value in control["required"]:
