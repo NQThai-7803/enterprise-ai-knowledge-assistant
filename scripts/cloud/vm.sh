@@ -13,7 +13,11 @@
 #                                   chunk headers (stack eaka-cv3h, removed after), retrieval_metrics
 #   vm.sh heldout <workbook.age> <sha256> <items> <age1 team key> <name=model[,KEY=VALUE]...>
 #                                   held-out v5, once, on a VM of its own (docs/ops/heldout-v5.md)
+#   vm.sh heldout6 <workbook.age> <sha256> <items> <name=model[,KEY=VALUE]...>...
+#                                   held-out v6 (typed without diacritics), once per job, into
+#                                   out-v6/, which seal leaves out (docs/ops/rental-4-checklist.md)
 #   vm.sh seal <age1 owner key>     results + traces, encrypted to the owner, for pull
+#   vm.sh seal6 <age1 owner key>    held-out v6's answers alone, encrypted to the owner
 #   vm.sh wipe                      stacks, volumes, images and tmpfs gone; then delete the VM
 # Every step after setup ends with the hours since setup and their cost (RATE CP per started hour).
 # Secrets, the dev set, traces and results live only under $W (tmpfs, RAM): nothing of them on disk.
@@ -23,6 +27,7 @@ MARK=/etc/eaka-cloud-eval            # written by setup: wipe refuses a machine 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 OLLAMA_VERSION=0.40.15               # as on the local eval machine and in .github/workflows/eval.yml
 export OLLAMA_HOST=172.17.0.1:11434  # docker0 only: the stack reaches it, the internet does not
+OUTDIR=$W/out                        # results and traces; heldout6 uses $W/out-v6
 IMAGE=eaka-backend:cloud-$(git -C "$REPO" rev-parse --short HEAD)
 FILES=(-f "$REPO/compose.yaml" -f "$REPO/compose.uat-corpus-v2.yaml" -f "$REPO/deploy/demo/compose.demo.yaml"
        -f "$REPO/scripts/cloud/compose.cloud-eval.yaml")
@@ -152,15 +157,15 @@ secrets() {  # the .env of deploy\demo\demo.ps1 init (the local eval stack's), w
 }
 
 compose() {  # compose <project> <as-of> <model> <run name> <docker compose args>...
-  install -d -m 777 "$W/out/trace" "$W/crossenc"
-  EVAL_AS_OF_DATE=$2 EVAL_LLM_MODEL=$3 EVAL_RUN_NAME=$4 TRACE_DIR="$W/out/trace" CROSSENC_DIR="$W/crossenc" \
+  install -d -m 777 "$OUTDIR/trace" "$W/crossenc"
+  EVAL_AS_OF_DATE=$2 EVAL_LLM_MODEL=$3 EVAL_RUN_NAME=$4 TRACE_DIR="$OUTDIR/trace" CROSSENC_DIR="$W/crossenc" \
     DEMO_BACKEND_IMAGE=$IMAGE DEMO_FRONTEND_IMAGE=unused \
     docker compose --project-directory "$REPO" -p "$1" "${FILES[@]}" "${@:5}"
 }
 
 in_stack() {  # in_stack <project> <command>...: the backend image on the API's network, as root
   docker run --rm --network "container:$1-api-1" --user 0 --env-file "$W/.env" -v "$REPO:/src:ro" \
-    -v "$W/private:/private:ro" -v "$W/out:/out" -e PYTHONPATH=/src -e PYTHONDONTWRITEBYTECODE=1 -w /src \
+    -v "$W/private:/private:ro" -v "$OUTDIR:/out" -e PYTHONPATH=/src -e PYTHONDONTWRITEBYTECODE=1 -w /src \
     --entrypoint python "$IMAGE" "${@:2}"
 }
 
@@ -371,6 +376,60 @@ sys.exit(f"reference dates {sorted(dates)}: only 2026-12-15 and 2027-01-15 run" 
   echo "now: vm.sh seal $4 (to the test team), then copy $W/heldout-public.txt and the sealed file"
 }
 
+heldout6() {  # held-out v6, typed without diacritics: each configuration on both dates, once per
+  # job. Its answers and traces stay in out-v6/: seal leaves them out, seal6 seals them alone.
+  local book=$W/private/heldout_v6.xlsx set=/out/heldout_v6.yaml job spec name kv d settings
+  local specs=("${@:4}") files
+  job=$(cat "$W/job" 2> /dev/null || echo 1)
+  [ ! -e "$W/v6.done.j$job" ] || { echo "held-out v6 ran in job $job already"; exit 1; }
+  [[ "${2:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "give the workbook's sha256, from docs/eval/heldout-v6.lock"; exit 1; }
+  [[ "${3:-}" =~ ^[1-9][0-9]*$ ]] || { echo "give the number of items, from docs/eval/heldout-v6.lock"; exit 1; }
+  [ "${#specs[@]}" -gt 0 ] || { echo "give the configurations: <name>=<model>[,KEY=VALUE]..."; exit 1; }
+  for spec in "${specs[@]}"; do
+    IFS=, read -ra settings <<< "${spec#*=}"
+    for kv in "${settings[@]:1}"; do
+      grep -qx "${kv%%=*}" <<< "$FLAGS" || { echo "$spec: ${kv%%=*} is not a setting of $OVERLAY"; exit 1; }
+    done
+  done
+  docker inspect eaka-cv3-api-1 > /dev/null 2>&1 || { echo "run stack cv3 first"; exit 1; }
+  OUTDIR=$W/out-v6
+  install -d -m 700 "$W/private" "$OUTDIR"
+  if [ ! -f "$OUTDIR/heldout_v6.yaml" ]; then  # job 2, or a run stopped after the import, skips this
+    if [ ! -f "$book" ]; then
+      [ -f "${1:-}" ] || { echo "give the workbook the owner encrypted to this VM's key"; exit 1; }
+      age -d -i "$W/vm.key" -o "$book" "$1"
+      rm -f "$1"
+    fi
+    echo "$2  $book" | sha256sum -c --quiet - || { rm -f "$book"; echo "not the workbook the lock names"; exit 1; }
+    in_stack eaka-cv3 /src/scripts/eval/corpus_v3_dev.py import /private/heldout_v6.xlsx "$set" --id-prefix HO6- --count "$3"
+    in_stack eaka-cv3 -c 'import sys, yaml
+dates = {i["as_of"] for i in yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["items"]}
+sys.exit(f"reference dates {sorted(dates)}: only 2026-12-15 and 2027-01-15 run" if dates - {"2026-12-15", "2027-01-15"} else 0)' "$set"
+  fi
+  local runs=()
+  for spec in "${specs[@]}"; do
+    name=v6-${spec%%=*}_j$job files=()
+    IFS=, read -ra settings <<< "${spec#*=}"
+    for d in 2026-12-15 2027-01-15; do
+      SET=$set run_one cv3 "$d" "$name" "${settings[@]}"
+      files+=("/out/cv3-$name-$d.json")
+    done
+    runs+=("${spec%%=*}=$(IFS=,; echo "${files[*]}")")
+  done
+  {
+    echo "held-out v6, job $job, $(date -u '+%F %H:%M UTC'), workbook sha256 $2"
+    in_stack eaka-cv3 /src/scripts/eval/corpus_v3_dev.py grade "$set" "${runs[@]}" --out "/out/graded-j$job.json"
+  } | tee -a "$W/v6-public.txt"  # ids and counts only: for the report
+  touch "$W/v6.done.j$job"
+}
+
+seal6() {
+  [[ "$1" =~ ^age1[0-9a-z]{58}$ ]] || { echo "give the owner's age public key"; exit 1; }
+  compgen -G "$W/out-v6/*.json" > /dev/null || { echo "no held-out v6 results: run heldout6 first"; exit 1; }
+  tar -czf - -C "$W" out-v6 v6-public.txt | age -r "$1" -o "$W/results-v6.tar.gz.age"
+  sha256sum "$W/results-v6.tar.gz.age"
+}
+
 seal() {
   [[ "$1" =~ ^age1[0-9a-z]{58}$ ]] || { echo "give the owner's age public key"; exit 1; }
   compgen -G "$W/out/*.json" > /dev/null || { echo "no results in $W/out: run batch first"; exit 1; }
@@ -393,6 +452,6 @@ wipe() {
 }
 
 case ${1:-} in
-  setup | models | key | stack | batch | restack | headers | heldout | seal | wipe) "$@" ;;
-  *) sed -n '2,19p' "$0"; exit 1 ;;
+  setup | models | key | stack | batch | restack | headers | heldout | heldout6 | seal | seal6 | wipe) "$@" ;;
+  *) sed -n '2,23p' "$0"; exit 1 ;;
 esac

@@ -1,5 +1,10 @@
 # Project Status
 
+## Rental 4: DEC-062 and held-out v6 -- 2026-12-19
+
+- **Checklist updated:** DEC-062's rule for `nodiac`, held-out v6 in both jobs, 1.8-1.9 h (32,000 CP).
+- **Waiting for the test team:** held-out v6 (about 30 questions, the sha256 and the count), then its lock commit.
+
 ## Session context fixed behind a flag (DEC-063) -- 2026-12-19
 
 - **`RAG_FOLLOW_UP_STRICT_CUES_ENABLED`:** unrelated questions keep their words; real follow-ups are still recognised. Gate 1 passed; it is turned on once the test team's sessions pass gate 2.
