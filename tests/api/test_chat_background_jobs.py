@@ -10,6 +10,7 @@ import asyncio
 import json
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -18,7 +19,18 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.chat.event_stream import stream_key
-from app.models import AuditLog, ChatMessage, ChatSession, Department, User, UserRole
+from app.core.config import Settings
+from app.models import (
+    AuditLog,
+    ChatMessage,
+    ChatSession,
+    Department,
+    Document,
+    DocumentAccessScope,
+    User,
+    UserRole,
+)
+from app.retrieval.models import HybridRetrievalResult
 from app.services.chat_generation_service import sweep_running_answers
 from app.services.grounded_answer_service import GroundedAnswerService
 from tests.api.chat_jobs import InlineChatJobs, install_inline_chat_jobs
@@ -36,6 +48,7 @@ from tests.api.test_chat_streaming import (
     retrieval_result,
     run_async,
 )
+from tests.integration.retrieval_helpers import create_document
 
 pytestmark = [pytest.mark.integration, pytest.mark.streaming_chat_integration]
 
@@ -96,9 +109,10 @@ def install(
     llm: FakeLLMProvider | None = None,
     retrieval: FakeRetrievalService | None = None,
     start: bool = True,
+    settings: Settings | None = None,
 ) -> InlineChatJobs:
     service = GroundedAnswerService(
-        settings=make_settings(llm_stream_heartbeat_seconds=0.05),
+        settings=settings or make_settings(llm_stream_heartbeat_seconds=0.05),
         session_provider=session_factory,
         hybrid_retrieval_service=retrieval or FakeRetrievalService(retrieval_result(hit())),
         llm_provider_factory=lambda: llm or FakeLLMProvider(llm_answer()),
@@ -521,3 +535,110 @@ def test_the_job_reads_permissions_when_it_starts_and_fails_a_locked_account(
 
     answer = run_async(locked_answer())
     assert (answer.status, answer.error_code) == ("FAILED", "CHAT_USER_INACTIVE")
+
+
+def test_suggestions_are_in_message_completed_and_the_snapshot_as_in_the_history(
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    """T10: a refusal's options, with the same fields everywhere; the snapshot, like the history,
+    checks each option's document again. Invented documents."""
+    owner = make_user(role=UserRole.STAFF)
+    other = make_user(role=UserRole.ADMIN)
+
+    async def seed() -> tuple[Document, Document]:
+        async with async_session_factory_for_tests() as session:
+            return (
+                await create_document(
+                    session, "t10-library", uploader=other, title="Nội quy thư viện",
+                    access_scope=DocumentAccessScope.ORGANIZATION,
+                ),
+                await create_document(
+                    session, "t10-parking", uploader=other, title="Quy định gửi xe",
+                    access_scope=DocumentAccessScope.ORGANIZATION,
+                ),
+            )  # fmt: skip
+
+    library, parking = run_async(seed())
+    hits = tuple(
+        replace(
+            hit(text), chunk_id=uuid.UUID(int=900 + n), document_id=d.id, document_title=d.title
+        )
+        for n, (d, text) in enumerate(
+            (
+                (library, "Điều 4. Gia hạn thẻ\nThẻ được gia hạn mỗi năm."),
+                (parking, "3. Thẻ gửi xe\nMỗi người một thẻ."),
+                (library, "Điều 5. Mất thẻ\nBáo thủ thư trong ngày."),
+            )
+        )
+    )
+    settings = make_settings(
+        llm_stream_heartbeat_seconds=0.05,
+        rag_answer_mode="simple",
+        rag_clarify_suggestions_enabled=True,
+    )
+    jobs = install(
+        api_client,
+        async_session_factory_for_tests,
+        settings=settings,
+        llm=FakeLLMProvider(llm_answer(settings.llm_no_answer_sentinel)),
+        retrieval=FakeRetrievalService(
+            HybridRetrievalResult(
+                hits=hits, hit_count=3, requested_top_k=3, semantic_candidate_count=3,
+                keyword_candidate_count=0, fused_candidate_count=3, rrf_k=60,
+                semantic_weight=1.0, keyword_weight=1.0,
+            )
+        ),
+    )  # fmt: skip
+    chat = create_session(async_session_factory_for_tests, owner=owner)
+    headers = make_auth_headers(owner)
+    message_id = parse_sse(
+        api_client.post(
+            f"/api/v1/chat/sessions/{chat.id}/messages/stream",
+            headers=headers,
+            json={"content": "Thẻ thư viện?"},
+        ).text
+    )[0][2]["message_id"]
+    events_url = f"/api/v1/chat/messages/{message_id}/events"
+
+    expected = [
+        {"label": label, "document_title": title, "question": f"Thẻ thư viện: {label}"}
+        for label, title in (
+            ("Gia hạn thẻ", "Nội quy thư viện"),
+            ("Thẻ gửi xe", "Quy định gửi xe"),
+            ("Mất thẻ", "Nội quy thư viện"),
+        )
+    ]
+    completed = next(
+        data
+        for _, name, data in parse_sse(api_client.get(events_url, headers=headers).text)
+        if name == "message.completed"
+    )
+    assert completed["grounding_status"] == "NO_ANSWER"
+    assert completed["suggestions"] == expected
+    history = api_client.get(f"/api/v1/chat/sessions/{chat.id}", headers=headers).json()
+    answer = next(m for m in history["data"]["messages"] if m["role"] == "ASSISTANT")
+    assert answer["suggestions"] == expected
+
+    async def expire() -> None:
+        async with jobs.redis() as redis:
+            await redis.delete(stream_key(message_id))
+
+    def snapshot_suggestions() -> object:
+        events = parse_sse(api_client.get(events_url, headers=headers).text)
+        assert [name for _, name, _ in events] == ["snapshot"]
+        return events[0][2]["message"]["suggestions"]
+
+    run_async(expire())
+    assert snapshot_suggestions() == expected
+
+    async def make_parking_private() -> None:
+        async with async_session_factory_for_tests() as session:
+            document = await session.get(Document, parking.id)
+            document.access_scope = DocumentAccessScope.PRIVATE
+            await session.commit()
+
+    run_async(make_parking_private())
+    assert snapshot_suggestions() == [expected[0], expected[2]]
