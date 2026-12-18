@@ -5,6 +5,7 @@
 
 Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the UI, the analyses, T10. The pilot stack is not upgraded before T13 (2026-12-26).
 
+- **T23 moves for the owner (DEC-060):** DONE (PR): one moved citation in 44 dev runs; the owner decides the flag before T13.
 - **Upload body limit (BR-19, second part):** DONE (PR). Reaches the pilot at T13.
 - **BR-18, own rating in the history:** DONE (PR), backend. The UI sets the buttons from `my_feedback`.
 - **T10, clarifying questions:** DESIGNED (PR), `docs/design/clarifying-questions.md`. No code yet.

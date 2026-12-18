@@ -41,6 +41,18 @@ Of the 3 moved, one was cited wrongly and is now right. The other two are one ru
 - No draft's outcome changes, and no item's grade changes.
 - The fault is rare on dev, so this replay shows that the flag does no harm there, not how much it helps in use.
 
+## Every moved citation, for the owner (DEC-060, 2026-12-19)
+
+`replay_claims.py --rules --fix rag_claim_source_rebind_enabled` now lists each moved citation in `moved_citations`, as `<item>#<draft> SOURCE_a p.N -> SOURCE_b p.M, same|other document (<draft outcome>)`, with no text. Run on **every dev run with traces: 44 runs** (rentals 1, 2 and 3, and 2026-12-13; corpus v3 dev and `repro_hv4_dev`), 2,002 items and 2,254 drafts, today's defaults otherwise:
+
+| Item | Moved | Same document | Drafts | Draft outcome | Runs |
+|---|---|---|---|---|---|
+| DEV3-080 | `SOURCE_2` p.1-2 -> `SOURCE_3` p.2 | yes | 4 | answered | rental 3, variants `a` and `v9a`, both jobs |
+
+- This is the ND-IT-001 claim above: from the purpose-and-scope chunk to the table that holds it.
+- The 4 drafts are graded wrong with the flag and without it, for a part the move does not touch. No item's grade changes and no draft's outcome changes. Rentals 1 and 2 add 10 runs and no move.
+- **For the owner's reading:** the claims and the sources of the 4 drafts are in `C:\dev\eaka-private\t23\moves-detail.json`. The decision to turn the flag on comes before T13. Rental 4's traces get the same replay (`rental-4-checklist.md`).
+
 ## Not fixed
 
 - **A claim that no retrieved source holds** keeps its citation and its label. A limit on the coverage alone was tried: at 0.2 it marks 0 of 303 recorded claims, but finds only 22% of the claims whose true source was taken away. At 0.3 it finds 61% and marks 3 right claims. It is not built.

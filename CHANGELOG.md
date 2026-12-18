@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Every citation the rebind moves, listed for the owner (T23, DEC-060) -- 2026-12-19
+
+- **Added:** `replay_claims.py --rules` lists each moved citation by item, labels and pages (`moved_citations`), with no text.
+- **Measured:** 44 dev runs, 2,254 drafts: one claim moved (DEV3-080, page 1-2 to page 2 of the same document), in 4 drafts; no grade changes. The flag stays off until the owner has read them.
+
 ### A file of exactly the upload limit can be uploaded (BR-19) -- 2026-12-19
 
 - **Fixed:** the API's body limit is never below `MAX_UPLOAD_SIZE_MB` plus 1 MiB for the multipart around the file, and nginx's `client_max_body_size` is 26m. Before, a file within about 1 KB of 25 MB got `413 REQUEST_TOO_LARGE`.
