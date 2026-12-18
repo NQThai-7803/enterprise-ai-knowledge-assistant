@@ -11,7 +11,7 @@
 | Permissions | `/documents/:id/permissions` | direct permissions APIs | Admin | Grant/revoke with confirmation. |
 | Users | `/users` | `/users` | Admin | Create/edit/activate/deactivate. |
 | Departments | `/departments` | `/departments` | Admin | Create/edit list. |
-| Feedback | `/feedback` | `/feedback` | Admin, Manager | Report list; chat has answer feedback buttons. |
+| Feedback | `/feedback` | `/feedback` | Admin, Manager | Report list; chat has answer feedback buttons with an optional note. |
 | Audit logs | `/audit-logs` | `/audit-logs` | Admin | Dense safe metadata display. |
 | System status | `/system` | health endpoints, `/admin/system` | Admin | Shows real available status; provider status unavailable unless backend exposes it. |
 | Profile | `/profile` | current auth state | Authenticated | No token display. |
