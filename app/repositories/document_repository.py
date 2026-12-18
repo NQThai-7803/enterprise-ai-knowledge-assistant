@@ -160,6 +160,20 @@ async def get_accessible_by_id(
     return await session.scalar(statement)
 
 
+async def accessible_titles_by_id(
+    session: AsyncSession, *, document_ids: set[UUID], current_user: User
+) -> dict[UUID, str]:
+    """T10: the current title of each document the user may read now; the others are left out."""
+    if not document_ids:
+        return {}
+    rows = await session.execute(
+        select(Document.id, Document.title).where(
+            Document.id.in_(document_ids), build_accessible_document_filter(current_user)
+        )
+    )
+    return {row.id: row.title for row in rows}
+
+
 async def get_by_id_including_deleted(
     session: AsyncSession,
     document_id: UUID,

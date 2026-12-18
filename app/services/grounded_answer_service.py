@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.audit import AuditEventType, AuditTargetType
 from app.chat.answer_completeness import completeness_gaps, takes_retry
+from app.chat.clarify_suggestions import clarify_suggestions
 from app.chat.context_builder import select_context_for_prompt
 from app.chat.conversation_context_builder import ConversationContext, ConversationContextBuilder
 from app.chat.models import ChatAnswerResult, GroundingStatus
@@ -105,6 +106,7 @@ from app.observability.metrics import (
     BRANCH_SIMPLE_CLAIM_IRRELEVANT,
     BRANCH_SIMPLE_CLAIM_REBOUND,
     BRANCH_SIMPLE_CLAIM_UNBOUND,
+    BRANCH_SIMPLE_CLARIFY_SUGGESTIONS,
     BRANCH_SIMPLE_COMPLETENESS_RETRY,
     BRANCH_SIMPLE_COMPLETENESS_USED,
     BRANCH_SIMPLE_QUESTION_DIACRITICS,
@@ -621,6 +623,8 @@ class _AnswerDraft:
     # (deterministic route before any LLM), repair_<builder> (deterministic after the LLM),
     # llm_legacy, llm_simple, or refusal_gate (NO_ANSWER before any LLM call).
     route: str | None = None
+    # T10: on a simple-path refusal, sections to ask about instead (clarify_suggestions).
+    suggestions: tuple[dict[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1505,6 +1509,7 @@ class GroundedAnswerService:
         the reason, else NO_ANSWER. No deterministic route, no low-alignment
         filter, no completeness or responsiveness check, no repair after the LLM."""
         hits: tuple[HybridRetrievalHit, ...] = ()
+        ranked: tuple[HybridRetrievalHit, ...] = ()
         facts: dict[UUID, VersionFacts] = {}
         if _should_retrieve_internal_context(self.settings):
             retrieve = partial(
@@ -1562,8 +1567,9 @@ class GroundedAnswerService:
         source_registry = build_prompt_source_registry(
             context_items=selected.items, max_sources=self.settings.rag_simple_prompt_sources
         )
+        refuse = partial(self._simple_no_answer, ranked=ranked, question=grounding_question)
         if not source_registry.sources:
-            return self._simple_no_answer("no_sources")
+            return refuse("no_sources")
         if facts:
             source_registry = _with_version_notes(
                 source_registry, facts, as_of=retrieval_as_of()[0]
@@ -1623,7 +1629,7 @@ class GroundedAnswerService:
                     short=short,
                     parts=parts,
                 )
-            return self._simple_no_answer(reason, selected_chunk_count=len(source_registry.sources))
+            return refuse(reason, selected_chunk_count=len(source_registry.sources))
         except LLMError as exc:
             logger.error(
                 "LLM operation failed during grounded answer generation.",
@@ -1635,7 +1641,7 @@ class GroundedAnswerService:
             )
             raise _map_llm_error(exc) from exc
         except _PromptGuardStopError:
-            return self._simple_no_answer("no_sources")
+            return refuse("no_sources")
         finally:
             close_provider = getattr(provider, "aclose", None)
             if self.close_llm_provider_after_generate and close_provider is not None:
@@ -1924,15 +1930,30 @@ class GroundedAnswerService:
             )
         return draft if content == draft.content else replace(draft, content=content)
 
-    def _simple_no_answer(self, reason: str, *, selected_chunk_count: int = 0) -> _AnswerDraft:
+    def _simple_no_answer(
+        self,
+        reason: str,
+        *,
+        selected_chunk_count: int = 0,
+        ranked: tuple[HybridRetrievalHit, ...] = (),
+        question: str = "",
+    ) -> _AnswerDraft:
         GLOBAL_METRICS.record_answer_branch(f"simple_no_answer_{reason}")
         if self.settings.rag_diagnostics_enabled:
             _log_no_answer_diagnostics(reason=f"simple_{reason}")
+        suggestions = (
+            clarify_suggestions(ranked, question=question)
+            if self.settings.rag_clarify_suggestions_enabled
+            else ()
+        )
+        if suggestions:
+            GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_CLARIFY_SUGGESTIONS)
         return replace(
             _no_answer_draft(
                 self.settings.chat_no_answer_message, selected_chunk_count=selected_chunk_count
             ),
             route="refusal_gate" if reason == "no_sources" else "llm_simple",
+            suggestions=suggestions,
         )
 
     async def _compound_draft_with_claim_repair(
@@ -3349,6 +3370,7 @@ class GroundedAnswerService:
                         question=question,
                         cited_only=self.settings.rag_uncited_unverified_enabled,
                     ),
+                    suggestions=list(draft.suggestions) or None,
                 )
                 flush = getattr(session, "flush", None)
                 if flush is not None:
@@ -3446,6 +3468,7 @@ class GroundedAnswerService:
                     question=question,
                     cited_only=self.settings.rag_uncited_unverified_enabled,
                 )
+                assistant_message.suggestions = list(draft.suggestions) or None
                 assistant_message.status = ChatMessageStatus.COMPLETED.value
                 user_message.status = ChatMessageStatus.COMPLETED.value
                 await session.flush()

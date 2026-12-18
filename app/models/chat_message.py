@@ -90,6 +90,9 @@ class ChatMessage(Base):
     # BR-3: the answer cut into verified / unverified sentences with their citation numbers;
     # NULL on user messages, NO_ANSWER messages and rows stored before revision 20261120_0014.
     segments: Mapped[list[dict[str, object]] | None] = mapped_column(JSONB, nullable=True)
+    # T10 (revision 20261219_0017): on a refusal, the sections offered instead, each with its
+    # label, question, document_id and document_title; NULL otherwise.
+    suggestions: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

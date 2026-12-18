@@ -818,3 +818,11 @@ Owner dán nguyên khối này sang phiên backend:
   - không có khoá `reason` và `rating` đổi: ghi chú thành `null`, vì ghi chú cũ nói về đánh giá cũ;
   - `"reason": null`: xoá ghi chú.
 - **Cần ở giao diện:** khi tải phiên, đặt trạng thái hai nút theo `my_feedback`. Bấm lại cùng nút thì **đừng gửi** khoá `reason`.
+
+### GỬI PHIÊN UI — T10 (gợi ý mục sau câu từ chối)
+
+- **Trạng thái:** backend xong, sau cờ `RAG_CLARIFY_SUGGESTIONS_ENABLED` (mặc định tắt, DEC-064). Chưa bật ở đâu cả.
+- **Dữ liệu:** tin ASSISTANT có `grounding_status = NO_ANSWER` có thể có `suggestions`: `[{ "label", "document_title", "question" }]`, từ 2 đến 4 phần tử; các trường hợp khác là `null`. Có ở `GET /chat/sessions/{id}`, ở câu trả lời của `POST .../messages`, ở sự kiện SSE `message.completed` và ở snapshot của BR-17.
+- **Hiển thị:** dưới câu từ chối, câu "Mình chưa tìm thấy câu trả lời. Bạn có muốn hỏi về một trong các mục này không?", rồi mỗi mục một nút `label · document_title`. `label` là chữ lấy từ tài liệu: hiện dạng văn bản thường, không render HTML hay markdown.
+- **Bấm một nút:** gửi `question` như một tin nhắn thường. Không có endpoint mới.
+- **Không được** nói hay gợi ý rằng còn tài liệu khác mà người dùng không xem được.

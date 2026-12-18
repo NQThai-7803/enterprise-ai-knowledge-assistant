@@ -15,6 +15,7 @@ from app.models import (
     ChatMessage,
     ChatMessageRole,
     ChatSession,
+    Document,
     DocumentAccessScope,
     MessageCitation,
     User,
@@ -1118,3 +1119,70 @@ def test_create_session_does_not_create_messages(
             assert total == 0
 
     run_async(scenario())
+
+
+def test_reload_shows_only_suggestions_whose_document_the_viewer_may_read(
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    """T10: each option's document is checked again on reload, as citations are."""
+    viewer = make_user(role=UserRole.STAFF)
+    other = make_user(role=UserRole.ADMIN)
+    chat = create_session(async_session_factory_for_tests, owner=viewer)
+
+    async def seed() -> tuple[uuid.UUID, ...]:
+        async with async_session_factory_for_tests() as session:
+            shared = await create_document(
+                session, "t10-shared", uploader=other, title="Shared rules",
+                access_scope=DocumentAccessScope.ORGANIZATION,
+            )  # fmt: skip
+            private = await create_document(session, "t10-private", uploader=other)
+            later = await create_document(
+                session, "t10-later", uploader=other, title="Later deleted",
+                access_scope=DocumentAccessScope.ORGANIZATION,
+            )  # fmt: skip
+            session.add(
+                ChatMessage(
+                    session_id=chat.id,
+                    role=ChatMessageRole.ASSISTANT,
+                    content="No answer",
+                    grounding_status="NO_ANSWER",
+                    suggestions=[
+                        {
+                            "label": f"Section {n}",
+                            "document_id": str(d.id),
+                            "document_title": "Title when answered",
+                            "question": f"Q: Section {n}",
+                        }
+                        for n, d in enumerate((shared, private, later), 1)
+                    ],  # fmt: skip
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await session.commit()
+            return shared.id, private.id, later.id
+
+    _, _, later_id = run_async(seed())
+    url = f"/api/v1/chat/sessions/{chat.id}"
+
+    def suggestions() -> object:
+        response = api_client.get(url, headers=make_auth_headers(viewer))
+        assert response.status_code == 200
+        assert "t10-private" not in response.text and "Section 2" not in response.text
+        return response.json()["data"]["messages"][0]["suggestions"]
+
+    assert suggestions() == [
+        {"label": "Section 1", "document_title": "Shared rules", "question": "Q: Section 1"},
+        {"label": "Section 3", "document_title": "Later deleted", "question": "Q: Section 3"},
+    ]
+
+    async def delete_later() -> None:
+        async with async_session_factory_for_tests() as session:
+            document = await session.get(Document, later_id)
+            document.is_deleted = True
+            await session.commit()
+
+    run_async(delete_later())
+    assert suggestions() is None  # one option left: none are shown

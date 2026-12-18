@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Sections offered after a refusal, behind a flag (T10, DEC-064) -- 2026-12-19
+
+- **Added:** `RAG_CLARIFY_SUGGESTIONS_ENABLED` (default `false`). A simple-path refusal offers 2-4 sections of the retrieved, permitted chunks (`suggestions` on the ASSISTANT message); pressing one sends a normal question. `grounding_status` stays `NO_ANSWER`. No new search or LLM call.
+- **Added:** column `chat_messages.suggestions` (migration `20261219_0017`). On reload, an option whose document the viewer may no longer read is dropped.
+
 ### Every citation the rebind moves, listed for the owner (T23, DEC-060) -- 2026-12-19
 
 - **Added:** `replay_claims.py --rules` lists each moved citation by item, labels and pages (`moved_citations`), with no text.

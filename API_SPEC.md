@@ -613,6 +613,7 @@ Behavior:
 - SYSTEM messages are hidden.
 - Assistant messages include `citations` for the current page, loaded in a batch query.
 - Every message has `status` and `error_code` (BR-17, see "BR-17 message status"): an answer still `PENDING` or `STREAMING` is listed with empty `content`, and its question has the same status.
+- T10 (`RAG_CLARIFY_SUGGESTIONS_ENABLED`, default off): a `NO_ANSWER` ASSISTANT message may have `suggestions`: `[{ "label": string, "document_title": string, "question": string }]`, 2 to 4 sections of the retrieved, permitted chunks the user may ask about instead; `null` otherwise. Pressing one sends its `question` as a normal message. On reload, an option whose document the viewer may no longer read is dropped, the document's current title is shown, and fewer than two left means `null`. `label` is document text (a heading, at most 80 characters): show it as plain text.
 - BR-18: every ASSISTANT message has `my_feedback`, the viewer's own rating: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null }`, or `null` when they gave none. Another user's rating is never returned. USER messages and the answers of `POST .../messages` have `null`.
 - Every message has `grounding_status` (BR-3): `ANSWERED` or `NO_ANSWER` on an ASSISTANT message, as returned when it was sent; `null` on USER messages and on ASSISTANT messages stored before migration `20261120_0013`. The `assistant_message` of `POST .../messages` carries the same field; the stream's `message.completed` already has `grounding_status` at the top level. Example:
 
@@ -814,7 +815,7 @@ TASK-027 deliberately emits the validated final answer as one delta. It does not
 
 `citations.ready` contains only the same safe citation payload shape used by the non-streaming Chat API. It is omitted when there are no citations.
 
-`message.completed` contains the final `message_id`, `session_id`, `content`, `citations`, selected `provider`, selected `model`, optional token `usage`, `grounding_status`, and `retrieved_chunk_count`.
+`message.completed` contains the final `message_id`, `session_id`, `content`, `citations`, selected `provider`, selected `model`, optional token `usage`, `grounding_status`, `retrieved_chunk_count`, `segments`, and `suggestions` (T10, see the chat history).
 
 `stream.error` contains only safe client-facing fields:
 

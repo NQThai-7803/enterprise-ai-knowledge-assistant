@@ -20,12 +20,13 @@ from app.models import User
 from app.repositories import (
     chat_message_repository,
     chat_session_repository,
+    document_repository,
     feedback_repository,
     message_citation_repository,
 )
 from app.repositories.chat_message_repository import VisibleChatMessageRow
 from app.repositories.chat_session_repository import ChatSessionListRow
-from app.schemas.chat import ChatSessionCreate
+from app.schemas.chat import ChatSessionCreate, suggestion_document_ids
 from app.schemas.common import PaginationMeta, build_pagination_meta, calculate_offset
 from app.services.audit_service import AuditContext, AuditService
 
@@ -37,6 +38,7 @@ class ChatSessionDetailData:
     citations_by_message_id: dict[UUID, tuple[object, ...]]
     message_pagination: PaginationMeta
     feedback_by_message_id: dict[UUID, tuple[object, str | None]] = field(default_factory=dict)
+    readable_titles: dict[UUID, str] = field(default_factory=dict)  # T10 suggestions
 
 
 class ChatSessionService:
@@ -173,10 +175,16 @@ class ChatSessionService:
             user_id=current_user.id,
             message_ids=tuple(m.id for m in messages if m.role.value == "ASSISTANT"),
         )
+        readable_titles = await document_repository.accessible_titles_by_id(
+            self.session,
+            document_ids=suggestion_document_ids(*(m.suggestions for m in messages)),
+            current_user=current_user,
+        )
         return ChatSessionDetailData(
             chat_session=chat_session,
             messages=messages,
             feedback_by_message_id=feedback_by_message_id,
+            readable_titles=readable_titles,
             citations_by_message_id={
                 message_id: tuple(citations)
                 for message_id, citations in citations_by_message_id.items()
