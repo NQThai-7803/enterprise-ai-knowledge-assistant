@@ -11,11 +11,13 @@ import {
   type LucideIcon,
   UserRound,
   Users,
+  WifiOff,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useMatch, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { clsx } from "clsx";
 import { apiClient } from "../api/client";
 import type { AuthenticatedUser, UserRole } from "../api/types";
 import { initials } from "../lib/format";
@@ -57,7 +59,7 @@ const navGroups: NavGroup[] = [
   {
     title: "Tài khoản",
     items: [
-      { to: "/system", label: "Trạng thái hệ thống", icon: Activity },
+      { to: "/system", label: "Trạng thái hệ thống", icon: Activity, roles: ["ADMIN"] },
       { to: "/profile", label: "Hồ sơ", icon: UserRound },
     ],
   },
@@ -73,16 +75,20 @@ export function AppShell() {
   const navigate = useNavigate();
   const { pushToast } = useToast();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // The chat page fills the viewport and scrolls inside its own columns; the other pages scroll as a whole.
+  const fillsViewport = useMatch("/chat") !== null;
   useAnswerNotifications();
 
   const readyQuery = useQuery({
     queryKey: ["health", "ready"],
     queryFn: apiClient.health.ready,
-    refetchInterval: 30_000,
+    refetchInterval: (query) => (query.state.status === "error" ? 5_000 : 30_000),
+    // Also asks while the browser is offline: otherwise the query pauses and no error ever shows.
+    networkMode: "always",
     retry: 1,
   });
 
-  // D-6: the old top-bar "API ready" badge lives on as a small status dot in the sidebar.
+  // D-6: the old top-bar "API ready" badge lives on as a small status dot in the sidebar, for an Admin only.
   const apiStatus: ApiStatus = readyQuery.isError
     ? { label: "API không phản hồi", dotClassName: "bg-danger" }
     : readyQuery.data?.status === "ready"
@@ -136,19 +142,35 @@ export function AppShell() {
         </div>
       ) : null}
 
-      <div className="min-w-0">
-        <div className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-surface px-4 lg:hidden">
-          <button
-            type="button"
-            className="rounded-token p-2 text-ink transition hover:bg-canvas"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Mở điều hướng"
-          >
-            <Menu className="h-5 w-5" aria-hidden={true} />
-          </button>
-          <Brand />
+      {/* min-h: on a very short viewport (400% zoom) the page scrolls rather than hide the composer. */}
+      <div className={clsx("min-w-0", fillsViewport && "flex h-[100dvh] min-h-[22rem] flex-col overflow-hidden")}>
+        <div className="sticky top-0 z-30 shrink-0 bg-surface">
+          <div className="flex h-14 items-center gap-3 border-b border-border px-4 lg:hidden">
+            <button
+              type="button"
+              className="rounded-token p-2 text-ink transition hover:bg-canvas"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Mở điều hướng"
+            >
+              <Menu className="h-5 w-5" aria-hidden={true} />
+            </button>
+            <Brand />
+          </div>
+          {readyQuery.isError ? (
+            <p
+              role="alert"
+              className="flex items-center justify-center gap-2 border-b border-danger/20 bg-danger/10 px-4 py-2 text-sm text-danger"
+            >
+              <WifiOff className="h-4 w-4 shrink-0" aria-hidden={true} />
+              Mất kết nối tới máy chủ. Hệ thống đang tự thử lại.
+            </p>
+          ) : null}
         </div>
-        <main className="mx-auto max-w-[1500px] px-4 py-6 lg:px-10 lg:py-10">
+        <main
+          className={
+            fillsViewport ? "min-h-0 flex-1 overflow-hidden" : "mx-auto max-w-[1500px] px-4 py-6 lg:px-10 lg:py-10"
+          }
+        >
           <Outlet />
         </main>
       </div>
@@ -236,10 +258,12 @@ function SidebarContent({
 
       <div className="flex-1" />
 
-      <p className="flex items-center gap-2 px-2.5 pb-3 text-xs text-muted">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${apiStatus.dotClassName}`} aria-hidden={true} />
-        {apiStatus.label}
-      </p>
+      {user?.role === "ADMIN" ? (
+        <p className="flex items-center gap-2 px-2.5 pb-3 text-xs text-muted">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${apiStatus.dotClassName}`} aria-hidden={true} />
+          {apiStatus.label}
+        </p>
+      ) : null}
       <div className="flex items-center gap-2.5 border-t border-border/70 px-2.5 pt-3">
         <div
           className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-border/50 text-xs font-semibold text-ink/80"

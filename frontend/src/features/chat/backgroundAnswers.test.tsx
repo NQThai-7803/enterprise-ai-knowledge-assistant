@@ -438,7 +438,7 @@ describe("BR-17 composer", () => {
         if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", [])); // the history has not caught up
         if (path === "/api/v1/chat/sessions/s1/messages/stream") {
           const post = liveStream(init?.signal);
-          post.send("stream.started", { request_id: "r1", session_id: "s1", strategy: "buffer_after_validation", message_id: "a1", user_message_id: "u1" }, "1-0");
+          post.send("stream.started", { request_id: "r1", session_id: "s1", provider: "ollama", model: "test-model:4b", strategy: "buffer_after_validation", message_id: "a1", user_message_id: "u1" }, "1-0");
           return post.response;
         }
         return undefined;
@@ -450,6 +450,7 @@ describe("BR-17 composer", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Dừng" })).toBeEnabled());
     expect(screen.getByText(QUESTION, { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText("Đang tìm trong tài liệu…")).toBeInTheDocument();
+    expect(screen.queryByText(/test-model/)).not.toBeInTheDocument(); // which model answers is not the user's concern
   });
 
   it("409 CHAT_GENERATION_IN_PROGRESS gives the question back and says why, and Send stays locked", async () => {

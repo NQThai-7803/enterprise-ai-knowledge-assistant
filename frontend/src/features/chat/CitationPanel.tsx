@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { ExternalLink } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { Citation, EvidenceSpan } from "../../api/types";
 
 export type ConversationCitation = Citation & {
@@ -8,19 +8,31 @@ export type ConversationCitation = Citation & {
   messageId: string | null;
 };
 
-export function CitationPanel({
-  items,
-  selectedOrder,
-}: {
+// About five lines of the panel: a longer excerpt (or a title past two lines) starts collapsed.
+const LONG_EXCERPT = 180;
+const LONG_TITLE = 70;
+
+interface CitationListProps {
   items: ConversationCitation[];
   selectedOrder: number | null;
-}) {
+}
+
+/** The column beside the conversation. `relative`: or its sr-only text escapes the scroller and lengthens the page. */
+export function CitationPanel(props: CitationListProps) {
   return (
     <aside
       aria-label="Trích dẫn"
-      className="app-scrollbar flex min-h-0 flex-col gap-3.5 overflow-y-auto border-border bg-surface p-5 max-xl:rounded-xl max-xl:border xl:border-l"
+      className="app-scrollbar relative flex min-h-0 flex-col gap-3.5 overflow-y-auto border-l border-border bg-surface p-5"
     >
       <h2 className="text-sm font-semibold">Trích dẫn</h2>
+      <CitationList {...props} />
+    </aside>
+  );
+}
+
+export function CitationList({ items, selectedOrder }: CitationListProps) {
+  return (
+    <>
       {items.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-[13px] text-muted">
           Trích dẫn của câu trả lời sẽ hiện ở đây, kèm đoạn văn gốc.
@@ -28,43 +40,66 @@ export function CitationPanel({
       ) : (
         <p className="text-[13px] text-muted">Bấm vào số trích dẫn trong câu trả lời để xem đoạn văn gốc.</p>
       )}
-      {items.map((citation) => {
-        const selected = selectedOrder === citation.globalOrder;
-        return (
-          <article
-            id={`citation-${citation.globalOrder}`}
-            key={`${citation.messageId ?? "stream"}-${citation.globalOrder}`}
-            className={clsx(
-              "flex flex-col gap-2.5 rounded-xl border p-4",
-              selected ? "slide-in border-accent ring-2 ring-accent/15" : "border-border/70",
-            )}
-          >
-            <p className="font-mono text-xs text-muted">
-              [{citation.globalOrder}] · Trang {citation.page_number}
-            </p>
-            <h3 className="text-sm font-semibold leading-snug text-ink">{citation.document_title}</h3>
-            <p className={clsx("text-[13px] leading-relaxed text-ink/80", !selected && "line-clamp-5")}>
-              <CitationEvidenceText
-                excerpt={citation.excerpt}
-                evidenceText={citation.evidence_text}
-                evidenceSpans={citation.evidence_spans}
-              />
-            </p>
-            <a
-              href={`/documents/${encodeURIComponent(citation.document_id)}/view?page=${citation.page_number}`}
-              target="_blank"
-              // The viewer reads the access token from sessionStorage; only an opener-linked tab gets a copy.
-              rel="opener"
-              className="inline-flex items-center gap-1.5 self-start text-[13px] font-medium text-accent transition hover:text-accent-strong"
-            >
-              Mở tài liệu tại trang {citation.page_number}
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
-              <span className="sr-only">(mở trong tab mới)</span>
-            </a>
-          </article>
-        );
-      })}
-    </aside>
+      {items.map((citation) => (
+        <CitationCard
+          key={`${citation.messageId ?? "stream"}-${citation.globalOrder}`}
+          citation={citation}
+          selected={selectedOrder === citation.globalOrder}
+        />
+      ))}
+    </>
+  );
+}
+
+function CitationCard({ citation, selected }: { citation: ConversationCitation; selected: boolean }) {
+  // The opened citation shows in full until its own button says otherwise.
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const long = citation.excerpt.length > LONG_EXCERPT || citation.document_title.length > LONG_TITLE;
+  const expanded = !long || (choice ?? selected);
+  return (
+    <article
+      id={`citation-${citation.globalOrder}`}
+      className={clsx(
+        "flex flex-col gap-2.5 rounded-xl border p-4",
+        selected ? "slide-in border-accent ring-2 ring-accent/15" : "border-border/70",
+      )}
+    >
+      <p className="font-mono text-xs text-muted">
+        [{citation.globalOrder}] · Trang {citation.page_number}
+      </p>
+      <h3 className={clsx("text-sm font-semibold leading-snug text-ink", !expanded && "line-clamp-2")}>
+        {citation.document_title}
+      </h3>
+      <p className={clsx("text-[13px] leading-relaxed text-ink/80", !expanded && "line-clamp-5")}>
+        <CitationEvidenceText
+          excerpt={citation.excerpt}
+          evidenceText={citation.evidence_text}
+          evidenceSpans={citation.evidence_spans}
+        />
+      </p>
+      {long ? (
+        <button
+          type="button"
+          className="self-start text-[13px] font-medium text-accent underline-offset-2 transition hover:text-accent-strong hover:underline"
+          aria-expanded={expanded}
+          onClick={() => setChoice(!expanded)}
+        >
+          {expanded ? "Thu gọn" : "Xem thêm"}
+          <span className="sr-only"> trích dẫn {citation.globalOrder}</span>
+        </button>
+      ) : null}
+      <a
+        href={`/documents/${encodeURIComponent(citation.document_id)}/view?page=${citation.page_number}`}
+        target="_blank"
+        // The viewer reads the access token from sessionStorage; only an opener-linked tab gets a copy.
+        rel="opener"
+        className="inline-flex items-center gap-1.5 self-start text-[13px] font-medium text-accent transition hover:text-accent-strong"
+      >
+        Mở tài liệu tại trang {citation.page_number}
+        <ExternalLink className="h-3.5 w-3.5" aria-hidden={true} />
+        <span className="sr-only">(mở trong tab mới)</span>
+      </a>
+    </article>
   );
 }
 
