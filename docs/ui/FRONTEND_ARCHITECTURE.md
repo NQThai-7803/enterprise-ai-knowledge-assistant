@@ -22,7 +22,7 @@
 - `features/`: auth, chat, documents, admin, feedback, audit, system, profile.
 - `components/ui`: buttons, fields, badges, panels, states, pagination.
 - `components/motion`: controlled decorative motion primitives.
-- `components/feedback`: toast and error boundary. Toasts sit at the bottom right, clear of page titles, as opaque cards whose text meets WCAG AA in both themes.
+- `components/feedback`: toast and error boundary. Toasts sit at the bottom left as opaque cards whose text meets WCAG AA in both themes. There they cover neither a page title nor the chat's send button. On a phone they span the bottom and cover the composer until closed, or for 5 s (10 s with a button).
 - `components/data`: reusable table wrapper.
 - `api/`: typed client, standard error mapping, SSE parser/client, token storage.
 - `lib/`: config, permissions, formatting.

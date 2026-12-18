@@ -105,9 +105,9 @@ export function ToastProvider({
     <ToastContext.Provider value={value}>
       {children}
 
-      {/* Bottom right, clear of every page title; an opaque card so nothing behind shows through. */}
+      {/* Bottom left: clear of page titles and of the chat composer's send button. Opaque, so nothing shows through. */}
       <div
-        className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3"
+        className="pointer-events-none fixed bottom-4 left-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3"
         aria-live="polite"
         aria-relevant="additions"
       >
