@@ -744,6 +744,7 @@ Production rules:
 - Production rejects wildcard trusted hosts and wildcard CORS origins with credentials.
 - `CORS_ALLOWED_ORIGINS` entries must be http(s) origins only, without path, query, fragment, or credentials.
 - `TRUSTED_HOSTS` entries are hostnames/IPs only; forwarded host headers are not trusted.
+- `MAX_REQUEST_BODY_BYTES` is the API's body limit for every request, but never below `MAX_UPLOAD_SIZE_MB` plus 1 MiB (BR-19, 2026-12-19): a multipart body is larger than its file, and a file of exactly the upload limit must reach the upload's own check. Nginx's `client_max_body_size` is 26m for the same reason.
 - LLM API key is required only when the selected enabled provider requires one. The local OpenAI-compatible provider may be used without a key.
 - `API_DOCS_ENABLED=false` disables `/docs`, `/redoc`, and `/openapi.json` while health and API routes stay available.
 
