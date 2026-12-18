@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from app.citations.parser import SOURCE_MARKER_PATTERN
 from app.retrieval.question_analysis import fold_text
@@ -62,6 +63,24 @@ _RELATION_STOP_TERMS = frozenset(
 )
 
 
+_MIN_EVIDENCE_SCORE = 4.0
+
+
+def evidence_page(*, answer: str, marker: str, page_texts: Sequence[tuple[int, str]]) -> int | None:
+    """T23: the page of the chunk that holds the evidence of the marker's claim (the first on a
+    tie); None when no page does, or the chunk's pages are unknown."""
+    claim = _claim_for_marker(answer=answer, marker=marker)
+    best_page, best_score = None, 0.0
+    for page, text in page_texts:
+        score = max(
+            (_evidence_score(claim=claim, candidate=c) for c in _source_candidates(text)),
+            default=0.0,
+        )
+        if score > best_score:
+            best_page, best_score = page, score
+    return best_page if best_score >= _MIN_EVIDENCE_SCORE else None
+
+
 def extract_exact_evidence(
     *,
     answer: str,
@@ -112,7 +131,7 @@ def extract_exact_evidence(
         return None
 
     # Không highlight khi bằng chứng quá yếu.
-    if best_score < 4.0:
+    if best_score < _MIN_EVIDENCE_SCORE:
         return None
 
     exact_value = _exact_value_evidence(

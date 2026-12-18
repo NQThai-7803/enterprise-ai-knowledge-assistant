@@ -126,6 +126,9 @@ class DocumentChunk(Base):
         Uuid, ForeignKey("document_chunks.id", ondelete="CASCADE"), nullable=True
     )
     search_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # T23: where each of page_numbers begins in text (characters); NULL on chunks stored before
+    # revision 20261218_0016 until their document is processed again.
+    page_offsets: Mapped[list[int] | None] = mapped_column(ARRAY(Integer), nullable=True)
 
     document: Mapped[Document] = relationship("Document", back_populates="chunks")
     message_citations: Mapped[list[MessageCitation]] = relationship(

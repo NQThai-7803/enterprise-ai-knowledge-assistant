@@ -1,5 +1,11 @@
 # Project Status
 
+## T23a: a citation shows the page of its evidence -- 2026-12-18
+
+- **The pilot (2026-12-16 to 18) is over, and so is the freeze.** The pilot stack is not upgraded before T13 (the demo build, 2026-12-26).
+- **Fixed:** a chunk over two pages was always cited on its first page. The mapper now shows the page that holds the evidence (`docs/eval/runs/t23-citation-page.md`): on corpus v3 dev, 10 of the 13 citations on such chunks change page.
+- **At T13, after `up`:** run `python -m app.scripts.reprocess_documents --apply` in the API container. The documents already stored have no page offsets and keep the old page until then.
+
 ## Pilot smoke test -- 2026-12-13
 
 - **The owner's smoke test on the 10 pilot accounts:** 10 of 10 logged in and got answers, 0 leaks.

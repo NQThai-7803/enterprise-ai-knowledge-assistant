@@ -911,6 +911,7 @@ Rules:
 - `evidence_text` is optional for backward compatibility; historical citations may omit it.
 - Blank evidence is not persisted.
 - `excerpt` remains the broader server-generated context snapshot.
+- `page_number` is the page that holds the evidence (T23). It is the chunk's first page when no page of the chunk holds enough of it, or when the document was processed before revision `20261218_0016`.
 - BR-14, display only (the chunk text itself is unchanged):
   - in `excerpt` and `evidence_text`, Symbol/Wingdings Private Use Area characters (U+F000-U+F0FF) are shown as `•`;
   - an `excerpt` taken from a chunk that opens inside a word (the previous chunk's token overlap) starts at the next word, after `…`.

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from sqlalchemy import select
@@ -17,6 +17,8 @@ class PermittedCitationSourceRow:
     chunk_id: UUID
     document_id: UUID
     document_title: str
+    # T23: the chunk's (page, text) parts in order; empty when the chunk has no page offsets.
+    page_texts: tuple[tuple[int, str], ...] = field(default=(), repr=False)
 
 
 async def get_permitted_ready_chunks_by_ids(
@@ -33,6 +35,9 @@ async def get_permitted_ready_chunks_by_ids(
             DocumentChunk.id.label("chunk_id"),
             DocumentChunk.document_id.label("document_id"),
             Document.title.label("document_title"),
+            DocumentChunk.text,
+            DocumentChunk.page_numbers,
+            DocumentChunk.page_offsets,
         )
         .join(Document, Document.id == DocumentChunk.document_id)
         .where(
@@ -48,6 +53,20 @@ async def get_permitted_ready_chunks_by_ids(
             chunk_id=row.chunk_id,
             document_id=row.document_id,
             document_title=row.document_title,
+            page_texts=_page_texts(row.text, row.page_numbers, row.page_offsets),
         )
         for row in rows
+    )
+
+
+def _page_texts(
+    text: str, page_numbers: Sequence[int], page_offsets: Sequence[int] | None
+) -> tuple[tuple[int, str], ...]:
+    if page_offsets is None:
+        return ()
+    return tuple(
+        (page, text[start:end])
+        for page, start, end in zip(
+            page_numbers, page_offsets, (*page_offsets[1:], len(text)), strict=True
+        )
     )
