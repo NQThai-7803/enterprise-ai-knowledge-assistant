@@ -114,6 +114,8 @@ export interface DocumentStatusResponse {
   id: string;
   status: DocumentStatus;
   error_message: string | null;
+  /** BR-7 (#151): why a FAILED document failed; null otherwise, and for failures before it. */
+  error_code?: string | null;
   updated_at: string;
 }
 

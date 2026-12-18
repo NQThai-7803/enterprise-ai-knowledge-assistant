@@ -81,7 +81,7 @@ The parser handles:
 - The page shows the share sent, then "Máy chủ đang kiểm tra tệp…" until the answer comes.
 - The upload goes on when the user opens another page of the app; a toast then tells how it ended, with a button that opens the document. Closing or reloading the tab stops it. A logout aborts it (`runningAnswers.openReader()`).
 - The document page asks `GET /documents/{id}/status` every 5 s until processing ends. That API has one status for extraction and embedding, so they are one step (BR-7).
-- A failure shows a Vietnamese cause and what to do next. The API returns fixed English texts and no code, so the page tells the causes apart by their words; the original text is in the tooltip.
+- A failure shows a Vietnamese cause and what to do next, chosen by BR-7's `error_code` (#151): `ENCRYPTED_PDF`, `INVALID_PDF`, `PDF_NO_USABLE_TEXT`, `PDF_PAGE_LIMIT_EXCEEDED`; any other code gets the general text. A document that failed before the code existed has `error_code: null`, so its fixed English text is matched instead. The original text is in the tooltip.
 
 ## Background answers (BR-17)
 

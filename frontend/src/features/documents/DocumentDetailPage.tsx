@@ -84,6 +84,7 @@ export function DocumentDetailPage() {
   const currentStatus = statusQuery.data?.data.status ?? documentItem.status;
   const processing = currentStatus === "UPLOADED" || currentStatus === "PROCESSING";
   const errorMessage = statusQuery.data?.data.error_message ?? null;
+  const failure = failureOf(statusQuery.data?.data.error_code ?? null, errorMessage);
 
   return (
     <div>
@@ -177,7 +178,7 @@ export function DocumentDetailPage() {
           <h2 id="document-processing" className="mb-4 text-[15px] font-semibold">
             Trạng thái xử lý
           </h2>
-          <ProcessingTimeline status={currentStatus} errorMessage={errorMessage} />
+          <ProcessingTimeline status={currentStatus} errorMessage={errorMessage} failureReason={failure.reason} />
           {processing ? (
             <p className="mt-4 text-sm text-ink/80">Bạn có thể rời trang này, hệ thống vẫn xử lý tiếp.</p>
           ) : null}
@@ -187,7 +188,7 @@ export function DocumentDetailPage() {
                 <>
                   <p className="font-medium">Cách làm tiếp</p>
                   <ol className="list-decimal pl-5">
-                    <li>{failureOf(errorMessage).fix}</li>
+                    <li>{failure.fix}</li>
                     <li>Xóa tài liệu này. Nếu còn, hệ thống sẽ báo trùng khi bạn tải lại cùng một tệp.</li>
                     <li>
                       <Link to="/documents/upload" className="font-medium text-accent underline underline-offset-2 hover:text-accent-strong">
@@ -248,30 +249,34 @@ function effectiveText(documentItem: DocumentItem): string {
 
 type StepState = "done" | "active" | "pending" | "failed";
 
-// The status API gives fixed English texts and no code (app/document_processing/errors.py), so the
-// causes a user can act on are told apart by their words. BR-7 asks for a code.
+// The causes a user can act on, by BR-7's error_code (API_SPEC §7). A document that failed before
+// the code existed has none, so its fixed English text (app/document_processing/errors.py) is matched.
 const FAILURES = [
-  { match: /password-protected/i, reason: "Tệp PDF có mật khẩu.", fix: "Bỏ mật khẩu của tệp." },
+  { code: "ENCRYPTED_PDF", match: /password-protected/i, reason: "Tệp PDF có mật khẩu.", fix: "Bỏ mật khẩu của tệp." },
   {
+    code: "INVALID_PDF",
     match: /invalid or corrupted/i,
     reason: "Tệp PDF bị hỏng hoặc không hợp lệ.",
     fix: "Mở thử tệp trên máy. Nếu mở được, lưu lại thành một tệp PDF mới.",
   },
   {
+    code: "PDF_NO_USABLE_TEXT",
     match: /no (usable|extractable) text/i,
     reason: "Không đọc được chữ nào trong tệp.",
     fix: "Nếu là bản quét, quét lại cho rõ nét.",
   },
   {
+    code: "PDF_PAGE_LIMIT_EXCEEDED",
     match: /page count|text exceeds/i,
     reason: "Tài liệu dài hơn mức hệ thống xử lý được.",
     fix: "Tách tài liệu thành nhiều tệp ngắn hơn.",
   },
 ];
 
-function failureOf(message: string | null): { reason: string; fix: string } {
+function failureOf(code: string | null, message: string | null): { reason: string; fix: string } {
   return (
-    FAILURES.find(({ match }) => match.test(message ?? "")) ?? {
+    // With a code, only the code counts: the words may change (API_SPEC §7).
+    FAILURES.find((failure) => (code ? failure.code === code : failure.match.test(message ?? ""))) ?? {
       reason: "Hệ thống chưa xử lý được tệp này.",
       fix: "Mở thử tệp trên máy để chắc là tệp đọc được và không có mật khẩu.",
     }
@@ -279,7 +284,15 @@ function failureOf(message: string | null): { reason: string; fix: string } {
 }
 
 /** Steps derived from status only. Extraction and embedding are one step until BR-7 tells them apart. */
-function ProcessingTimeline({ status, errorMessage }: { status: DocumentStatus; errorMessage: string | null }) {
+function ProcessingTimeline({
+  status,
+  errorMessage,
+  failureReason,
+}: {
+  status: DocumentStatus;
+  errorMessage: string | null;
+  failureReason: string;
+}) {
   const archived = status === "ARCHIVED";
   const finished = status === "READY" || archived;
   const steps: { label: string; note: string; state: StepState; title?: string }[] = [
@@ -287,7 +300,7 @@ function ProcessingTimeline({ status, errorMessage }: { status: DocumentStatus; 
     status === "FAILED"
       ? {
           label: "Trích xuất và tạo embedding không thành công",
-          note: failureOf(errorMessage).reason,
+          note: failureReason,
           state: "failed",
           title: errorMessage ?? undefined, // the server's own words, for whoever looks into it
         }

@@ -79,9 +79,9 @@ describe("DocumentDetailPage", () => {
     expect(screen.queryByText("Người tải lên")).not.toBeInTheDocument();
   });
 
-  const withStatus = (status: DocumentStatus, errorMessage: string | null = null) =>
+  const withStatus = (status: DocumentStatus, errorMessage: string | null = null, errorCode: string | null = null) =>
     vi.mocked(apiClient.documents.status).mockResolvedValue({
-      data: { id: "uuid", status, error_message: errorMessage, updated_at: "2026-11-20T08:00:00Z" },
+      data: { id: "uuid", status, error_message: errorMessage, error_code: errorCode, updated_at: "2026-11-20T08:00:00Z" },
       meta: null,
     });
   const steps = async () =>
@@ -137,6 +137,21 @@ describe("DocumentDetailPage", () => {
       expect(screen.queryByText(message)).not.toBeInTheDocument(); // English: kept in the tooltip
       expect(screen.getByTitle(message)).toBeInTheDocument();
     }
+  });
+
+  // BR-7 (#151): the code decides, whatever the words say; the words are only a fallback without a code.
+  it.each([
+    ["ENCRYPTED_PDF", "Tệp PDF có mật khẩu.", "Bỏ mật khẩu của tệp."],
+    ["INVALID_PDF", "Tệp PDF bị hỏng hoặc không hợp lệ.", /lưu lại thành một tệp PDF mới/],
+    ["PDF_NO_USABLE_TEXT", "Không đọc được chữ nào trong tệp.", /quét lại cho rõ nét/],
+    ["PDF_PAGE_LIMIT_EXCEEDED", "Tài liệu dài hơn mức hệ thống xử lý được.", /Tách tài liệu/],
+    ["EMBEDDING_PROVIDER_UNAVAILABLE", "Hệ thống chưa xử lý được tệp này.", /Mở thử tệp trên máy/],
+  ])("explains a failure by its code (%s)", async (code, reason, fix) => {
+    withStatus("FAILED", "Password-protected PDF files are not supported. (wording that may change)", code);
+    renderPage();
+
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.getByText(fix)).toBeInTheDocument();
   });
 
   it("sends a user who cannot upload to someone who can", async () => {
