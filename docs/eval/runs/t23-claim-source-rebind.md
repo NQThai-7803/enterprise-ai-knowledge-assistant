@@ -11,7 +11,7 @@ In the pilot, an answer had the label "Đã xác minh nguồn" on a claim cited 
 
 `tests/unit/test_claim_source_rebind.py` reproduces 2 and 3 with an invented document. The saved dev drafts have one such claim: ND-IT-001 again, cited to the chunk of pages 1 and 2 (purpose and scope), while the table on page 2 holds it.
 
-## Fix, behind `RAG_CLAIM_SOURCE_REBIND_ENABLED` (default `false`)
+## Fix, behind `RAG_CLAIM_SOURCE_REBIND_ENABLED` (default `true` since 2026-12-18, DEC-060)
 
 - **Measure:** the share of a claim's words and word pairs that the best passage of a source holds, 0 to 1 (`claim_coverage`).
 - **Rule:** a claim is cited to another retrieved source only when all of these hold:
