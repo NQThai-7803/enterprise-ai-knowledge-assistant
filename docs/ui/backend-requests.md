@@ -826,3 +826,14 @@ Owner dán nguyên khối này sang phiên backend:
 - **Hiển thị:** dưới câu từ chối, câu "Mình chưa tìm thấy câu trả lời. Bạn có muốn hỏi về một trong các mục này không?", rồi mỗi mục một nút `label · document_title`. `label` là chữ lấy từ tài liệu: hiện dạng văn bản thường, không render HTML hay markdown.
 - **Bấm một nút:** gửi `question` như một tin nhắn thường. Không có endpoint mới.
 - **Không được** nói hay gợi ý rằng còn tài liệu khác mà người dùng không xem được.
+
+### TRẢ LỜI CHO PHIÊN UI — BR-7 (mã lỗi khi xử lý tài liệu thất bại)
+
+- **Trạng thái:** xong phần `error_code`. Phần `stage` (tách "Đang trích xuất" và "Đang tạo embedding") **chưa làm**.
+- **`GET /documents/{id}/status`:** thêm `error_code`, là `null` trừ khi `status = FAILED`. Tài liệu thất bại trước thay đổi này cũng có `null`. Bảng mã: `API_SPEC.md` §7.
+- **Ba ca owner nêu:**
+  - PDF có mật khẩu: `ENCRYPTED_PDF`. Mã thật là tên này, không phải `DOCUMENT_PDF_ENCRYPTED`.
+  - Hỏng, hoặc không phải PDF: `INVALID_PDF`.
+  - Scan không đọc được, hoặc PDF trắng: `PDF_NO_USABLE_TEXT`.
+- **Thêm:** `PDF_PAGE_LIMIT_EXCEEDED` (quá số trang) và `DOCUMENT_FILE_UNAVAILABLE` (mất tệp đã lưu). Mã khác: báo lỗi chung và cho thử lại.
+- **Cần ở giao diện:** nhận diện nguyên nhân theo `error_code`, đừng theo `error_message`.

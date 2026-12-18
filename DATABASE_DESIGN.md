@@ -254,6 +254,7 @@ The intended permission order `VIEW < EDIT < MANAGE` is not implemented by strin
 | department_id | UUID | Nullable FK to `departments.id`; required only for `DEPARTMENT` scope |
 | uploaded_by | UUID | Required FK to `users.id` |
 | error_message | text | Nullable sanitized processing error message |
+| error_code | varchar(64) | Nullable; why processing failed, as a stable code (BR-7, migration `20261219_0018`); cleared when processing starts again or succeeds |
 | is_deleted | boolean | Required, defaults to false |
 | created_at | timestamptz | Required, server default `now()` |
 | updated_at | timestamptz | Required, server default `now()`, updated by ORM on update |

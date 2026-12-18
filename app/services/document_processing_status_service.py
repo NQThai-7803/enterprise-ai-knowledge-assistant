@@ -47,6 +47,7 @@ class DocumentProcessingStatusService:
             .values(
                 status=DocumentStatus.PROCESSING,
                 error_message=None,
+                error_code=None,
                 updated_at=func.now(),
             )
             .returning(Document.id)
@@ -95,6 +96,7 @@ class DocumentProcessingStatusService:
         self,
         document_id: UUID,
         error_message: str,
+        error_code: str | None = None,
     ) -> bool:
         statement = (
             update(Document)
@@ -112,6 +114,7 @@ class DocumentProcessingStatusService:
             .values(
                 status=DocumentStatus.FAILED,
                 error_message=sanitize_processing_error(error_message),
+                error_code=error_code[:64] if error_code else None,
                 updated_at=func.now(),
             )
             .returning(Document.id)
@@ -132,6 +135,7 @@ class DocumentProcessingStatusService:
             .values(
                 status=DocumentStatus.UPLOADED,
                 error_message=None,
+                error_code=None,
                 updated_at=func.now(),
             )
             .returning(Document.id)

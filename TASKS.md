@@ -8,6 +8,7 @@ Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the U
 - **T23 moves for the owner (DEC-060):** DONE (PR): one moved citation in 44 dev runs; the owner decides the flag before T13.
 - **Upload body limit (BR-19, second part):** DONE (PR). Reaches the pilot at T13.
 - **BR-18, own rating in the history:** DONE (PR), backend. The UI sets the buttons from `my_feedback`.
+- **BR-7, failure codes:** DONE (PR) for `error_code`; `stage` not done.
 - **T10, clarifying questions:** trigger A built behind `RAG_CLARIFY_SUGGESTIONS_ENABLED`, off (DEC-064). Waiting: the team's 32 questions to measure, the UI buttons, the owner's go to turn it on.
 - **Session context (repeated and unrelated questions):** FIXED behind a flag (DEC-063). Gate 1 passed. Waiting: the test team's sessions (`eaka-private/follow-up/sessions_v1.yaml`) for gate 2, then the default goes on.
 - **UI support:** Stop during retrieval works, and 👎 takes a note. CHECKED (PR, docs only).

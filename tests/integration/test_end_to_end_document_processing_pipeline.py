@@ -431,6 +431,7 @@ def test_corrupted_pdf_pipeline_sets_failed(
             rows = await get_chunks(session, document_id)
             assert result["outcome"] == "FAILED"
             assert result["reason"] == "INVALID_PDF"
+            assert document.error_code == "INVALID_PDF"  # BR-7
             assert document.status == DocumentStatus.FAILED
             assert rows == []
             assert "%PDF" not in (document.error_message or "")
@@ -459,6 +460,7 @@ def test_encrypted_pdf_pipeline_sets_failed(
         async with async_session_factory_for_tests() as session:
             document = await get_document(session, document_id)
             assert result["reason"] == "ENCRYPTED_PDF"
+            assert document.error_code == "ENCRYPTED_PDF"  # BR-7
             assert document.status == DocumentStatus.FAILED
             assert document.error_message == "Password-protected PDF files are not supported."
 
@@ -486,6 +488,7 @@ def test_blank_pdf_pipeline_sets_failed(
         async with async_session_factory_for_tests() as session:
             document = await get_document(session, document_id)
             assert result["reason"] == "PDF_NO_USABLE_TEXT"
+            assert document.error_code == "PDF_NO_USABLE_TEXT"  # BR-7
             assert document.status == DocumentStatus.FAILED
 
     run_async(scenario())
@@ -512,6 +515,7 @@ def test_image_only_pdf_pipeline_sets_failed(
         async with async_session_factory_for_tests() as session:
             document = await get_document(session, document_id)
             assert result["reason"] == "PDF_NO_USABLE_TEXT"
+            assert document.error_code == "PDF_NO_USABLE_TEXT"  # BR-7
             assert document.status == DocumentStatus.FAILED
 
     run_async(scenario())
@@ -539,6 +543,7 @@ def test_page_limit_pipeline_sets_failed(
         async with async_session_factory_for_tests() as session:
             document = await get_document(session, document_id)
             assert result["reason"] == "PDF_PAGE_LIMIT_EXCEEDED"
+            assert document.error_code == "PDF_PAGE_LIMIT_EXCEEDED"  # BR-7
             assert document.status == DocumentStatus.FAILED
 
     run_async(scenario())

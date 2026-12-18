@@ -362,6 +362,7 @@ class DocumentProcessingPipeline:
                 )
                 document.status = DocumentStatus.READY
                 document.error_message = None
+                document.error_code = None
                 document.updated_at = datetime.now(UTC)
                 await session.flush()
                 await session.commit()

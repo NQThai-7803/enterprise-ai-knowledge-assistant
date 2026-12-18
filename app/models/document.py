@@ -131,6 +131,9 @@ class Document(Base):
         nullable=False,
     )
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # BR-7 (revision 20261219_0018): why processing failed, as a stable code (ENCRYPTED_PDF,
+    # PDF_NO_USABLE_TEXT, INVALID_PDF, ...); NULL unless status is FAILED.
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_deleted: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

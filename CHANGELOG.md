@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Why a document failed, as a code (BR-7) -- 2026-12-19
+
+- **Added:** `error_code` on `GET /documents/{id}/status` and column `documents.error_code` (migration `20261219_0018`): `ENCRYPTED_PDF`, `INVALID_PDF`, `PDF_NO_USABLE_TEXT`, ... The interface no longer has to read the English message.
+
 ### Sections offered after a refusal, behind a flag (T10, DEC-064) -- 2026-12-19
 
 - **Added:** `RAG_CLARIFY_SUGGESTIONS_ENABLED` (default `false`). A simple-path refusal offers 2-4 sections of the retrieved, permitted chunks (`suggestions` on the ASSISTANT message); pressing one sends a normal question. `grounding_status` stays `NO_ANSWER`. No new search or LLM call.
