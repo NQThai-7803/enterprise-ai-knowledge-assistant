@@ -516,7 +516,7 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await page.keyboard.press(" ");
     await expect(down).toHaveAttribute("aria-pressed", "true");
     await expect(up).toHaveAttribute("aria-pressed", "false");
-    await expect(page.getByRole("textbox", { name: /Chưa đúng ở đâu\?/ })).toBeVisible(); // 👎 still asks for a note
+    await expect(page.getByRole("textbox", { name: /Câu trả lời chưa hữu ích ở điểm nào\?/ })).toBeVisible(); // 👎 still asks for a note
 
     // Icons are graphics, so AA asks 3:1 against the card (WCAG 1.4.11); the text level, 4.5:1, holds too.
     const card = page.locator("article", { has: up });
