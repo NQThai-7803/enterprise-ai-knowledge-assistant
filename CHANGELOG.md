@@ -6,6 +6,62 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Clarifying questions, design only (T10) -- 2026-12-18
+
+- **Documented:** `docs/design/clarifying-questions.md`. After a refusal, offer up to 4 section headings from the permitted chunks already retrieved. No code.
+
+### Analysed, not fixed: repeated and unrelated questions in one session -- 2026-12-18
+
+- **Documented:** `docs/design/session-context-analysis.md`. The follow-up resolver takes "hồ", "hỗ", "hệ", "thêm", "ít" for pronouns and puts the previous question's topic in their place. The proposal is measured on invented questions only.
+
+### Checked for the UI: Stop during retrieval, a note with a rating -- 2026-12-18
+
+- **Documented, no code change** (`docs/ui/backend-requests.md`): an answer can be cancelled while it waits and during retrieval, and the feedback API takes a note with either rating.
+- **For the UI session:** the note's text in #133 names department managers as readers. After T06 only an Admin reads it.
+
+### Rental 4 prepared: L17 and questions without diacritics (T08, T11) -- 2026-12-18
+
+- **Added:** `docs/ops/rental-4-checklist.md`: configurations, the rule fixed before the run, hours (1.6-1.7 h, 32,000 CP), commands and grading.
+- **Added:** `BATCH_SETS` for `vm.sh batch`, with the new set `nodiac`; the default stays `cv3 repro`. The two flags can be set in a `batch` configuration.
+- **Changed:** `cloud-eval.ps1 push` also sends the dev set typed without diacritics.
+
+### Questions typed without diacritics, behind a flag (T07, DEC-061) -- 2026-12-18
+
+- **Added:** `RAG_RESTORE_QUESTION_DIACRITICS_ENABLED`, default `false`. In the simple path, a Vietnamese question typed without diacritics gets them back from the permitted chunks it retrieves, and is retrieved again. No LLM call.
+- **Added:** `scripts/eval/no_diacritics_set.py`, which makes the dev set typed without diacritics.
+- **Measured without the LLM:** items with all their values in the prompt, of 64: 51 with diacritics, 33 without, 50 without and the flag on. About 0.1 s more per such question (`docs/eval/runs/t07-no-diacritics.md`).
+- **Not measured:** the answers. They are in the next GPU rental.
+
+### Operations: restart policy, closing Funnel twice, the leak check on Markdown (T09) -- 2026-12-18
+
+- **Changed:** the demo and pilot stacks take the restart policy of `compose.yaml` (`unless-stopped` for the six long-running containers, `no` for the migration and the seed), so `up` no longer resets it. It applies at the next `up`, which for the pilot is T13.
+- **Fixed:** `pilot-close.ps1` fails no more when Funnel is already closed (`handler does not exist`). `tailscale funnel status` still decides: anything served is an error.
+- **Changed:** `check_no_question_leak.py` also reads the added lines of every `.md` file, except the corpus documents in `eval-data/`.
+
+### A Manager sees feedback counts, not feedback (T06) -- 2026-12-18
+
+- **Changed:** `GET /api/v1/feedback` is for Admin only. A Manager now gets `403 FEEDBACK_REPORT_FORBIDDEN`; until now they read their Department's rows, with user ids and free-text notes.
+- **Added:** `GET /api/v1/feedback/summary`: helpful and not helpful counts of the Manager's own Department (every Department for Admin).
+- **Admin:** the report is unchanged.
+
+### The upload limits, for the upload page (T05, BR-19) -- 2026-12-18
+
+- **Added:** `GET /api/v1/documents/upload-limits`, for Admin and Manager: `max_upload_size_mb` and the file types the upload accepts (`API_SPEC.md` §7). The page no longer needs its own copy of the limit.
+- **No change** to the upload itself.
+
+### A claim is cited to the source that holds it, behind a flag (T23, DEC-060) -- 2026-12-18
+
+- **Added:** `RAG_CLAIM_SOURCE_REBIND_ENABLED`, default `false`. In the simple path, a claim whose cited sources hold less than half of it is cited to the retrieved source that clearly holds more and supports it alone. Only the marker moves.
+- **Why:** the claim validator accepts a source that shares a few words, and reads all cited sources as one, so a cover page could carry the label "Đã xác minh nguồn" (`docs/eval/runs/t23-claim-source-rebind.md`).
+- **Measured offline** on 1,826 saved drafts: 4 citations move, all rightly; no outcome and no grade changes.
+
+### A citation shows the page of its evidence (T23) -- 2026-12-18
+
+- **Fixed:** a citation on a chunk that spans pages showed the chunk's first page. It now shows the page that holds the evidence of the claim.
+- **Added:** `document_chunks.page_offsets` (revision `20261218_0016`), and `python -m app.scripts.reprocess_documents`, which sends the documents stored before it through the pipeline again (it only lists them without `--apply`).
+- **Corpus v3:** 57 of 166 chunks span two pages; 10 of the 13 dev citations on such chunks change page (`docs/eval/runs/t23-citation-page.md`).
+- **No flag:** the prompt, the answer and the validators are unchanged.
+
 ### Pilot smoke test findings recorded -- 2026-12-13
 
 - **Docs:** `docs/ops/pilot-known-limits.md` lists the four wrong answers of the owner's smoke test (SMK-1 to 4: three false refusals, one person answer without the approver) for the analysis after the pilot. No code change; the pilot is unchanged.

@@ -1,6 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { ArrowRight, Plus, Square, Trash2 } from "lucide-react";
+import { ArrowRight, MessagesSquare, Plus, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiClient } from "../../api/client";
@@ -16,12 +16,15 @@ import type {
 } from "../../api/types";
 import { useToast } from "../../components/feedback/ToastProvider";
 import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { Drawer } from "../../components/ui/Drawer";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/State";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { AnswerCard } from "./AnswerCard";
 import type { SendFeedback } from "./AnswerCard";
 import { activeAnswersQuery, chatSessionQuery } from "./backgroundAnswers";
-import { CitationPanel, type ConversationCitation } from "./CitationPanel";
+import { CitationList, CitationPanel, type ConversationCitation } from "./CitationPanel";
 import { useRunningAnswers } from "./runningAnswers";
 import { applyChatStreamEvent, connectingChatStreamState, initialChatStreamState } from "./streamState";
 
@@ -66,6 +69,10 @@ export function ChatPage() {
     null,
   );
   const [sessionToDelete, setSessionToDelete] = useState<ChatSessionSummary | null>(null);
+  // Where a column has no room (the complements of Tailwind's xl and md), a button opens it in a drawer.
+  const citationsInDrawer = useMediaQuery("not all and (min-width: 1280px)");
+  const sessionsInDrawer = useMediaQuery("not all and (min-width: 768px)");
+  const [drawer, setDrawer] = useState<"sessions" | "citations" | null>(null);
 
   const stopReading = useCallback(() => {
     readerRef.current?.controller.abort();
@@ -265,6 +272,9 @@ export function ChatPage() {
 
   const focusCitation = (globalOrder: number) => {
     setSelectedCitation({ sessionId: selectedSessionId, order: globalOrder });
+    if (citationsInDrawer) {
+      setDrawer("citations");
+    }
 
     window.requestAnimationFrame(() => {
       document.getElementById(`citation-${globalOrder}`)?.scrollIntoView({
@@ -337,6 +347,7 @@ export function ChatPage() {
   const startNewSession = async () => {
     const response = await createSessionMutation.mutateAsync("Cuộc trò chuyện mới");
     setActiveSessionId(response.data.id);
+    setDrawer(null);
   };
 
   // Reads one answer's events into the page (a question's POST, or a resume) and keeps the store in step.
@@ -578,7 +589,7 @@ export function ChatPage() {
   // buffer_after_validation: the answer only appears once message.completed arrives, in one piece.
   const streamBlock = (
     <>
-      {streamingActive ? <WaitingLine model={streamState.model} /> : null}
+      {streamingActive ? <WaitingLine /> : null}
       {streamState.status === "completed" && completed !== null ? (
         <AnswerCard
           animate
@@ -613,107 +624,141 @@ export function ChatPage() {
     ? (sessions.find((session) => session.id === selectedSessionId)?.title ?? UNTITLED_SESSION)
     : "Cuộc trò chuyện mới";
 
-  return (
-    <div className="flex flex-col gap-4 xl:-m-10 xl:grid xl:h-[100dvh] xl:grid-cols-[14rem_minmax(0,1fr)_20rem] xl:gap-0">
-      <h1 className="sr-only">Trò chuyện</h1>
+  const sessionList = (
+    <>
+      {sessionsQuery.isLoading ? <LoadingState label="Đang tải danh sách" /> : null}
+      {sessionsQuery.isError ? (
+        <ErrorState
+          title="Không tải được danh sách"
+          error={sessionsQuery.error}
+          onRetry={() => void sessionsQuery.refetch()}
+        />
+      ) : null}
+      {!sessionsQuery.isLoading && !sessionsQuery.isError && sessions.length === 0 ? (
+        <p className="px-2 py-4 text-[13px] text-muted">Chưa có cuộc trò chuyện nào.</p>
+      ) : null}
+      {sessions.map((session) => {
+        const isSelected = selectedSessionId === session.id;
+        const title = session.title ?? UNTITLED_SESSION;
+        const answering = activeAnswer?.session_id === session.id || (streamingActive && isSelected);
+        const deleteDisabled = deleteSessionMutation.isPending || answering;
 
-      <section
-        aria-label="Danh sách cuộc trò chuyện"
-        className="flex min-h-0 flex-col bg-surface max-xl:rounded-xl max-xl:border max-xl:border-border xl:border-r xl:border-border/70"
-      >
-        <div className="flex items-center justify-between gap-2 px-4 py-4">
-          <h2 className="text-sm font-semibold">Cuộc trò chuyện</h2>
-          <button
-            type="button"
-            className="flex h-8 w-8 items-center justify-center rounded-token border border-border/70 text-ink transition hover:bg-canvas disabled:opacity-50"
-            onClick={() => void startNewSession()}
-            disabled={createSessionMutation.isPending}
-            aria-label="Cuộc trò chuyện mới"
-            title="Cuộc trò chuyện mới"
+        return (
+          <div
+            key={session.id}
+            className={clsx(
+              "mb-0.5 flex items-stretch rounded-token text-sm transition",
+              isSelected ? "bg-accent/10" : "hover:bg-canvas",
+            )}
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-        <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-3 max-xl:max-h-64">
-          {sessionsQuery.isLoading ? <LoadingState label="Đang tải danh sách" /> : null}
-          {sessionsQuery.isError ? (
-            <ErrorState
-              title="Không tải được danh sách"
-              error={sessionsQuery.error}
-              onRetry={() => void sessionsQuery.refetch()}
-            />
-          ) : null}
-          {!sessionsQuery.isLoading && !sessionsQuery.isError && sessions.length === 0 ? (
-            <p className="px-2 py-4 text-[13px] text-muted">Chưa có cuộc trò chuyện nào.</p>
-          ) : null}
-          {sessions.map((session) => {
-            const isSelected = selectedSessionId === session.id;
-            const title = session.title ?? UNTITLED_SESSION;
-            const answering = activeAnswer?.session_id === session.id || (streamingActive && isSelected);
-            const deleteDisabled = deleteSessionMutation.isPending || answering;
-
-            return (
-              <div
-                key={session.id}
+            <button
+              type="button"
+              className="min-w-0 flex-1 px-2.5 py-2 text-left"
+              aria-current={isSelected ? "true" : undefined}
+              onClick={() => {
+                setActiveSessionId(session.id);
+                setDrawer(null);
+              }}
+            >
+              <span
                 className={clsx(
-                  "mb-0.5 flex items-stretch rounded-token text-sm transition",
-                  isSelected ? "bg-accent/10" : "hover:bg-canvas",
+                  "block truncate",
+                  isSelected ? "font-medium text-accent-strong" : "text-ink/80",
                 )}
               >
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 px-2.5 py-2 text-left"
-                  aria-current={isSelected ? "true" : undefined}
-                  onClick={() => setActiveSessionId(session.id)}
-                >
-                  <span
-                    className={clsx(
-                      "block truncate",
-                      isSelected ? "font-medium text-accent-strong" : "text-ink/80",
-                    )}
-                  >
-                    {title}
-                  </span>
-                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                    {session.message_count} tin nhắn
-                    {answering ? <Badge tone="accent">Đang trả lời…</Badge> : null}
-                  </span>
-                </button>
+                {title}
+              </span>
+              <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                {session.message_count} tin nhắn
+                {answering ? <Badge tone="accent">Đang trả lời…</Badge> : null}
+              </span>
+            </button>
 
-                <button
-                  type="button"
-                  className="flex w-9 shrink-0 items-center justify-center rounded-token text-muted transition hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
-                  disabled={deleteDisabled}
-                  title={
-                    answering
-                      ? "Dừng câu trả lời đang chạy trước khi xóa cuộc trò chuyện này"
-                      : "Xóa cuộc trò chuyện"
-                  }
-                  aria-label={`Xóa ${title}`}
-                  onClick={() => setSessionToDelete(session)}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+            <button
+              type="button"
+              className="flex w-9 shrink-0 items-center justify-center rounded-token text-muted transition hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={deleteDisabled}
+              title={
+                answering
+                  ? "Dừng câu trả lời đang chạy trước khi xóa cuộc trò chuyện này"
+                  : "Xóa cuộc trò chuyện"
+              }
+              aria-label={`Xóa ${title}`}
+              onClick={() => {
+                setDrawer(null); // the modal drawer would cover the confirmation
+                setSessionToDelete(session);
+              }}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        );
+      })}
+    </>
+  );
+
+  return (
+    <div className="grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)] md:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_20rem]">
+      <h1 className="sr-only">Trò chuyện</h1>
+
+      {sessionsInDrawer ? null : (
+        <section
+          aria-label="Danh sách cuộc trò chuyện"
+          className="flex min-h-0 flex-col border-r border-border/70 bg-surface"
+        >
+          <div className="flex items-center justify-between gap-2 px-4 py-4">
+            <h2 className="text-sm font-semibold">Cuộc trò chuyện</h2>
+            <button
+              type="button"
+              className="flex h-8 w-8 items-center justify-center rounded-token border border-border/70 text-ink transition hover:bg-canvas disabled:opacity-50"
+              onClick={() => void startNewSession()}
+              disabled={createSessionMutation.isPending}
+              aria-label="Cuộc trò chuyện mới"
+              title="Cuộc trò chuyện mới"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="app-scrollbar relative min-h-0 flex-1 overflow-y-auto px-2 pb-3">{sessionList}</div>
+        </section>
+      )}
 
       <section
         aria-label="Cuộc trò chuyện"
-        className="flex h-[75dvh] min-h-[32rem] min-w-0 flex-col overflow-hidden bg-canvas max-xl:rounded-xl max-xl:border max-xl:border-border xl:h-auto xl:min-h-0"
+        className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-canvas"
       >
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-surface px-5 py-4 sm:px-7">
-          <div className="min-w-0">
+        <header className="flex shrink-0 items-center gap-3 border-b border-border/70 bg-surface px-5 py-3 sm:px-7 md:py-4">
+          {sessionsInDrawer ? (
+            <button
+              type="button"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-token border border-border/70 text-ink transition hover:bg-canvas"
+              onClick={() => setDrawer("sessions")}
+              aria-haspopup="dialog"
+              aria-label="Danh sách cuộc trò chuyện"
+              title="Danh sách cuộc trò chuyện"
+            >
+              <MessagesSquare className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : null}
+          <div className="min-w-0 flex-1">
             <h2 className="truncate text-[15px] font-semibold">{sessionTitle}</h2>
-            <p className="text-xs text-muted">Chỉ trả lời từ tài liệu bạn được phép xem</p>
+            <p className="truncate text-xs text-muted">Chỉ trả lời từ tài liệu bạn được phép xem</p>
           </div>
+          {citationsInDrawer ? (
+            <button
+              type="button"
+              className="flex h-10 shrink-0 items-center rounded-token border border-border/70 px-3 text-[13px] font-medium text-ink transition hover:bg-canvas"
+              onClick={() => setDrawer("citations")}
+              aria-haspopup="dialog"
+            >
+              Trích dẫn ({citationView.items.length})
+            </button>
+          ) : null}
         </header>
 
         <div
           ref={messagesContainerRef}
-          className="app-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          className="app-scrollbar relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
           aria-live="polite"
           onScroll={(event) => {
             const container = event.currentTarget;
@@ -854,7 +899,26 @@ export function ChatPage() {
         </form>
       </section>
 
-      <CitationPanel items={citationView.items} selectedOrder={selectedOrder} />
+      {citationsInDrawer ? null : <CitationPanel items={citationView.items} selectedOrder={selectedOrder} />}
+
+      <Drawer open={sessionsInDrawer && drawer === "sessions"} title="Cuộc trò chuyện" onClose={() => setDrawer(null)}>
+        <Button
+          type="button"
+          variant="secondary"
+          className="mb-3 w-full"
+          loading={createSessionMutation.isPending}
+          onClick={() => void startNewSession()}
+          icon={<Plus className="h-4 w-4" aria-hidden="true" />}
+        >
+          Cuộc trò chuyện mới
+        </Button>
+        {sessionList}
+      </Drawer>
+      <Drawer open={citationsInDrawer && drawer === "citations"} title="Trích dẫn" onClose={() => setDrawer(null)}>
+        <div className="flex flex-col gap-3.5">
+          <CitationList items={citationView.items} selectedOrder={selectedOrder} />
+        </div>
+      </Drawer>
 
       <ConfirmDialog
         open={sessionToDelete !== null}
@@ -894,7 +958,7 @@ function HistoryAnswer({
   onFeedback: SendFeedback;
 }) {
   if (isRunning(message.status)) {
-    return <WaitingLine model={null} />;
+    return <WaitingLine />;
   }
   if (message.status === "FAILED") {
     const reason = errorText(message.error_code ?? "CHAT_GENERATION_FAILED", "Không hoàn tất được câu trả lời.");
@@ -919,7 +983,7 @@ function HistoryAnswer({
   );
 }
 
-function WaitingLine({ model }: { model: string | null }) {
+function WaitingLine() {
   // BR-17: while it works the server sends only status events, no partial content: one status line.
   return (
     <div
@@ -930,10 +994,7 @@ function WaitingLine({ model }: { model: string | null }) {
         className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-border border-t-accent"
         aria-hidden="true"
       />
-      <div className="flex min-w-0 flex-col">
-        <span className="text-sm font-medium">Đang tìm trong tài liệu…</span>
-        {model ? <span className="truncate font-mono text-xs text-muted">Mô hình: {model}</span> : null}
-      </div>
+      <span className="text-sm font-medium">Đang tìm trong tài liệu…</span>
     </div>
   );
 }

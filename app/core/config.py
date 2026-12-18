@@ -238,6 +238,12 @@ class Settings(BaseSettings):
     # not just one of them; one the answer repeats from the question must meet every bound of
     # its unit in the cited sources;
     rag_claim_numbers_in_evidence_enabled: bool = False
+    # T23 (2026-12-18, off until measured): in the simple path, a claim whose cited sources hold
+    # less than half of it is cited to the retrieved source that clearly holds more of it;
+    rag_claim_source_rebind_enabled: bool = False
+    # T07 (2026-12-18, off until measured): in the simple path, a Vietnamese question typed without
+    # diacritics takes them from the permitted chunks it finds, then is asked again with them;
+    rag_restore_question_diacritics_enabled: bool = False
     # Việc 10, simple path, measured on a rented GPU (today's behaviour by default):
     # (a) packing: sources in the prompt, and chunks of one document among them
     # (RAG_PROMPT_CHUNK_SELECTION=per_document_3 still allows at least 3);

@@ -103,6 +103,7 @@ def build_document_chunk_rows(
                 chunk_kind=chunk.kind,
                 search_text=chunk.search_text,
                 parent_index=chunk.parent_index,
+                page_offsets=chunk.page_offsets,
             )
         )
     return tuple(rows)

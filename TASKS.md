@@ -1,6 +1,21 @@
 
 # Implementation Tasks
 
+## After the pilot (owner, 2026-12-18)
+
+Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the UI, the analyses, T10. The pilot stack is not upgraded before T13 (2026-12-26).
+
+- **T10, clarifying questions:** DESIGNED (PR), `docs/design/clarifying-questions.md`. No code yet.
+- **Session context (repeated and unrelated questions):** ANALYSED (PR), `docs/design/session-context-analysis.md`. The fix waits for the owner.
+- **UI support:** Stop during retrieval works, and 👎 takes a note. CHECKED (PR, docs only).
+- **T08 + T11, rental 4:** PREPARED (PR), `docs/ops/rental-4-checklist.md`. The owner rents.
+- **T07, questions without diacritics:** code DONE (PR), off (DEC-061). Retrieval is at fault; the answers are measured in the next rental.
+- **T09, operations:** DONE (PR): restart policy, `pilot-close.ps1`, the leak check on `.md`.
+- **T06, feedback for a Manager:** DONE (PR), backend: counts only. The page for the Manager (`GET /feedback/summary`) is the UI session's work; until then it shows an error to a Manager.
+- **T05, upload limits for the page:** DONE (PR), backend. The page reads `GET /documents/upload-limits` in the UI session's work (BR-19).
+- **T23b, a claim cited to the wrong source:** DONE (PR), off (DEC-060). Replay it on the next rental's traces before turning it on.
+- **T23a, the cited page:** DONE (PR). At T13, reprocess the stored documents (`app.scripts.reprocess_documents`).
+
 ## Before the 2026-12-17 freeze (DEC-047, DEC-048) -- 2026-12-04
 
 - **NEXT, in order:**

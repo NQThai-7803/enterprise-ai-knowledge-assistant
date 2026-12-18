@@ -28,13 +28,33 @@
 - `lib/`: config, permissions, formatting.
 - `styles/`: design tokens and global CSS.
 
+## Page layout
+
+The chat page fills the viewport and never scrolls as a whole. Only the session list, the messages and the citation panel scroll, each inside itself. The other pages scroll normally.
+
+- `AppShell` gives the column beside the sidebar `h-[100dvh] overflow-hidden` on `/chat`. `main` takes what the mobile bar and the connection notice leave. Below `min-h-[22rem]` (400% zoom) the page scrolls instead of hiding the composer.
+- **Every scroller needs `relative`.** `sr-only` text is absolutely positioned: in a scroller without `relative` it escapes and lengthens the page. That is what made the chat page scroll during the pilot (768 px of layout, 1555 px of page).
+- Columns by width:
+
+  | Viewport width | Session list | Citations |
+  | --- | --- | --- |
+  | 1280 px and up | column | column |
+  | 768 to 1279 px (1366 px at 125% zoom is 1093) | column | drawer, "Trích dẫn (n)" or a citation number |
+  | below 768 px | drawer | drawer |
+
+- A long excerpt (over 180 characters) or title (over 70) is collapsed, with "Xem thêm" / "Thu gọn". The citation opened from an answer shows in full.
+
+## Connection to the API
+
+`AppShell` asks `/health/ready` every 30 s, and every 5 s while it fails. It also asks while the browser is offline (`networkMode: "always"`). On failure every user sees "Mất kết nối tới máy chủ. Hệ thống đang tự thử lại.", which goes away when the API answers. The status dot in the sidebar and the page `/system` are for Admin only; `/admin/system` refuses the other roles as well.
+
 ## API Client
 
 The frontend uses one typed API client built on `fetch`. It supports:
 
 - Base URL from `VITE_API_BASE_URL`.
 - Bearer access token from session storage.
-- JSON requests and multipart upload.
+- JSON requests and multipart upload. The document upload goes through `XMLHttpRequest`, since `fetch` cannot report progress; headers, the one refresh on a 401 and error reading are the same. It gives up when nothing moves for 120 s, not after a fixed total.
 - Abort signals and request timeouts.
 - Safe standard error parsing into `ApiError`.
 - Request id propagation from backend error envelope or `X-Request-ID` header.
@@ -55,6 +75,14 @@ The parser handles:
 - Terminal event stop.
 - Unknown event names: skipped with a `console.debug` line, never an error, so a backend that adds an event does not break the answer (BR-17).
 
+## Document upload
+
+- The limit is `appConfig.maxUploadSizeMb` (25), the only place it is written. It must match the backend's `max_upload_size_mb` until an API returns it (BR-19). A file over it is refused when chosen; a 413 names it too.
+- The page shows the share sent, then "Máy chủ đang kiểm tra tệp…" until the answer comes.
+- The upload goes on when the user opens another page of the app; a toast then tells how it ended, with a button that opens the document. Closing or reloading the tab stops it. A logout aborts it (`runningAnswers.openReader()`).
+- The document page asks `GET /documents/{id}/status` every 5 s until processing ends. That API has one status for extraction and embedding, so they are one step (BR-7).
+- A failure shows a Vietnamese cause and what to do next. The API returns fixed English texts and no code, so the page tells the causes apart by their words; the original text is in the tooltip.
+
 ## Background answers (BR-17)
 
 Contract: `docs/ui/BR-17-contract.md`, `API_SPEC.md` section 8 ("BR-17 ..."). Since BR-17 the answer runs as a job on the server. The SSE connection only reads its events, so leaving the page no longer stops it.
@@ -62,7 +90,7 @@ Contract: `docs/ui/BR-17-contract.md`, `API_SPEC.md` section 8 ("BR-17 ..."). Si
 ### Status flow
 
 - `POST .../messages/stream?include_status=true` stores the question and an empty answer as `PENDING` before it streams. The events are `stream.started` (with `message_id` and `user_message_id`), `status` (`PENDING`, `STREAMING`), heartbeats, then one `message.delta` with the whole validated answer, `citations.ready`, the last `status`, and one terminal event.
-- The terminal event is `message.completed`, `stream.error` or `stream.cancelled`. While the answer runs there is no partial content, so the page shows one waiting line ("Đang tìm trong tài liệu…").
+- The terminal event is `message.completed`, `stream.error` or `stream.cancelled`. While the answer runs there is no partial content, so the page shows one waiting line ("Đang tìm trong tài liệu…"), without the model's name.
 - In `GET /chat/sessions/{id}` every message has `status` and `error_code`:
   - `PENDING`/`STREAMING`: the waiting line;
   - `FAILED`: an error with the Vietnamese text of `error_code` (`api/errors.ts`);

@@ -2,7 +2,7 @@
 
 usage (repo root, project venv):
   python scripts/eval/question_leak.py build    # needs artifacts/ and docs/eval/; prints counts
-  python scripts/eval/question_leak.py check [--base HEAD | --staged] [--path app]
+  python scripts/eval/question_leak.py check [--base HEAD | --staged] [--path <pathspec> ...]
   python scripts/eval/question_leak.py overlap
   python scripts/eval/question_leak.py scan <folder>   # an artifact about to be uploaded (DEC-039)
   python scripts/eval/question_leak.py add corpus_v3_dev <set.yaml>   # a set kept outside the repo
@@ -72,6 +72,9 @@ EXPECTED_COUNTS = {
 # did not need `build`, which reads the held-out files.
 PRIVATE_SOURCES = ("corpus_v3_dev", "repro_hv4_dev")
 OVERLAP_LIMIT = 0.60
+# What `check` reads: the code and every Markdown file, but not the corpus documents, whose
+# sentences share words with the questions about them.
+CHECKED_PATHS = ("app", "*.md", ":(exclude)eval-data")
 ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 WORD = re.compile(r"\w+")
 
@@ -237,10 +240,10 @@ def find_hits(
     return hits
 
 
-def added_lines(root: Path, base: str, staged: bool, path: str) -> list[tuple[str, int, str]]:
+def added_lines(root: Path, base: str, staged: bool, *paths: str) -> list[tuple[str, int, str]]:
     command = ["git", "-C", str(root), "diff", "--unified=0", "--no-color"]
     command += ["--cached"] if staged else [base]
-    command += ["--", path]
+    command += ["--", *paths]
     diff = subprocess.run(
         command, capture_output=True, text=True, encoding="utf-8", check=True
     ).stdout
@@ -422,7 +425,7 @@ def _add(name: str, source: Path, output: Path = FINGERPRINTS) -> int:
 
 def _check(args: argparse.Namespace) -> int:
     payload = load_fingerprints()
-    lines = added_lines(Path(args.root).resolve(), args.base, args.staged, args.path)
+    lines = added_lines(Path(args.root).resolve(), args.base, args.staged, *args.path)
     hits = find_hits(payload, lines)
     counts = {name: data["count"] for name, data in payload["sources"].items()}
     print(f"checked {len(lines)} added line(s) against {counts}")
@@ -496,7 +499,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     check.add_argument("--root", default=str(ROOT))
     check.add_argument("--base", default="HEAD")
     check.add_argument("--staged", action="store_true")
-    check.add_argument("--path", default="app")
+    check.add_argument("--path", nargs="+", default=CHECKED_PATHS)
     sub.add_parser("overlap")
     add = sub.add_parser("add", help="fingerprint a set kept outside the repository")
     add.add_argument("name")

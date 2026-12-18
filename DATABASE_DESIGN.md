@@ -357,6 +357,7 @@ TASK-014 adds PostgreSQL pgvector storage for processed chunks.
 | token_count | integer | Required, greater than 0 |
 | character_count | integer | Required, greater than 0 |
 | page_numbers | integer[] | Required source pages |
+| page_offsets | integer[] | Optional (T23, revision `20261218_0016`): the character where each of `page_numbers` begins in `text`. NULL on chunks stored before it, until their document is processed again |
 | start_page | integer | Required, greater than 0 |
 | end_page | integer | Required, `>= start_page` |
 | overlap_token_count | integer | Required, `>= 0` |

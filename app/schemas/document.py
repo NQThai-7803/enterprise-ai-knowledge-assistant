@@ -124,6 +124,16 @@ class DocumentStatusResponse(BaseModel):
         return cls.model_validate(document)
 
 
+class DocumentUploadFileType(BaseModel):
+    mime_type: str
+    extensions: list[str]
+
+
+class DocumentUploadLimitsResponse(BaseModel):
+    max_upload_size_mb: int
+    file_types: list[DocumentUploadFileType]
+
+
 class DocumentUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

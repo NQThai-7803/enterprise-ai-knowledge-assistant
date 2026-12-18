@@ -21,6 +21,7 @@ from app.core.exceptions import (
 from app.models import FeedbackRating, User, UserRole
 from app.repositories import feedback_repository
 from app.repositories.feedback_repository import (
+    FeedbackDepartmentCount,
     FeedbackReportFilters,
     FeedbackReportRow,
     FeedbackRow,
@@ -94,6 +95,14 @@ class FeedbackService:
             raise FeedbackOperationFailedError() from exc
         return feedback
 
+    async def department_counts(self, *, current_user: User) -> tuple[FeedbackDepartmentCount, ...]:
+        """T06: all a Manager sees of feedback: their Department's counts, no row, user or note."""
+        if current_user.role not in {UserRole.ADMIN, UserRole.MANAGER}:
+            raise FeedbackReportForbiddenError()
+        if current_user.role == UserRole.MANAGER and current_user.department_id is None:
+            raise FeedbackReportScopeUnavailableError()
+        return await self.repository.count_by_department(self.session, current_user=current_user)
+
     async def list_feedback_report(
         self,
         *,
@@ -106,11 +115,7 @@ class FeedbackService:
         department_id: UUID | None = None,
         user_id: UUID | None = None,
     ) -> FeedbackReportData:
-        if current_user.role == UserRole.STAFF:
-            raise FeedbackReportForbiddenError()
-        if current_user.role == UserRole.MANAGER and current_user.department_id is None:
-            raise FeedbackReportScopeUnavailableError()
-        if current_user.role not in {UserRole.ADMIN, UserRole.MANAGER}:
+        if current_user.role != UserRole.ADMIN:
             raise FeedbackReportForbiddenError()
 
         resolved_page = validate_page(page)

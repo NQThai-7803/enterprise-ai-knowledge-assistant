@@ -1,5 +1,54 @@
 # Project Status
 
+## T10: clarifying questions, design ready -- 2026-12-18
+
+- **Design:** `docs/design/clarifying-questions.md`, with three choices for the owner. It depends on the follow-up resolver being fixed first.
+
+## Session context: cause found, not fixed -- 2026-12-18
+
+- **`follow_up_resolver` mixes the previous question into an unrelated one,** and into the same question asked again (`docs/design/session-context-analysis.md`). No dev set has sessions, so no run showed it.
+- **For the owner:** fix it before T13, behind a flag, or not.
+
+## Rental 4 prepared (T08, T11) -- 2026-12-18
+
+- **Ready:** `docs/ops/rental-4-checklist.md`. Base, L17, questions without diacritics, and both, on three sets and two jobs: about 1.7 h, 32,000 CP.
+- **For the owner before renting:** rule 2 of DEC-026 may fail the diacritics flag only because it answers more. Keep it or change it before the run.
+
+## T07: questions typed without diacritics -- 2026-12-18
+
+- **The layer at fault is retrieval.** On corpus v3 dev with the marks taken off, all the values reach the prompt for 33 of 64 items, against 51. The validators change nothing that matters; generation is not measured.
+- **`RAG_RESTORE_QUESTION_DIACRITICS_ENABLED` (default `false`, DEC-061)** brings it to 50, for about 0.1 s.
+- **Open risk:** about 7% of the words get a wrong mark, and the LLM reads the restored question. The next rental decides.
+
+## T09: operations -- 2026-12-18
+
+- **Restart policy:** `docker compose config` of the demo and of the pilot gives `unless-stopped` for the six long-running containers and `no` for the migration and the seed. No stack was brought up; the pilot gets it at T13. The demo stack now comes back with Docker Desktop too, until `demo.ps1 down`.
+- **`pilot-close.ps1`:** run against a stand-in `tailscale` in four cases. Open and already closed end in `closed`; access denied, and something else still served, fail. Not run against the real Funnel.
+- **Leak check:** now reads `.md` files too. Over the last 60 commits it finds 3 lines, all invented examples in `docs/eval/runs/viec9-verification-replay.md` that share four common words with a question.
+
+## T06: a Manager sees feedback counts only -- 2026-12-18
+
+- **`GET /api/v1/feedback` is Admin only.** A Manager reads `GET /api/v1/feedback/summary`: the helpful and not helpful counts of their own Department, without user ids, times or notes.
+- **The frontend must follow before T13:** the feedback page still calls `/feedback` for a Manager and would show an error (`docs/ui/backend-requests.md`, T06).
+- **Limit:** in a Department with one active user, a count is that person's rating.
+
+## T05: the upload limits API -- 2026-12-18
+
+- **`GET /api/v1/documents/upload-limits`** (Admin and Manager) returns the size limit and the file types the upload enforces. The contract for the UI session is in `docs/ui/backend-requests.md`, BR-19.
+- **Open, not part of T05:** `MAX_REQUEST_BODY_BYTES` and nginx's `client_max_body_size` are also 25 MB, and a multipart body is a little larger than its file, so a file within about 1 KB of the limit still gets `413`.
+
+## T23b: a claim cited to a source that does not hold it -- 2026-12-18
+
+- **Why "Đã xác minh nguồn" was on a cover page:** mostly the page (T23a). The rest is the validator, which accepts a source that shares three words and reads all cited sources as one.
+- **`RAG_CLAIM_SOURCE_REBIND_ENABLED` (default `false`, DEC-060)** moves such a claim's citation to the retrieved source that holds it. Offline, 4 of 1,826 saved drafts move, all rightly, and no grade changes (`docs/eval/runs/t23-claim-source-rebind.md`).
+- **Open:** a claim that no retrieved source holds keeps its label.
+
+## T23a: a citation shows the page of its evidence -- 2026-12-18
+
+- **The pilot (2026-12-16 to 18) is over, and so is the freeze.** The pilot stack is not upgraded before T13 (the demo build, 2026-12-26).
+- **Fixed:** a chunk over two pages was always cited on its first page. The mapper now shows the page that holds the evidence (`docs/eval/runs/t23-citation-page.md`): on corpus v3 dev, 10 of the 13 citations on such chunks change page.
+- **At T13, after `up`:** run `python -m app.scripts.reprocess_documents --apply` in the API container. The documents already stored have no page offsets and keep the old page until then.
+
 ## Pilot smoke test -- 2026-12-13
 
 - **The owner's smoke test on the 10 pilot accounts:** 10 of 10 logged in and got answers, 0 leaks.

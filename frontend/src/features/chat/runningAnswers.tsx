@@ -50,7 +50,7 @@ export class RunningAnswersStore {
     this.answers.delete(messageId);
   }
 
-  /** An AbortController for one SSE reader, aborted by clear(); call the returned release when done. */
+  /** An AbortController for one SSE reader or file upload, aborted by clear(); call the returned release when done. */
   openReader(): { controller: AbortController; release: () => void } {
     const controller = new AbortController();
     this.readers.add(controller);
@@ -71,7 +71,7 @@ export class RunningAnswersStore {
     return this.epoch;
   }
 
-  /** The user changed: close every SSE reader and forget their answers (the jobs go on server-side). */
+  /** The user changed: close every SSE reader and upload, and forget their answers (the jobs go on server-side). */
   clear(): void {
     for (const controller of this.readers) {
       controller.abort();

@@ -1712,3 +1712,26 @@ Each one can still be set to `false`.
     - The check decided 2 of the 1,826 drafts.
   - **Reading:** the rule is met. However, the band rule was written after DEV3-051, on the same drafts, so this 0 is not independent. The check also rarely fires on dev.
 - **Proposal:** turn it on after the pilot, once a fresh run confirms it: the next rental's dev runs, flag on against off (DEC-026), with 0 correct items blocked wrongly. It stays off in the pilot (owner).
+
+## DEC-060 — T23: a claim is cited to the source that holds it, behind a flag (2026-12-18)
+
+**The pilot showed the label "Đã xác minh nguồn" on a claim cited to a cover page.** The main cause is the page shown for a chunk over two pages, fixed without a flag (T23a). The other is in the claim validator, and its fix is behind `RAG_CLAIM_SOURCE_REBIND_ENABLED`, default `false`.
+
+- **The citation moves; the claim is not failed.** The answer's words are right in this case and only its source is wrong, so refusing it would add a false refusal.
+- **The validator is not made stricter.** Its three-word test also accepts right answers in other words. Judging each claim alone, against its own sources, would fail claims in 4 dev items: 3 wrong answers (DEV3-007, 023, 055) and 1 correct one (DEV3-029, in 15 runs). It blocks a correct item, so it is not taken; it is worth another look in phase B.
+- **Limits (own below 0.5, margin 0.2) were chosen on the saved dev drafts:** 3 of 303 recorded citations move by coverage alone (1 wrong one corrected, 2 neutral), and 84% of citations swapped on purpose are found.
+- **Replay:** 1,826 drafts, 4 citations moved, all rightly, no grade changed. The fault is rare on dev.
+- **Turned on only after** a replay on the next rental's fresh traces: every moved citation is read by hand, and none may be wrong.
+- **Left open:** a claim that no retrieved source holds. No limit on the coverage separated those from right claims well enough.
+
+## DEC-061 — T07: a question typed without diacritics gets them back from the chunks it finds, behind a flag (2026-12-18)
+
+**Retrieval is the layer that fails on such questions** (`docs/eval/runs/t07-no-diacritics.md`): all the values reach the prompt for 33 of 64 dev items, against 51 with diacritics. The validators are not the cause.
+
+- **Chosen:** `RAG_RESTORE_QUESTION_DIACRITICS_ENABLED`, default `false`. The marks come from the chunks the bare question retrieves, which are permission-filtered, and from a short list of everyday phrases. Then retrieval runs again. 50 of 64 items, about 0.1 s more, and only for these questions.
+- **Not chosen:**
+  - a second embedding of every chunk without diacritics: 38 of 64, a migration and a full reprocessing;
+  - leaning on the keyword search: 44 of 64, and the LLM still reads the bare question;
+  - the answer LLM as the restorer: it changes words in 28 of 72 questions.
+- **The LLM reads the restored question, not both forms.** About 7% of the words get a wrong mark, so the risk is a wrong answer in place of a refusal.
+- **Turned on only after** the next rental: both jobs, flag on against off, on the dev set typed with and without diacritics, by the rule written before the run (`docs/ops/cloud-eval.md`).

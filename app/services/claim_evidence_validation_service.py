@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
+from app.citations.evidence import _source_candidates
 from app.citations.models import PromptSourceRegistry
 from app.core.config import get_settings
 from app.retrieval.evidence_quality import (
@@ -3442,6 +3443,33 @@ _GROUNDING_PAIR_FILLERS = frozenset(
     {"co", "khong", "duoc", "phai", "la", "va", "cua", "cho", "trong", "theo", "neu", "thi",
      "khi", "nhan", "vien", "cong", "ty"}
 )  # fmt: skip
+
+
+def claim_coverage(*, claim: str, source_text: str) -> float:
+    """T23: how much of a claim one passage of the source holds, 0 to 1: the mean share of the
+    claim's words and of its word pairs, fillers left out, in the best passage."""
+
+    def grams(text: str) -> tuple[set[str], set[str]]:
+        words = re.findall(r"\w+", fold_text(text))
+        pairs = {(a, b) for a, b in zip(words, words[1:], strict=False)}
+        return (
+            {word for word in words if len(word) > 1 and word not in _GROUNDING_PAIR_FILLERS},
+            {f"{a} {b}" for a, b in pairs if not {a, b} <= _GROUNDING_PAIR_FILLERS},
+        )
+
+    wanted = grams(claim)
+    if not all(wanted):
+        return 0.0
+    return max(
+        (
+            sum(len(want & held) / len(want) for want, held in zip(wanted, grams(c), strict=True))
+            / 2
+            for c in _source_candidates(source_text)
+        ),
+        default=0.0,
+    )
+
+
 # v2: the values a claim is checked for: amounts of money, numbers of days, rates.
 _CHECKED_VALUE_UNITS = frozenset({"dong", "ngay", "%"})
 

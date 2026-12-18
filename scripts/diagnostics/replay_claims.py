@@ -272,6 +272,14 @@ async def check(record: Mapping[str, Any], settings: Settings, *, attach: bool =
         markers = parse_citation_markers(text).ordered_unique_markers
     if not markers:
         return Outcome("citation_missing", "citation_missing", True)
+    if settings.rag_claim_source_rebind_enabled:
+        # shortcut: a moved claim's question similarity was not recorded, so it counts as kept.
+        with using(settings), validation.simple_validation(**simple_flags(settings)):
+            text, claims = await gas._simple_rebind_claims(
+                text, claims, question=question, source_registry=registry,
+                validator=validation.ClaimEvidenceValidationService(),
+            )  # fmt: skip
+        markers = parse_citation_markers(text).ordered_unique_markers
     dropped: tuple[str, ...] = ()
     unmeasured = 0
     if settings.rag_simple_claim_relevance_enabled:

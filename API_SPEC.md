@@ -455,6 +455,28 @@ Names (BR-4, option a; `RBAC.md` "BR-4 names in responses"):
 
 Duplicate detection is scoped to the same uploader and checksum where `is_deleted = false`.
 
+### GET `/documents/upload-limits`
+
+BR-19 (T05). The limits `POST /documents/upload` enforces, for the upload page to check a file before it is sent. Requires Admin or Manager, like the upload itself; Staff receives `403 FORBIDDEN`.
+
+```json
+{
+  "data": {
+    "max_upload_size_mb": 25,
+    "file_types": [
+      { "mime_type": "application/pdf", "extensions": [".pdf"] },
+      { "mime_type": "image/png", "extensions": [".png"] },
+      { "mime_type": "image/jpeg", "extensions": [".jpg", ".jpeg"] }
+    ]
+  },
+  "meta": null
+}
+```
+
+- `max_upload_size_mb` is `MAX_UPLOAD_SIZE_MB`; 1 MB = 1,048,576 bytes. A larger file gets `413`.
+- `file_types` is what the server accepts; any other type gets `415`. The upload page offers PDF only (owner), so it keeps the entries it supports and does not offer the rest.
+- The values change only with the server's configuration: cache them for the session.
+
 ### GET `/documents`
 
 Implemented in TASK-010. Requires any active authenticated User.
@@ -911,6 +933,7 @@ Rules:
 - `evidence_text` is optional for backward compatibility; historical citations may omit it.
 - Blank evidence is not persisted.
 - `excerpt` remains the broader server-generated context snapshot.
+- `page_number` is the page that holds the evidence (T23). It is the chunk's first page when no page of the chunk holds enough of it, or when the document was processed before revision `20261218_0016`.
 - BR-14, display only (the chunk text itself is unchanged):
   - in `excerpt` and `evidence_text`, Symbol/Wingdings Private Use Area characters (U+F000-U+F0FF) are shown as `•`;
   - an `excerpt` taken from a chunk that opens inside a word (the previous chunk's token overlap) starts at the next word, after `…`.
@@ -982,7 +1005,7 @@ The upsert response does not expose `user_id`, message content, question text, c
 
 ### GET `/feedback`
 
-Returns a paginated management report for Admin and Manager users.
+Returns a paginated management report. Requires Admin; Manager and Staff receive `403 FEEDBACK_REPORT_FORBIDDEN` (T06: a Manager reads `GET /feedback/summary`).
 
 Query parameters:
 
@@ -991,15 +1014,13 @@ Query parameters:
 - `rating`, optional `HELPFUL` or `NOT_HELPFUL`.
 - `date_from`, optional timezone-aware datetime.
 - `date_to`, optional timezone-aware datetime.
-- `department_id`, optional Admin filter; Manager scope is still restricted to the Manager current Department.
-- `user_id`, optional Admin filter; Manager scope is still restricted to the Manager current Department.
+- `department_id`, optional.
+- `user_id`, optional.
 
 Behavior:
 
 - Admin sees all feedback after filters.
-- Manager sees only feedback submitted by Users whose current `users.department_id` matches the Manager current Department.
-- Manager with no Department receives `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE`.
-- Staff receives `403 FEEDBACK_REPORT_FORBIDDEN` and no partial own rows.
+- Manager and Staff receive `403 FEEDBACK_REPORT_FORBIDDEN` and no partial own rows.
 - Scope and filters are applied in PostgreSQL before `LIMIT/OFFSET` and before `total` is computed.
 - Date filters use `feedback.updated_at`; invalid ranges return `422 FEEDBACK_DATE_RANGE_INVALID`.
 - Sorting is stable: `updated_at DESC, id DESC`.
@@ -1017,7 +1038,9 @@ Response:
       "rating": "HELPFUL",
       "reason": null,
       "created_at": "2026-07-20T00:00:00Z",
-      "updated_at": "2026-07-20T00:00:00Z"
+      "updated_at": "2026-07-20T00:00:00Z",
+      "user_full_name": "Nguyễn Văn A",
+      "department_name": "Nhân sự"
     }
   ],
   "meta": {
@@ -1031,7 +1054,23 @@ Response:
 
 The report does not return Assistant answers, User questions, session titles, Chat history, SYSTEM messages, retrieval query, token usage, prompts, citation excerpts, Document titles, storage keys, or permission metadata.
 
-Names (BR-4, option a): an Admin caller's items also carry `user_full_name` (the submitter) and `department_name` (`null` without a Department). A Manager's items have neither key.
+`user_full_name` is the submitter (BR-4, option a); `department_name` is `null` without a Department.
+
+### GET `/feedback/summary`
+
+T06. Counts only, per Department of the submitter (current `users.department_id`). No query parameters.
+
+```json
+{
+  "data": [{ "department_id": "uuid", "helpful": 12, "not_helpful": 3 }],
+  "meta": null
+}
+```
+
+- Manager: one item, the Manager's own Department, or `[]` when it has no feedback. `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE` without a Department.
+- Admin: one item per Department with feedback; `department_id` is `null` for Users without one.
+- Staff: `403 FEEDBACK_REPORT_FORBIDDEN`.
+- It never returns a User or message id, a time, or a note. There is no date filter on purpose: counts of a short period would show when a single person rated.
 
 ## 10. Audit logs
 

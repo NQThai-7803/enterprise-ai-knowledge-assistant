@@ -21,10 +21,20 @@ class TextChunk:
     kind: str = "TEXT"
     search_text: str | None = None
     parent_index: int | None = None
+    # T23: where each of page_numbers begins in text, so a citation shows the page of its
+    # evidence; None when unknown.
+    page_offsets: tuple[int, ...] | None = None
 
     def __post_init__(self) -> None:
         page_numbers = tuple(self.page_numbers)
         object.__setattr__(self, "page_numbers", page_numbers)
+        if self.page_offsets is not None and (
+            len(self.page_offsets) != len(page_numbers)
+            or self.page_offsets[0] != 0
+            or list(self.page_offsets) != sorted(self.page_offsets)
+        ):
+            msg = "page_offsets must be ordered from 0, one per page."
+            raise ValueError(msg)
         if self.chunk_index < 0:
             msg = "chunk_index must not be negative."
             raise ValueError(msg)

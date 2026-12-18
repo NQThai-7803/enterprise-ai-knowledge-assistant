@@ -25,6 +25,7 @@ class _ChunkSegment:
     page_numbers: tuple[int, ...]
     token_count: int
     is_overlap: bool = False
+    page_offsets: tuple[int, ...] = (0,)  # where each of page_numbers begins in text
 
 
 @dataclass(slots=True)
@@ -242,6 +243,7 @@ class PageAwareTokenChunker:
         tokens = self._encode(overlap_text)
         max_overlap = min(len(tokens), self.overlap_tokens)
         page_numbers = _unique_pages_from_segments(pending_overlap)
+        offsets = _page_offsets(pending_overlap)
         for token_count in range(max_overlap, 0, -1):
             text = self._decode(tokens[-token_count:]).strip()
             if not text:
@@ -251,6 +253,7 @@ class PageAwareTokenChunker:
                 page_numbers=page_numbers,
                 token_count=self._count(text),
                 is_overlap=True,
+                page_offsets=_offsets_in_tail(page_numbers, offsets, overlap_text, text),
             )
             if self._count_segments([segment, first_segment]) <= self.max_tokens:
                 return [segment]
@@ -277,6 +280,9 @@ class PageAwareTokenChunker:
                 page_numbers=page_numbers,
                 token_count=self._count(overlap_text),
                 is_overlap=True,
+                page_offsets=_offsets_in_tail(
+                    page_numbers, _page_offsets(source_segments), source_text, overlap_text
+                ),
             )
         ]
 
@@ -311,6 +317,7 @@ class PageAwareTokenChunker:
             text = _join_segments(draft.segments)
             token_count = self._count(text)
             page_numbers = _unique_pages_from_segments(draft.segments)
+            offsets = _page_offsets(draft.segments)
             chunks.append(
                 TextChunk(
                     chunk_index=chunk_index,
@@ -322,6 +329,7 @@ class PageAwareTokenChunker:
                     end_page=page_numbers[-1],
                     overlap_token_count=0 if chunk_index == 0 else draft.overlap_token_count,
                     content_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                    page_offsets=tuple(offsets[page] for page in page_numbers),
                 )
             )
 
@@ -369,6 +377,27 @@ class PageAwareTokenChunker:
 
 def _join_segments(segments: list[_ChunkSegment]) -> str:
     return _CHUNK_SEPARATOR.join(segment.text for segment in segments if segment.text.strip())
+
+
+def _page_offsets(segments: list[_ChunkSegment]) -> dict[int, int]:
+    """Where each page's text begins in the joined text."""
+    offsets: dict[int, int] = {}
+    position = 0
+    for segment in segments:
+        for page, offset in zip(segment.page_numbers, segment.page_offsets, strict=True):
+            offsets.setdefault(page, position + offset)
+        if segment.text.strip():  # _join_segments leaves blank segments out
+            position += len(segment.text) + len(_CHUNK_SEPARATOR)
+    return offsets
+
+
+def _offsets_in_tail(
+    page_numbers: tuple[int, ...], offsets: dict[int, int], text: str, tail: str
+) -> tuple[int, ...]:
+    """The pages' offsets in the last characters of the text; a page that ends before them
+    begins where the next one does, so its part is empty."""
+    cut = len(text.rstrip()) - len(tail)
+    return tuple(max(0, offsets[page] - cut) for page in page_numbers)
 
 
 def _unique_pages_from_segments(segments: list[_ChunkSegment]) -> tuple[int, ...]:

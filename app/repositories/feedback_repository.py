@@ -51,6 +51,13 @@ class FeedbackReportRow:
     updated_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class FeedbackDepartmentCount:
+    department_id: UUID | None
+    helpful: int
+    not_helpful: int
+
+
 async def get_owned_assistant_message_id(
     session: AsyncSession,
     *,
@@ -167,6 +174,27 @@ async def count_report(
         filters=filters,
     )
     return int(await session.scalar(stmt) or 0)
+
+
+async def count_by_department(
+    session: AsyncSession, *, current_user: User
+) -> tuple[FeedbackDepartmentCount, ...]:
+    stmt = _apply_report_scope_and_filters(
+        select(
+            User.department_id,
+            func.count().filter(Feedback.rating == FeedbackRating.HELPFUL).label("helpful"),
+            func.count().filter(Feedback.rating == FeedbackRating.NOT_HELPFUL).label("not_helpful"),
+        ).select_from(Feedback),
+        current_user=current_user,
+        filters=FeedbackReportFilters(),
+    )
+    rows = await session.execute(stmt.group_by(User.department_id).order_by(User.department_id))
+    return tuple(
+        FeedbackDepartmentCount(
+            department_id=row.department_id, helpful=row.helpful, not_helpful=row.not_helpful
+        )
+        for row in rows
+    )
 
 
 def _apply_report_scope_and_filters(

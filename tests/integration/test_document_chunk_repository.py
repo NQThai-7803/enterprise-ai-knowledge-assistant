@@ -4,18 +4,21 @@ import asyncio
 import hashlib
 import uuid
 from collections.abc import Coroutine
+from dataclasses import replace
 from math import isfinite, sqrt
 from typing import Any
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models import Document, DocumentAccessScope, User, UserRole
+from app.models import Document, DocumentAccessScope, DocumentStatus, User, UserRole
+from app.repositories.citation_source_repository import get_permitted_ready_chunks_by_ids
 from app.repositories.document_chunk_repository import (
     DocumentChunkCreate,
     DocumentChunkRepository,
     _validate_replacement_payload,
 )
+from app.scripts.reprocess_documents import documents_without_page_offsets, requeue
 
 pytestmark = pytest.mark.integration
 
@@ -377,5 +380,48 @@ def test_normal_query_orders_distances_ascending(
             distances = [distance for _chunk, distance in results]
 
             assert distances == sorted(distances)
+
+    run_async(scenario())
+
+
+def test_page_offsets_are_stored_and_old_chunks_are_listed_for_reprocessing(
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+) -> None:
+    """T23: offsets reach the citation's page parts; a document without them is requeued once."""
+
+    async def scenario() -> None:
+        async with async_session_factory_for_tests() as session:
+            spanning = replace(
+                make_chunk(0, text="Trang mot.\n\nTrang hai."), page_numbers=(1, 2), end_page=2
+            )
+            old = await create_document(session)
+            new = await create_document(session)
+            repository = DocumentChunkRepository(session)
+            await repository.replace_for_document(document_id=old.id, chunks=(spanning,))
+            await repository.replace_for_document(
+                document_id=new.id, chunks=(replace(spanning, page_offsets=(0, 12)),)
+            )
+            for document in (old, new):
+                document.status = DocumentStatus.READY
+            await session.commit()
+
+            chunk = (await repository.list_by_document(new.id))[0]
+            admin = await create_user(session)
+            admin.role = UserRole.ADMIN
+            rows = await get_permitted_ready_chunks_by_ids(
+                session, chunk_ids=(chunk.id,), current_user=admin
+            )
+            assert rows[0].page_texts == ((1, "Trang mot.\n\n"), (2, "Trang hai."))
+
+            listed = {row[0]: row[1] for row in await documents_without_page_offsets(session)}
+            assert listed[old.id] is DocumentStatus.READY
+            assert new.id not in listed
+
+            assert not await requeue(session, old.id, DocumentStatus.READY, lambda _: False)
+            await session.refresh(old)
+            assert old.status is DocumentStatus.READY
+            assert await requeue(session, old.id, DocumentStatus.READY, lambda _: True)
+            await session.refresh(old)
+            assert old.status is DocumentStatus.UPLOADED
 
     run_async(scenario())

@@ -404,7 +404,7 @@ Reporting scope:
 
 ```text
 Admin   -> all feedback
-Manager -> feedback submitted by Users in the Manager current Department
+Manager -> counts of the feedback submitted by Users in the Manager current Department (T06)
 Staff   -> report forbidden
 ```
 

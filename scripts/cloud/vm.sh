@@ -6,7 +6,8 @@
 #   vm.sh key                       this VM's age key (tmpfs); prints the public key for push
 #   vm.sh stack <cv3|repro>         eval stack eaka-<set>: image, accounts, corpus
 #   vm.sh batch <rounds> <name=model[,KEY=VALUE]...>...   interleaved rounds, both sets, both dates;
-#                                   KEY: a setting compose.cloud-eval.yaml lists without a value
+#                                   KEY: a setting compose.cloud-eval.yaml lists without a value;
+#                                   BATCH_SETS="cv3 nodiac repro": the sets, "cv3 repro" if unset
 #   vm.sh restack                   DEC-027 job 2 in the same rental: stacks and Ollama rebuilt
 #   vm.sh headers                   phase C, no LLM: retrieval on cv3 and on cv3 ingested again with
 #                                   chunk headers (stack eaka-cv3h, removed after), retrieval_metrics
@@ -201,9 +202,12 @@ print(snapshot_download(sys.argv[1], cache_dir="/crossenc", ignore_patterns=skip
   du -sh "$W/crossenc"
 }
 
-run_one() {  # run_one <cv3|repro> <as-of> <run name> <model> [KEY=VALUE...]
+run_one() {  # run_one <cv3|nodiac|repro> <as-of> <run name> <model> [KEY=VALUE...]
   local p=eaka-$1 set=${SET:-/private/corpus_v3_dev.yaml} kv rc  # SET: held-out v5
-  [ "$1" = repro ] && set=/src/tests/acceptance/repro_hv4_dev_v1.yaml
+  case $1 in
+    repro) set=/src/tests/acceptance/repro_hv4_dev_v1.yaml ;;
+    nodiac) p=eaka-cv3 set=/private/corpus_v3_dev_nodiac.yaml ;;  # cv3 typed without diacritics (T07)
+  esac
   (  # the configuration's settings reach only this compose call
     for kv in "${@:5}"; do export "$kv"; done
     compose "$p" "$2" "$4" "$1-$3" up -d --wait --no-build --no-deps --force-recreate api
@@ -236,8 +240,12 @@ infra_stop() {  # infra_stop <project> <model>: what the API needs, checked from
 }
 
 batch() {  # batch <rounds> <name=model[,KEY=VALUE]...>...: base first, each round in this order
-  local rounds=$1 r spec name kv job settings
+  local rounds=$1 r s spec name kv job settings sets
   shift
+  read -ra sets <<< "${BATCH_SETS:-cv3 repro}"
+  for s in "${sets[@]}"; do
+    [[ "$s" =~ ^(cv3|nodiac|repro)$ ]] || { echo "BATCH_SETS: $s is not cv3, nodiac or repro"; exit 1; }
+  done
   job=$(cat "$W/job" 2> /dev/null || echo 1)
   for spec in "$@"; do  # every configuration checked before the first run
     IFS=, read -ra settings <<< "${spec#*=}"
@@ -253,9 +261,10 @@ batch() {  # batch <rounds> <name=model[,KEY=VALUE]...>...: base first, each rou
     for spec in "$@"; do
       name=${spec%%=*}_j${job}_r$r
       IFS=, read -ra settings <<< "${spec#*=}"
-      run_one cv3 2026-12-15 "$name" "${settings[@]}"
-      run_one cv3 2027-01-15 "$name" "${settings[@]}"
-      run_one repro 2026-12-15 "$name" "${settings[@]}"
+      for s in "${sets[@]}"; do
+        run_one "$s" 2026-12-15 "$name" "${settings[@]}"
+        [ "$s" = repro ] || run_one "$s" 2027-01-15 "$name" "${settings[@]}"
+      done
     done
   done
   ls -l "$W/out"
@@ -385,5 +394,5 @@ wipe() {
 
 case ${1:-} in
   setup | models | key | stack | batch | restack | headers | heldout | seal | wipe) "$@" ;;
-  *) sed -n '2,18p' "$0"; exit 1 ;;
+  *) sed -n '2,19p' "$0"; exit 1 ;;
 esac

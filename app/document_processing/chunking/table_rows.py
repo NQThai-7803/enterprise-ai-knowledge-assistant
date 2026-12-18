@@ -60,6 +60,7 @@ def with_table_row_chunks(
                     kind="TABLE_ROW",
                     search_text=row.search_text,
                     parent_index=parent,
+                    page_offsets=(0,),
                 )
             )
     pages = tuple(sorted({page for chunk in chunks for page in chunk.page_numbers}))
