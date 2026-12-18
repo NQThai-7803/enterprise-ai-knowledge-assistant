@@ -1766,6 +1766,20 @@ Each one can still be set to `false`.
 - **Permission:** only chunks the permission filter let through; on reload each option's document is checked again.
 - **Turning it on** needs the test team's 32 questions (24 vague, 8 the corpus does not answer) and the table under "How to measure": an accepted section among the options for at least 17 of the 24 (70%), 0 options from a document the account may not read.
 - **Checked offline** on corpus v3 dev (recorded top 20 of the v5 day's `final2`): the code gives the design's table (14 of 14 wrong refusals get options with the right document among them; 16 of 16 right refusals get options); 0.4 ms per refusal.
+- **Measured on 2026-12-18, no LLM: failed, so the flag stays off** (owner). Set `mo_ho_t10_v1` of the test team (24 vague questions, 8 the corpus does not answer, staff, 2026-12-15), outside the repository. The retrieval of a throwaway copy of the local corpus v3, at the current defaults, up to where a refusal builds its options; all 13 accounts. A match was fixed before measuring: same document code and same section number; a parent or child section does not count.
+
+  | | Rule as built (first heading) | Every heading of a chunk (the one allowed round) | Pass |
+  |---|---|---|---|
+  | Options from a document the account may not read (416 runs) | 0 | 0 | 0 |
+  | An accepted section among the options | **10 of 24** | **14 of 24** | 17 |
+  | An accepted document among the options | 24 of 24 | 22 of 24 | — |
+  | Questions the corpus does not answer that show options | 8 of 8 | 8 of 8 | reported |
+  | Time to build the options, median / most | 0.37 / 8.2 ms | 0.61 / 2.4 ms | under 20 ms |
+
+  - **Why the first rule misses 14:** in 10 the section asked about is a later heading inside a retrieved chunk (8 in the top 20, 2 below it); 3 offer its parent or child section; in 1 it is crowded out of the four.
+  - **Why every heading still misses 10:** in 7 the section is in the top 20 but earlier headings fill the four places; 2 are below the top 20; 1 offers its parent or child. The four places are then filled from fewer documents, so the accepted document drops from 24 to 22.
+  - **The set is now a dev set:** the round was measured on it. A next round, such as ordering the sections by the question's words, needs a fresh set to be judged. Not built: the round allowed was every heading, and it did not reach 17.
+  - The code is unchanged: every heading was measured on a branch and not kept. A reload's permission query (titles of the options' documents) took 5 to 8 ms (median) and up to 76 ms, on a busy laptop; it runs on `GET`, not on the answer.
 
 ## DEC-062 — Rental 4: the rule for questions without diacritics, and held-out v6 (2026-12-19)
 
