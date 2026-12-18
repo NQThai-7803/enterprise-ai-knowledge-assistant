@@ -630,7 +630,7 @@ describe("answer feedback", () => {
 
     await user.click(await screen.findByRole("button", { name: "Chưa hữu ích" }));
     expect(await screen.findByText("Đã lưu đánh giá")).toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: /Chưa đúng ở đâu\?/ }), "Sai số ngày");
+    await user.type(screen.getByRole("textbox", { name: /Câu trả lời chưa hữu ích ở điểm nào\?/ }), "Sai số ngày");
     await user.click(screen.getByRole("button", { name: "Gửi góp ý" }));
     expect(await screen.findByText("Đã gửi góp ý")).toBeInTheDocument();
     expect(bodies).toEqual([{ rating: "NOT_HELPFUL" }, { rating: "NOT_HELPFUL", reason: "Sai số ngày" }]);
@@ -640,7 +640,7 @@ describe("answer feedback", () => {
     expect(await screen.findByRole("button", { name: "Chưa hữu ích" })).toHaveAttribute("aria-pressed", "true");
 
     // Another rating drops the note sent in this tab too (BR-18), so 👎 opens empty after it.
-    const noteBox = () => screen.queryByRole("textbox", { name: /Chưa đúng ở đâu\?/ });
+    const noteBox = () => screen.queryByRole("textbox", { name: /Câu trả lời chưa hữu ích ở điểm nào\?/ });
     await user.click(screen.getByRole("button", { name: "Hữu ích" }));
     await user.click(screen.getByRole("button", { name: "Chưa hữu ích" }));
     await user.click(screen.getByRole("button", { name: "Bỏ qua" }));
@@ -660,7 +660,7 @@ describe("answer feedback", () => {
   it("shows the saved rating and note after a reload, and keeps the note as the server does", async () => {
     const { user, bodies } = open(() => json({ data: { id: "f1" }, meta: null }), { rating: "NOT_HELPFUL", reason: "Sai số ngày" });
     const notHelpful = await screen.findByRole("button", { name: "Chưa hữu ích" });
-    const noteBox = () => screen.queryByRole("textbox", { name: /Chưa đúng ở đâu\?/ });
+    const noteBox = () => screen.queryByRole("textbox", { name: /Câu trả lời chưa hữu ích ở điểm nào\?/ });
     expect(notHelpful).toHaveAttribute("aria-pressed", "true");
 
     await user.click(notHelpful); // the same rating: nothing to send, the saved note to edit

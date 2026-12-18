@@ -143,7 +143,7 @@ describe("AnswerCard feedback", () => {
   }
   const helpful = () => screen.getByRole("button", { name: "Hữu ích" });
   const notHelpful = () => screen.getByRole("button", { name: "Chưa hữu ích" });
-  const noteBox = () => screen.queryByRole("textbox", { name: /Chưa đúng ở đâu\?/ });
+  const noteBox = () => screen.queryByRole("textbox", { name: /Câu trả lời chưa hữu ích ở điểm nào\?/ });
 
   it("puts two icon buttons, named and titled, right under the answer and before its sources", () => {
     render(<Rated send={vi.fn()} />);

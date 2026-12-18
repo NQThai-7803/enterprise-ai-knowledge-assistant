@@ -284,7 +284,7 @@ function AnswerFeedback({
           }}
         >
           <label htmlFor={noteId} className="text-sm font-medium text-ink">
-            Chưa đúng ở đâu? <span className="font-normal text-muted">(tùy chọn)</span>
+            Câu trả lời chưa hữu ích ở điểm nào? <span className="font-normal text-muted">(tùy chọn)</span>
           </label>
           <TextArea
             id={noteId}

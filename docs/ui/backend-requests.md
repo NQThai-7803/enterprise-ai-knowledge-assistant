@@ -837,6 +837,6 @@ Owner dán nguyên khối này sang phiên backend:
 **Phía UI (#133):**
 
 - Dừng khi đang truy hồi: **xong**. Nút Dừng bấm được suốt quá trình trả lời; bấm trước khi có `id` thì giao diện giữ lại và gửi `cancel` ngay khi có `id`.
-- Ghi chú cho 👎, tối đa 1.000 ký tự: **xong**. Ô "Chưa đúng ở đâu?" nhận tối đa 1.000 ký tự và gửi qua `reason`.
+- Ghi chú cho 👎, tối đa 1.000 ký tự: **xong**. Ô góp ý (nay là "Câu trả lời chưa hữu ích ở điểm nào?", PR 8) nhận tối đa 1.000 ký tự và gửi qua `reason`.
 - Người đọc ghi chú: sau T06 (#137), chỉ Admin đọc được ghi chú, còn Trưởng phòng chỉ thấy số đếm. Ô góp ý giờ ghi "Chỉ quản trị viên đọc được góp ý này": **xong** ở #150.
 - Đổi đánh giá làm mất ghi chú cũ, và đánh giá không hiện lại sau khi tải trang: **xong** (BR-18, #146 và #152). Đổi đánh giá vẫn xoá ghi chú cũ, đúng ý BR-18, và giao diện khớp với điều đó.
