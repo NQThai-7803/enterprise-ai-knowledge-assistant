@@ -1,5 +1,10 @@
 # Project Status
 
+## Session context: cause found, not fixed -- 2026-12-18
+
+- **`follow_up_resolver` mixes the previous question into an unrelated one,** and into the same question asked again (`docs/design/session-context-analysis.md`). No dev set has sessions, so no run showed it.
+- **For the owner:** fix it before T13, behind a flag, or not.
+
 ## Rental 4 prepared (T08, T11) -- 2026-12-18
 
 - **Ready:** `docs/ops/rental-4-checklist.md`. Base, L17, questions without diacritics, and both, on three sets and two jobs: about 1.7 h, 32,000 CP.
