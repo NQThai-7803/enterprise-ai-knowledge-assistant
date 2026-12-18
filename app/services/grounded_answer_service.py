@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from itertools import combinations, zip_longest
 from time import perf_counter
 from uuid import UUID
@@ -106,6 +107,7 @@ from app.observability.metrics import (
     BRANCH_SIMPLE_CLAIM_UNBOUND,
     BRANCH_SIMPLE_COMPLETENESS_RETRY,
     BRANCH_SIMPLE_COMPLETENESS_USED,
+    BRANCH_SIMPLE_QUESTION_DIACRITICS,
     BRANCH_SIMPLE_RETRY,
     BRANCH_TERMINAL_BLOCK,
     GLOBAL_METRICS,
@@ -119,6 +121,7 @@ from app.repositories import (
 from app.repositories.document_repository import VersionFacts
 from app.retrieval.authority import answer_document_filter, retrieval_as_of
 from app.retrieval.base import HybridRetrievalService
+from app.retrieval.diacritics import restore_diacritics
 from app.retrieval.errors import RetrievalError, RetrievalFailureCode
 from app.retrieval.evidence_quality import (
     EvidenceContextKind,
@@ -1504,14 +1507,25 @@ class GroundedAnswerService:
         hits: tuple[HybridRetrievalHit, ...] = ()
         facts: dict[UUID, VersionFacts] = {}
         if _should_retrieve_internal_context(self.settings):
+            retrieve = partial(
+                self.hybrid_retrieval_service.retrieve,
+                current_user=current_user,
+                top_k=_chat_retrieval_candidate_top_k(
+                    settings=self.settings, reranker=self.retrieval_reranker
+                ),
+            )
             try:
-                result = await self.hybrid_retrieval_service.retrieve(
-                    query=grounding_question,
-                    current_user=current_user,
-                    top_k=_chat_retrieval_candidate_top_k(
-                        settings=self.settings, reranker=self.retrieval_reranker
-                    ),
-                )
+                result = await retrieve(query=grounding_question)
+                if self.settings.rag_restore_question_diacritics_enabled:
+                    # T07: the marks come from permitted chunks only; everything after this
+                    # (retrieval, prompt, validation) reads the question with them.
+                    restored = restore_diacritics(
+                        grounding_question, [hit.text for hit in result.hits]
+                    )
+                    if restored != grounding_question:
+                        GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_QUESTION_DIACRITICS)
+                        grounding_question = restored
+                        result = await retrieve(query=grounding_question)
             except Exception as exc:
                 raise self._retrieval_failure(exc) from exc
             ranked = result.hits

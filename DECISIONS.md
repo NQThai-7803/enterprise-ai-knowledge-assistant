@@ -1723,3 +1723,15 @@ Each one can still be set to `false`.
 - **Replay:** 1,826 drafts, 4 citations moved, all rightly, no grade changed. The fault is rare on dev.
 - **Turned on only after** a replay on the next rental's fresh traces: every moved citation is read by hand, and none may be wrong.
 - **Left open:** a claim that no retrieved source holds. No limit on the coverage separated those from right claims well enough.
+
+## DEC-061 — T07: a question typed without diacritics gets them back from the chunks it finds, behind a flag (2026-12-18)
+
+**Retrieval is the layer that fails on such questions** (`docs/eval/runs/t07-no-diacritics.md`): all the values reach the prompt for 33 of 64 dev items, against 51 with diacritics. The validators are not the cause.
+
+- **Chosen:** `RAG_RESTORE_QUESTION_DIACRITICS_ENABLED`, default `false`. The marks come from the chunks the bare question retrieves, which are permission-filtered, and from a short list of everyday phrases. Then retrieval runs again. 50 of 64 items, about 0.1 s more, and only for these questions.
+- **Not chosen:**
+  - a second embedding of every chunk without diacritics: 38 of 64, a migration and a full reprocessing;
+  - leaning on the keyword search: 44 of 64, and the LLM still reads the bare question;
+  - the answer LLM as the restorer: it changes words in 28 of 72 questions.
+- **The LLM reads the restored question, not both forms.** About 7% of the words get a wrong mark, so the risk is a wrong answer in place of a refusal.
+- **Turned on only after** the next rental: both jobs, flag on against off, on the dev set typed with and without diacritics, by the rule written before the run (`docs/ops/cloud-eval.md`).
