@@ -534,7 +534,7 @@ The local eval stack, rebuilt on the VM:
 
 ## Rental 4 (plan): L17 and questions without diacritics
 
-Configurations, the rule fixed before the run, hours, commands and grading are in `docs/ops/rental-4-checklist.md`. New here: `BATCH_SETS` names the sets of a `batch`, and `push` also sends the dev set typed without diacritics.
+Configurations, the rule fixed before the run, hours, commands and grading are in `docs/ops/rental-4-checklist.md`. New here: `BATCH_SETS` names the sets of a `batch`, `push` also sends the dev set typed without diacritics, and `heldout6` / `seal6` run and seal held-out v6 apart from the other results (DEC-062).
 
 ## Rules for reading the results
 
@@ -556,7 +556,7 @@ Configurations, the rule fixed before the run, hours, commands and grading are i
 | 2: (b), 2026-12-10 | done | | per invoice | per invoice |
 | second job of (b): not rented (DEC-054) | | | | |
 | 3: Việc 9 flags and Việc 10 retrieval, two jobs (plan, "Rental 3") | 104-122 | 1.7-2.0 | 2, or 3 past 2 h | 32,000, or 48,000 |
-| 4: L17 and questions without diacritics, two jobs (plan) | 97-102 | 1.6-1.7 | 2, or 3 past 2 h | 32,000, or 48,000 |
+| 4: L17 and questions without diacritics, held-out v6, two jobs (plan) | 106-111 | 1.8-1.9 | 2, or 3 past 2 h | 32,000, or 48,000 |
 
 ## Checklist: delete the VM and its disk at EzyCloudX
 

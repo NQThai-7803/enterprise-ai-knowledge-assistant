@@ -1751,3 +1751,18 @@ Each one can still be set to `false`.
 - **When gate 2 passes,** the default becomes `true` in a separate change that records the counts here.
 - **No measured answer moves.** The eval runners ask each item in its own session, so the rental's results are the same either way.
 - **Known limits:** a "who" topic keeps "Ai là" when "nó" refers to it; a bare follow-up merged with a marked topic is not restored by DEC-061.
+
+## DEC-062 — Rental 4: the rule for questions without diacritics, and held-out v6 (2026-12-19)
+
+**Owner, 2026-12-19, before any run.** DEC-026's rule 2 would fail `nodiac` only because it answers questions refused today. So, for `nodiac` against `base` of the same job (Δ = `nodiac` − `base`):
+
+- **On corpus v3 typed without diacritics:** leaks 0; Δcorrect ≥ 3 × Δ`fa_wrong`; `fa_wrong` of `nodiac` there ≤ `fa_wrong` of `base` on corpus v3 with diacritics, + 1.
+- **On corpus v3 with diacritics and on repro:** DEC-026 unchanged.
+- **Both jobs in the same direction (DEC-027).** Read as: Δcorrect on the set without diacritics above 0 in each job.
+- **`l17` and `both` keep their rules** (`docs/ops/rental-4-checklist.md`).
+
+**Held-out v6:**
+- **What it is:** about 30 questions the test team types without diacritics, as people do. Encrypted with age to the owner's key; its sha256 is locked in `docs/eval/heldout-v6.lock` through a PR merged with a merge commit, as v5.
+- **Who sees what:** the person who builds the system never opens it. Only `v6-public.txt`, with counts and item IDs, reaches the report.
+- **What runs on it:** only `base` and `nodiac`, once in each job of rental 4 (`vm.sh heldout6`).
+- **Required for `nodiac` to win:** in each job, leaks 0 and `fa_wrong` of `nodiac` ≤ `fa_wrong` of `base` + 1.

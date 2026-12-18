@@ -4,13 +4,15 @@
 #        encrypted to the VM's own key, to its tmpfs
 #   pull -Vm <ssh alias, root on the VM: eaka-gpu-root> -Identity <the owner's age key file>
 #        the results `vm.sh seal` encrypted to the owner, decrypted into -Out
+#        (-Sealed results-v6.tar.gz.age: held-out v6's, from `vm.sh seal6`)
 param(
     [Parameter(Mandatory)][ValidateSet('push', 'pull')][string]$Action,
     [Parameter(Mandatory)][string]$Vm,
     [string]$Recipient,
     [string]$Identity,
     [string]$Private = 'C:\dev\eaka-private\corpus-v3-dev',
-    [string]$Out = "C:\dev\eaka-private\cloud-eval\$(Get-Date -Format yyyy-MM-dd)"
+    [string]$Out = "C:\dev\eaka-private\cloud-eval\$(Get-Date -Format yyyy-MM-dd)",
+    [ValidateSet('results.tar.gz.age', 'results-v6.tar.gz.age')][string]$Sealed = 'results.tar.gz.age'
 )
 $ErrorActionPreference = 'Stop'
 function Invoke-Native { $exe, $rest = $args; & $exe @rest; if ($LASTEXITCODE) { throw "$exe failed ($LASTEXITCODE)" } }
@@ -29,10 +31,10 @@ if ($Action -eq 'push') {
 } else {
     if (-not $Identity -or -not (Test-Path $Identity)) { throw '-Identity: the owner''s age key file' }
     New-Item -ItemType Directory -Force $Out | Out-Null
-    $sealed = Join-Path $Out 'results.tar.gz.age'
-    Invoke-Native scp "${Vm}:/dev/shm/eaka/results.tar.gz.age" $sealed
-    Invoke-Native age -d -i $Identity -o "$Out\results.tar.gz" $sealed
+    $copy = Join-Path $Out $Sealed  # PowerShell names ignore case: not $sealed
+    Invoke-Native scp "${Vm}:/dev/shm/eaka/$Sealed" $copy
+    Invoke-Native age -d -i $Identity -o "$Out\results.tar.gz" $copy
     Invoke-Native tar -xzf "$Out\results.tar.gz" -C $Out
-    Remove-Item "$Out\results.tar.gz", $sealed
-    "results in $Out\out (age checks integrity on decryption)"
+    Remove-Item "$Out\results.tar.gz", $copy
+    "results in $Out (age checks integrity on decryption)"
 }

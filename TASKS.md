@@ -8,7 +8,7 @@ Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the U
 - **T10, clarifying questions:** DESIGNED (PR), `docs/design/clarifying-questions.md`. No code yet.
 - **Session context (repeated and unrelated questions):** FIXED behind a flag (DEC-063). Gate 1 passed. Waiting: the test team's sessions (`eaka-private/follow-up/sessions_v1.yaml`) for gate 2, then the default goes on.
 - **UI support:** Stop during retrieval works, and 👎 takes a note. CHECKED (PR, docs only).
-- **T08 + T11, rental 4:** PREPARED (PR), `docs/ops/rental-4-checklist.md`. The owner rents.
+- **T08 + T11, rental 4:** PREPARED, `docs/ops/rental-4-checklist.md`, with DEC-062's rule and held-out v6. Waiting: the team's held-out v6 and its lock; then the owner rents.
 - **T07, questions without diacritics:** code DONE (PR), off (DEC-061). Retrieval is at fault; the answers are measured in the next rental.
 - **T09, operations:** DONE (PR): restart policy, `pilot-close.ps1`, the leak check on `.md`.
 - **T06, feedback for a Manager:** DONE (PR), backend: counts only. The page for the Manager (`GET /feedback/summary`) is the UI session's work; until then it shows an error to a Manager.

@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Rental 4: the rule for questions without diacritics, and held-out v6 (DEC-062) -- 2026-12-19
+
+- **Changed:** `docs/ops/rental-4-checklist.md` takes DEC-062's rule for `nodiac`, held-out v6, and the new time: 1.8-1.9 h, still 32,000 CP.
+- **Added:** `vm.sh heldout6`, which runs each configuration on held-out v6 once per job, into `out-v6/`, which `seal` leaves out; `vm.sh seal6` seals those answers alone. `cloud-eval.ps1 pull -Sealed results-v6.tar.gz.age` fetches them.
+
 ### The follow-up resolver reads pronouns as pronouns, behind a flag (DEC-063) -- 2026-12-19
 
 - **Added:** `RAG_FOLLOW_UP_STRICT_CUES_ENABLED`, default `false`. "hồ sơ", "hỗ trợ", "hệ thống", "làm thêm", "ít nhất" and "IT" no longer make a question a follow-up, and a question asked again resolves as the first time.
