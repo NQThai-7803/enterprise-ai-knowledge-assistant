@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Clarifying questions, design only (T10) -- 2026-12-18
+
+- **Documented:** `docs/design/clarifying-questions.md`. After a refusal, offer up to 4 section headings from the permitted chunks already retrieved. No code.
+
 ### Analysed, not fixed: repeated and unrelated questions in one session -- 2026-12-18
 
 - **Documented:** `docs/design/session-context-analysis.md`. The follow-up resolver takes "hồ", "hỗ", "hệ", "thêm", "ít" for pronouns and puts the previous question's topic in their place. The proposal is measured on invented questions only.

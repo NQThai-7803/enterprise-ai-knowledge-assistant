@@ -1,5 +1,9 @@
 # Project Status
 
+## T10: clarifying questions, design ready -- 2026-12-18
+
+- **Design:** `docs/design/clarifying-questions.md`, with three choices for the owner. It depends on the follow-up resolver being fixed first.
+
 ## Session context: cause found, not fixed -- 2026-12-18
 
 - **`follow_up_resolver` mixes the previous question into an unrelated one,** and into the same question asked again (`docs/design/session-context-analysis.md`). No dev set has sessions, so no run showed it.
