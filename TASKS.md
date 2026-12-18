@@ -5,6 +5,7 @@
 
 Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the UI, the analyses, T10. The pilot stack is not upgraded before T13 (2026-12-26).
 
+- **Upload body limit (BR-19, second part):** DONE (PR). Reaches the pilot at T13.
 - **BR-18, own rating in the history:** DONE (PR), backend. The UI sets the buttons from `my_feedback`.
 - **T10, clarifying questions:** DESIGNED (PR), `docs/design/clarifying-questions.md`. No code yet.
 - **Session context (repeated and unrelated questions):** FIXED behind a flag (DEC-063). Gate 1 passed. Waiting: the test team's sessions (`eaka-private/follow-up/sessions_v1.yaml`) for gate 2, then the default goes on.

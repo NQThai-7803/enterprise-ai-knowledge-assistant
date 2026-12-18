@@ -79,7 +79,7 @@
 ## TASK-009 upload error mapping
 
 - `DOCUMENT_FILE_TYPE_INVALID` is returned with HTTP `415` for non-`.pdf` filenames or non-`application/pdf` MIME types. `DOCUMENT_FILE_SIGNATURE_INVALID` is returned with HTTP `415` when `%PDF-` binary signature validation fails.
-- `DOCUMENT_FILE_TOO_LARGE` is returned with HTTP `413` when streamed upload bytes exceed `MAX_UPLOAD_SIZE_MB`. `REQUEST_TOO_LARGE` is returned with HTTP `413` when the whole request body exceeds `MAX_REQUEST_BODY_BYTES`.
+- `DOCUMENT_FILE_TOO_LARGE` is returned with HTTP `413` when streamed upload bytes exceed `MAX_UPLOAD_SIZE_MB`. `REQUEST_TOO_LARGE` is returned with HTTP `413` when the whole request body exceeds `MAX_REQUEST_BODY_BYTES`, which is never taken below `MAX_UPLOAD_SIZE_MB` plus 1 MiB: a file the upload accepts always reaches its own check.
 - `DOCUMENT_FILE_EMPTY` is returned with HTTP `400` for zero-byte uploads. `DOCUMENT_FILENAME_INVALID` is returned with HTTP `400` for missing, empty, or overlong filenames.
 - `DUPLICATE_DOCUMENT` is returned with HTTP `409` only for same-uploader, non-deleted checksum duplicates. The response must not reveal the existing document id or metadata.
 - Unexpected local storage failures are reported as `INTERNAL_ERROR` without exposing filesystem paths.

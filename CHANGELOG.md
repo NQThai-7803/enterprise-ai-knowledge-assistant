@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### A file of exactly the upload limit can be uploaded (BR-19) -- 2026-12-19
+
+- **Fixed:** the API's body limit is never below `MAX_UPLOAD_SIZE_MB` plus 1 MiB for the multipart around the file, and nginx's `client_max_body_size` is 26m. Before, a file within about 1 KB of 25 MB got `413 REQUEST_TOO_LARGE`.
+- **Tested:** a file of exactly 25 MiB is accepted (`202`); one byte more gets `413 DOCUMENT_FILE_TOO_LARGE`, the upload's own check.
+
 ### A user's own rating in the chat history, and a note kept on a second press (BR-18) -- 2026-12-19
 
 - **Added:** `my_feedback` on every ASSISTANT message of `GET /chat/sessions/{id}`: the viewer's own rating and note, or `null`. Another user's rating is never returned.

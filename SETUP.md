@@ -1240,7 +1240,7 @@ curl.exe -i http://127.0.0.1:8080/health/live
 curl.exe -i http://127.0.0.1:8080/health/ready
 ```
 
-Production Nginx forwards `X-Forwarded-*` and `X-Request-ID`, applies security headers, enforces `client_max_body_size 25m`, and disables proxy buffering for the SSE stream route. The committed HTTPS file is disabled by extension and contains no certificate. Mount real certificates at runtime before enabling TLS.
+Production Nginx forwards `X-Forwarded-*` and `X-Request-ID`, applies security headers, enforces `client_max_body_size 26m` (the 25 MB upload limit plus its multipart margin), and disables proxy buffering for the SSE stream route. The committed HTTPS file is disabled by extension and contains no certificate. Mount real certificates at runtime before enabling TLS.
 
 4. Verify internal metrics from the API container or Prometheus:
 

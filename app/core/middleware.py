@@ -97,6 +97,16 @@ class RequestObservabilityMiddleware:
             reset_request_context(context_tokens)
 
 
+# A multipart upload carries its form fields, boundaries and part headers around the file.
+MULTIPART_MARGIN_BYTES = 1024 * 1024
+
+
+def request_body_limit(*, max_request_body_bytes: int, max_upload_size_mb: int) -> int:
+    """The body limit, never below a file of exactly the upload limit plus its multipart margin
+    (BR-19): a file the upload accepts is not stopped by the body limit first."""
+    return max(max_request_body_bytes, max_upload_size_mb * 1024 * 1024 + MULTIPART_MARGIN_BYTES)
+
+
 class RequestSizeLimitMiddleware:
     def __init__(self, app: ASGIApp, *, max_body_bytes: int) -> None:
         if max_body_bytes <= 0:
