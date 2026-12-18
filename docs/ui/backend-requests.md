@@ -772,6 +772,26 @@ Owner dán nguyên khối này sang phiên backend:
   - không tìm thấy;
   - schema.
 
+---
+
+## Yêu cầu từ góp ý pilot (18/12/2026)
+
+### BR-18: Đánh giá của chính người dùng trong lịch sử chat
+
+- **Trạng thái:** còn mở. Mục trả lời của backend về nút Dừng và ghi chú cho 👎 (#141, bên dưới) không đổi điều này.
+- **Trạng thái backend:** đã xong (#146), đúng yêu cầu trên. Đổi `rating` mà không có khoá `reason` thì ghi chú thành `null`. Spec: `API_SPEC.md`.
+- **Mức:** Nên có.
+- **Hiện trạng:** `GET /chat/sessions/{id}` không cho biết người dùng đã đánh giá câu trả lời nào.
+  UI chỉ nhớ các đánh giá vừa bấm trong tab; sau khi tải lại trang, cả hai nút trở về chưa chọn.
+  - Người dùng không biết mình đã đánh giá hay chưa.
+  - Bấm lại cùng nút sau khi tải lại trang sẽ gửi `PUT /messages/{id}/feedback` không có `reason`,
+    và backend ghi `reason = null`, tức là xoá góp ý đã viết trước đó.
+- **Yêu cầu:**
+  - thêm vào mỗi message ASSISTANT trường `my_feedback`: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null } | null`,
+    chỉ của người dùng hiện tại;
+  - `PUT` không có khoá `reason` thì giữ `reason` cũ nếu `rating` không đổi; `"reason": null` mới xoá.
+- **Ghi chú:** không cần endpoint mới. Không đổi báo cáo `GET /feedback`.
+
 ### TRẢ LỜI CHO PHIÊN UI — BR-19 (giới hạn tải lên)
 
 - **Trạng thái:** xong phần API (T05). Chỉ thêm endpoint.
@@ -809,12 +829,9 @@ Owner dán nguyên khối này sang phiên backend:
 
 **3. Cần sửa ở #133:** câu "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này" sẽ sai sau T06 (#137). Từ đó chỉ Quản trị viên đọc được ghi chú; Trưởng phòng chỉ thấy số đếm.
 
-### TRẢ LỜI CHO PHIÊN UI — BR-18 (đánh giá của chính người dùng)
+**Phía UI (#133):**
 
-- **Trạng thái:** xong phần API, theo đúng yêu cầu. Spec: `API_SPEC.md` (§ lịch sử phiên chat và `PUT /messages/{id}/feedback`).
-- **`GET /chat/sessions/{id}`:** mỗi tin ASSISTANT có `my_feedback`: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null }`, hoặc `null` khi người đang xem chưa đánh giá. Chỉ có đánh giá của chính người đó, không bao giờ của người khác. Tin USER luôn là `null`.
-- **`PUT /messages/{id}/feedback`:**
-  - không có khoá `reason` và `rating` không đổi: giữ ghi chú cũ;
-  - không có khoá `reason` và `rating` đổi: ghi chú thành `null`, vì ghi chú cũ nói về đánh giá cũ;
-  - `"reason": null`: xoá ghi chú.
-- **Cần ở giao diện:** khi tải phiên, đặt trạng thái hai nút theo `my_feedback`. Bấm lại cùng nút thì **đừng gửi** khoá `reason`.
+- Dừng khi đang truy hồi: **xong**. Nút Dừng bấm được suốt quá trình trả lời; bấm trước khi có `id` thì giao diện giữ lại và gửi `cancel` ngay khi có `id`.
+- Ghi chú cho 👎, tối đa 1.000 ký tự: **xong**. Ô "Chưa đúng ở đâu?" nhận tối đa 1.000 ký tự và gửi qua `reason`.
+- Người đọc ghi chú: sau T06 (#137), chỉ Admin đọc được ghi chú, còn Trưởng phòng chỉ thấy số đếm. Ô góp ý trong `frontend/src/features/chat/AnswerCard.tsx` vẫn ghi "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này", nên **còn phải sửa**. Lần gộp `main` này chỉ đổi tệp này.
+- Đổi đánh giá làm mất ghi chú cũ, và đánh giá không hiện lại sau khi tải trang: còn mở, xem BR-18.

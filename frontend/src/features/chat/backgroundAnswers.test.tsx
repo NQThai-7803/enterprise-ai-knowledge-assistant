@@ -530,4 +530,138 @@ describe("BR-17 composer", () => {
     await user.type(screen.getByRole("textbox", { name: "Câu hỏi" }), "Câu mới?");
     expect(screen.getByRole("button", { name: "Gửi câu hỏi" })).toBeEnabled();
   });
+
+  it("Dừng works while the question is still being sent: the cancel goes out once the answer has an id", async () => {
+    let phase: "idle" | "sending" | "running" | "cancelled" = "idle";
+    let post: ReturnType<typeof liveStream> | null = null;
+    const { user, calls } = setup({
+      path: "/chat?session=s1",
+      as: "staff",
+      route: (path, init) => {
+        if (path === "/api/v1/chat/sessions") return json(list([session("s1", "Phép năm")]));
+        if (path === "/api/v1/chat/active") return json(phase === "running" ? running() : noneRunning);
+        if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", pair(phase === "running" ? "PENDING" : phase === "cancelled" ? "CANCELLED" : null)));
+        if (path === "/api/v1/chat/sessions/s1/messages/stream") {
+          phase = "sending";
+          post = liveStream(init?.signal); // no stream.started yet
+          return post.response;
+        }
+        if (path === "/api/v1/chat/messages/a1/cancel" && init?.method === "POST") {
+          phase = "cancelled";
+          post?.send("stream.cancelled", { code: "CHAT_GENERATION_CANCELLED", message: "Cancelled.", retryable: false }, "1-3");
+          post?.close();
+          return json({ data: { message_id: "a1", session_id: "s1", status: "CANCELLED", error_code: null }, meta: null });
+        }
+        return undefined;
+      },
+    });
+    const cancels = () => calls.filter((call) => call.path.endsWith("/cancel"));
+
+    await ask(user);
+    const stop = await screen.findByRole("button", { name: "Dừng" });
+    expect(stop).toBeEnabled();
+    await user.click(stop);
+    expect(screen.getByRole("button", { name: "Đang dừng…" })).toBeDisabled();
+    expect(cancels()).toHaveLength(0);
+
+    phase = "running"; // stored: /chat/active knows the id before any event reaches this tab
+    expect(await screen.findByText("Đã dừng câu trả lời trước khi hoàn tất.", {}, { timeout: 4_000 })).toBeInTheDocument();
+    expect(cancels()).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Dừng|Đang dừng/ })).not.toBeInTheDocument());
+  });
+
+  it("a stop asked for one question never reaches the next one", async () => {
+    let posts = 0;
+    let post: ReturnType<typeof liveStream> | null = null;
+    const { user, calls } = setup({
+      path: "/chat?session=s1",
+      as: "staff",
+      route: (path, init) => {
+        if (path === "/api/v1/chat/sessions") return json(list([session("s1", "Phép năm")]));
+        if (path === "/api/v1/chat/active") return json(noneRunning);
+        if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", []));
+        if (path === "/api/v1/chat/sessions/s1/messages/stream") {
+          posts += 1;
+          post = liveStream(init?.signal);
+          return post.response;
+        }
+        return undefined;
+      },
+    });
+
+    await ask(user);
+    await user.click(await screen.findByRole("button", { name: "Dừng" }));
+    post!.send("stream.error", { code: "LLM_UNAVAILABLE", message: "x", retryable: true }); // failed before it had an id
+    post!.close();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Dừng|Đang dừng/ })).not.toBeInTheDocument());
+
+    await ask(user, "Câu hai?");
+    await waitFor(() => expect(posts).toBe(2));
+    post!.send("stream.started", { request_id: "r2", session_id: "s1", strategy: "buffer_after_validation", message_id: "a2", user_message_id: "u2" }, "1-0");
+    expect(await screen.findByRole("button", { name: "Dừng" })).toBeEnabled();
+    expect(calls.filter((call) => call.path.endsWith("/cancel"))).toHaveLength(0);
+  });
+});
+
+describe("answer feedback", () => {
+  const open = (feedback: () => Response) => {
+    const bodies: unknown[] = [];
+    const page = setup({
+      path: "/chat?session=s1",
+      as: "staff",
+      route: (path, init) => {
+        if (path === "/api/v1/chat/sessions") return json(list([session("s1", "Phép năm")]));
+        if (path === "/api/v1/chat/active") return json(noneRunning);
+        if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", pair("COMPLETED")));
+        if (path === "/api/v1/messages/a1/feedback" && init?.method === "PUT") {
+          bodies.push(JSON.parse(String(init.body)));
+          return feedback();
+        }
+        return undefined;
+      },
+    });
+    return { ...page, bodies };
+  };
+
+  it("sends the rating, then the note with it; the choice outlives a visit to another page", async () => {
+    const { user, bodies } = open(() => json({ data: { id: "f1" }, meta: null }));
+
+    await user.click(await screen.findByRole("button", { name: "Câu trả lời chưa đúng" }));
+    expect(await screen.findByText("Đã lưu đánh giá")).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: /Chưa đúng ở đâu\?/ }), "Sai số ngày");
+    await user.click(screen.getByRole("button", { name: "Gửi góp ý" }));
+    expect(await screen.findByText("Đã gửi góp ý")).toBeInTheDocument();
+    expect(bodies).toEqual([{ rating: "NOT_HELPFUL" }, { rating: "NOT_HELPFUL", reason: "Sai số ngày" }]);
+
+    await user.click(screen.getByRole("link", { name: "Hồ sơ" }));
+    await user.click(await screen.findByRole("link", { name: "Trò chuyện" }));
+    expect(await screen.findByRole("button", { name: "Câu trả lời chưa đúng" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("takes the choice back when it could not be saved", async () => {
+    const { user } = open(() => json({ error: { code: "INTERNAL_ERROR", message: "x" } }, 500));
+
+    await user.click(await screen.findByRole("button", { name: "Câu trả lời hữu ích" }));
+    expect(await screen.findByText("Lưu đánh giá thất bại")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Câu trả lời hữu ích" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("hints at missing diacritics from the question before the refusal", async () => {
+    const refused = pair("COMPLETED");
+    refused[0].content = "mot nam duoc nghi phep bao nhieu ngay";
+    Object.assign(refused[1], { grounding_status: "NO_ANSWER", citations: [], segments: null, content: "Không tìm thấy đủ thông tin." });
+    const { calls } = setup({
+      path: "/chat?session=s1",
+      as: "staff",
+      route: (path) => {
+        if (path === "/api/v1/chat/sessions") return json(list([session("s1", "Phép năm")]));
+        if (path === "/api/v1/chat/active") return json(noneRunning);
+        if (path === "/api/v1/chat/sessions/s1") return json(detail("s1", refused));
+        return undefined;
+      },
+    });
+
+    expect(await screen.findByText(/Câu hỏi có vẻ chưa gõ dấu/)).toBeInTheDocument();
+    expect(calls.filter((call) => call.init?.method && call.init.method !== "GET")).toHaveLength(0); // nothing is sent for it
+  });
 });
