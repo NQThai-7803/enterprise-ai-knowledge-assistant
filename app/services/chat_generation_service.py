@@ -42,6 +42,7 @@ from app.models.enums import RUNNING_CHAT_MESSAGE_STATUSES
 from app.repositories import (
     chat_message_repository,
     chat_session_repository,
+    document_repository,
     message_citation_repository,
 )
 from app.schemas.chat import (
@@ -49,6 +50,7 @@ from app.schemas.chat import (
     ChatAnswerResponse,
     ChatMessageRead,
     ChatMessageStatusRead,
+    suggestion_document_ids,
 )
 from app.services.audit_service import AuditContext, AuditService
 from app.services.chat_message_service import normalize_message_content
@@ -447,7 +449,14 @@ class ChatGenerationService:
             citations = await message_citation_repository.list_by_message_ids(
                 session, message_ids=(answer.id,), current_user=current_user
             )
-        message = ChatMessageRead.from_message(answer, citations=citations)
+            readable_titles = await document_repository.accessible_titles_by_id(
+                session,
+                document_ids=suggestion_document_ids(answer.suggestions),
+                current_user=current_user,
+            )
+        message = ChatMessageRead.from_message(
+            answer, citations=citations, readable_titles=readable_titles
+        )
         return {"session_id": str(answer.session_id), "message": message.model_dump(mode="json")}
 
     async def _snapshot_event(self, *, current_user: User, message_id: UUID) -> bytes:

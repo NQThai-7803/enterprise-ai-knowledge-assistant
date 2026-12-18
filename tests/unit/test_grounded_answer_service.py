@@ -362,6 +362,7 @@ class FakeMessageService:
             created_at=kwargs["created_at"],
             grounding_status=kwargs.get("grounding_status"),
             segments=kwargs.get("segments"),
+            suggestions=kwargs.get("suggestions"),
         )
 
 

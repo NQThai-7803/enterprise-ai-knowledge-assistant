@@ -1,5 +1,10 @@
 # Project Status
 
+## T10, sections after a refusal -- 2026-12-19
+
+- **Done:** trigger A, behind `RAG_CLARIFY_SUGGESTIONS_ENABLED` (off, DEC-064). Offline on corpus v3 dev it gives the design's table; 0.4 ms per refusal.
+- **Waiting:** the test team's 32 questions, then the measure table in `docs/design/clarifying-questions.md`; the buttons in the UI session.
+
 ## T23, the rebind's moves for the owner -- 2026-12-19
 
 - **Done:** 44 dev runs replayed with `RAG_CLAIM_SOURCE_REBIND_ENABLED`: 1 moved citation (DEV3-080, 4 drafts), no grade changes (`docs/eval/runs/t23-claim-source-rebind.md`). **Waiting:** the owner reads it and decides before T13.

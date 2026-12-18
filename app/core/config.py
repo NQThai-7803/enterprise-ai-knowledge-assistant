@@ -248,6 +248,9 @@ class Settings(BaseSettings):
     # only when it is one ("hồ", "hệ", "thêm" are not), and a repeated question resolves as the
     # first time;
     rag_follow_up_strict_cues_enabled: bool = False
+    # T10 (DEC-064): a simple-path refusal offers up to four sections of the retrieved, permitted
+    # chunks to ask about instead; grounding_status stays NO_ANSWER.
+    rag_clarify_suggestions_enabled: bool = False
     # Việc 10, simple path, measured on a rented GPU (today's behaviour by default):
     # (a) packing: sources in the prompt, and chunks of one document among them
     # (RAG_PROMPT_CHUNK_SELECTION=per_document_3 still allows at least 3);

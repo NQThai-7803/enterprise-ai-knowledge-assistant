@@ -57,6 +57,7 @@ def completed_payload(
         "grounding_status": result.grounding_status.value,
         "retrieved_chunk_count": result.retrieved_chunk_count,
         "segments": response_data["assistant_message"].get("segments"),
+        "suggestions": response_data["assistant_message"].get("suggestions"),
     }
 
 

@@ -29,6 +29,7 @@ class VisibleChatMessageRow:
     segments: list[dict[str, object]] | None = None
     status: str = ChatMessageStatus.COMPLETED.value
     error_code: str | None = None
+    suggestions: list[dict[str, str]] | None = None  # T10, as stored: re-check before showing
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +53,7 @@ async def create(
     created_at: datetime | None = None,
     grounding_status: str | None = None,
     segments: list[dict[str, object]] | None = None,
+    suggestions: list[dict[str, str]] | None = None,
 ) -> ChatMessage:
     message = ChatMessage(
         session_id=chat_session.id,
@@ -64,6 +66,7 @@ async def create(
         created_at=created_at,
         grounding_status=grounding_status,
         segments=segments,
+        suggestions=suggestions,
     )
     session.add(message)
     return message
@@ -87,6 +90,7 @@ async def list_visible_by_session(
             ChatMessage.segments,
             ChatMessage.status,
             ChatMessage.error_code,
+            ChatMessage.suggestions,
         )
         .where(
             ChatMessage.session_id == session_id,
@@ -108,6 +112,7 @@ async def list_visible_by_session(
             segments=segments,
             status=status,
             error_code=error_code,
+            suggestions=suggestions,
         )
         for (
             message_id,
@@ -119,6 +124,7 @@ async def list_visible_by_session(
             segments,
             status,
             error_code,
+            suggestions,
         ) in rows
     )
 

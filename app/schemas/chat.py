@@ -159,6 +159,38 @@ class MyFeedback(BaseModel):
     reason: str | None
 
 
+class SuggestionRead(BaseModel):
+    """T10: a section offered after a refusal; pressing it sends `question`."""
+
+    label: str
+    document_title: str
+    question: str
+
+
+def suggestion_document_ids(*stored: list[dict[str, str]] | None) -> set[UUID]:
+    return {UUID(entry["document_id"]) for entries in stored if entries for entry in entries}
+
+
+def shown_suggestions(
+    stored: list[dict[str, str]] | None, readable_titles: dict[UUID, str] | None
+) -> list[SuggestionRead] | None:
+    """The stored options whose document the viewer may read now (readable_titles), with its
+    current title; None when fewer than two remain. readable_titles None: the answer was just
+    made from chunks the permission filter let through, so the stored titles are shown."""
+    shown = [
+        SuggestionRead(
+            label=entry["label"],
+            document_title=entry["document_title"]
+            if readable_titles is None
+            else readable_titles[UUID(entry["document_id"])],
+            question=entry["question"],
+        )
+        for entry in stored or ()
+        if readable_titles is None or UUID(entry["document_id"]) in readable_titles
+    ]
+    return shown if len(shown) >= 2 else None
+
+
 class ChatMessageRead(BaseModel):
     id: UUID
     role: Literal["USER", "ASSISTANT"]
@@ -177,6 +209,8 @@ class ChatMessageRead(BaseModel):
     error_code: str | None = None
     # BR-18: on an ASSISTANT message, the viewer's own rating; null when they gave none.
     my_feedback: MyFeedback | None = None
+    # T10: on a refusal, sections to ask about instead; null otherwise.
+    suggestions: list[SuggestionRead] | None = None
 
     @classmethod
     def from_visible_row(
@@ -185,6 +219,7 @@ class ChatMessageRead(BaseModel):
         *,
         citations: tuple[object, ...] = (),
         my_feedback: tuple[FeedbackRating, str | None] | None = None,
+        readable_titles: dict[UUID, str] | None = None,
     ) -> ChatMessageRead:
         return cls(
             id=row.id,
@@ -202,6 +237,7 @@ class ChatMessageRead(BaseModel):
             my_feedback=MyFeedback(rating=my_feedback[0], reason=my_feedback[1])
             if my_feedback and row.role.value == "ASSISTANT"
             else None,
+            suggestions=shown_suggestions(row.suggestions, readable_titles or {}),
         )
 
     @classmethod
@@ -210,6 +246,7 @@ class ChatMessageRead(BaseModel):
         message: ChatMessage,
         *,
         citations: tuple[object, ...] = (),
+        readable_titles: dict[UUID, str] | None = None,
     ) -> ChatMessageRead:
         return cls(
             id=message.id,
@@ -227,6 +264,7 @@ class ChatMessageRead(BaseModel):
             # Before its first flush an ORM message has no status yet: it is a finished one.
             status=getattr(message, "status", None) or "COMPLETED",
             error_code=getattr(message, "error_code", None),
+            suggestions=shown_suggestions(getattr(message, "suggestions", None), readable_titles),
         )
 
 
@@ -248,6 +286,7 @@ class ChatSessionDetail(BaseModel):
         message_pagination: PaginationMeta,
         citations_by_message_id: dict[UUID, tuple[object, ...]] | None = None,
         feedback_by_message_id: dict[UUID, tuple[FeedbackRating, str | None]] | None = None,
+        readable_titles: dict[UUID, str] | None = None,
     ) -> ChatSessionDetail:
         return cls(
             id=chat_session.id,
@@ -260,6 +299,7 @@ class ChatSessionDetail(BaseModel):
                     message,
                     citations=(citations_by_message_id or {}).get(message.id, ()),
                     my_feedback=(feedback_by_message_id or {}).get(message.id),
+                    readable_titles=readable_titles,
                 )
                 for message in messages
             ],

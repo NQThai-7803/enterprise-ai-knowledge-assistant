@@ -1752,6 +1752,17 @@ Each one can still be set to `false`.
 - **No measured answer moves.** The eval runners ask each item in its own session, so the rental's results are the same either way.
 - **Known limits:** a "who" topic keeps "Ai là" when "nó" refers to it; a bare follow-up merged with a marked topic is not restored by DEC-061.
 
+## DEC-064 — T10: sections offered after a refusal, trigger A only, behind a flag (2026-12-19)
+
+**Owner, 2026-12-19.** `RAG_CLARIFY_SUGGESTIONS_ENABLED`, default `false` (`docs/design/clarifying-questions.md`).
+
+- **Trigger A only:** the simple path refuses and retrieval found sections. B (a question that names only a topic) is not built.
+- **A right refusal shows options too,** with no threshold. The text promises no answer.
+- **Options:** the first heading of each of the first 20 retrieved, permitted chunks, one per document and heading, a heading in 3 documents or more dropped, at most 4; fewer than 2, none. No new search, no LLM call. `grounding_status` stays `NO_ANSWER`.
+- **Permission:** only chunks the permission filter let through; on reload each option's document is checked again.
+- **Turning it on** needs the test team's 32 questions (24 vague, 8 the corpus does not answer) and the table under "How to measure": an accepted section among the options for at least 17 of the 24 (70%), 0 options from a document the account may not read.
+- **Checked offline** on corpus v3 dev (recorded top 20 of the v5 day's `final2`): the code gives the design's table (14 of 14 wrong refusals get options with the right document among them; 16 of 16 right refusals get options); 0.4 ms per refusal.
+
 ## DEC-062 — Rental 4: the rule for questions without diacritics, and held-out v6 (2026-12-19)
 
 **Owner, 2026-12-19, before any run.** DEC-026's rule 2 would fail `nodiac` only because it answers questions refused today. So, for `nodiac` against `base` of the same job (Δ = `nodiac` − `base`):

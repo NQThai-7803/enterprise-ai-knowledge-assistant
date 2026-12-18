@@ -1,6 +1,6 @@
 # T10: clarifying questions -- design, 2026-12-18
 
-**Status:** design only. Code waits for items 1-8 of the after-pilot list and for the owner's choices at the end. All example questions are invented.
+**Status:** trigger A built on 2026-12-19 behind `RAG_CLARIFY_SUGGESTIONS_ENABLED`, off by default (DEC-064), with the owner's choices below. Turning it on waits for the test team's set. All example questions are invented.
 
 **Goal:** when a question is too vague to answer, offer 3-4 sections of the documents the user may read, and let them pick one, instead of only refusing.
 
@@ -55,7 +55,7 @@
 
 ## Depends on
 
-**The follow-up resolver must be fixed first.** An option is a second question in the same session. Today a heading with "hồ sơ" or "hỗ trợ" would be mixed with the question before it.
+**The follow-up resolver must be fixed first.** An option is a second question in the same session. Without the fix, a heading with "hồ sơ" or "hỗ trợ" is mixed with the question before it. The fix is `RAG_FOLLOW_UP_STRICT_CUES_ENABLED` (DEC-063): with it, "hồ" and "hỗ" are not read as "họ". Its default turns on once the team's two-question set passes gate 2 (`session-context-analysis.md`).
 
 ## How to measure
 
@@ -72,8 +72,15 @@ A needs a new dev set, kept outside the repository: 24 vague questions on corpus
 
 In use: how often an option is picked after a refusal, and the rating of the next answer.
 
+**Built (2026-12-19):** `app/chat/clarify_suggestions.py`, called by the simple path's refusals. Checked offline on the same recorded top 20: the code gives the table under "What A would have shown" (14 of 14, 16 of 16, 14 and 5), 0.36 ms per call (median), 0.76 ms at most. The counter `simple_clarify_suggestions` counts refusals that offer options. The interface part is the UI session's; the field is in `API_SPEC.md` (chat history, `suggestions`).
+
 ## For the owner
 
-1. **A alone first?** Recommended: it cannot spoil a right answer.
-2. **Options under a right refusal:** accept them, or show options only when the question is close enough to a heading? The second needs a threshold, which the new set would calibrate.
-3. **Who writes the 32 questions,** and is 70% the right bar?
+Decided 2026-12-19:
+
+1. **A first, alone.** B is not built.
+2. **A right refusal still shows options,** with no threshold. The text must not promise an answer (see "What A would have shown"): the cost is the 16 right refusals of corpus v3 dev that get options.
+3. **The test team writes the 32 questions** (24 vague, 8 the corpus does not answer), kept in `C:\dev\eaka-private`, before the code is measured. **The bar is 70%:** an accepted section among the options for at least 17 of the 24.
+4. **Code only after items A-F,** behind `RAG_CLARIFY_SUGGESTIONS_ENABLED`, off by default, by 24/12. If it is late, T10 stops at this design.
+
+Still open: turning the flag on. That needs the team's set and the table under "How to measure".
