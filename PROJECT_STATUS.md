@@ -1,5 +1,9 @@
 # Project Status
 
+## Session context fixed behind a flag (DEC-063) -- 2026-12-19
+
+- **`RAG_FOLLOW_UP_STRICT_CUES_ENABLED`:** unrelated questions keep their words; real follow-ups are still recognised. Gate 1 passed; it is turned on once the test team's sessions pass gate 2.
+
 ## T10: clarifying questions, design ready -- 2026-12-18
 
 - **Design:** `docs/design/clarifying-questions.md`, with three choices for the owner. It depends on the follow-up resolver being fixed first.

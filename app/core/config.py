@@ -244,6 +244,10 @@ class Settings(BaseSettings):
     # T07 (2026-12-18, off until measured): in the simple path, a Vietnamese question typed without
     # diacritics takes them from the permitted chunks it finds, then is asked again with them;
     rag_restore_question_diacritics_enabled: bool = False
+    # Session context (2026-12-19, DEC-063): the follow-up resolver takes a word for a pronoun
+    # only when it is one ("hồ", "hệ", "thêm" are not), and a repeated question resolves as the
+    # first time;
+    rag_follow_up_strict_cues_enabled: bool = False
     # Việc 10, simple path, measured on a rented GPU (today's behaviour by default):
     # (a) packing: sources in the prompt, and chunks of one document among them
     # (RAG_PROMPT_CHUNK_SELECTION=per_document_3 still allows at least 3);

@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### The follow-up resolver reads pronouns as pronouns, behind a flag (DEC-063) -- 2026-12-19
+
+- **Added:** `RAG_FOLLOW_UP_STRICT_CUES_ENABLED`, default `false`. "hồ sơ", "hỗ trợ", "hệ thống", "làm thêm", "ít nhất" and "IT" no longer make a question a follow-up, and a question asked again resolves as the first time.
+- **Added:** `scripts/eval/follow_up_gate.py`, the offline gate. Gate 1 passes on the eight dev sets. Gate 2 waits for the test team's sessions; the default changes when it passes.
+
 ### Clarifying questions, design only (T10) -- 2026-12-18
 
 - **Documented:** `docs/design/clarifying-questions.md`. After a refusal, offer up to 4 section headings from the permitted chunks already retrieved. No code.
