@@ -105,8 +105,9 @@ export function ToastProvider({
     <ToastContext.Provider value={value}>
       {children}
 
+      {/* Bottom right, clear of every page title; an opaque card so nothing behind shows through. */}
       <div
-        className="pointer-events-none fixed left-1/2 top-4 z-50 flex w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-3"
+        className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3"
         aria-live="polite"
         aria-relevant="additions"
       >
@@ -118,7 +119,7 @@ export function ToastProvider({
             <article
               key={toast.id}
               className={clsx(
-                "pop pointer-events-auto relative overflow-hidden rounded-token border p-4 text-sm shadow-panel",
+                "pop pointer-events-auto relative overflow-hidden rounded-token border bg-surface p-4 text-sm shadow-panel",
                 config.container,
               )}
             >
@@ -144,14 +145,7 @@ export function ToastProvider({
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p
-                    className={clsx(
-                      "font-semibold",
-                      config.titleColor,
-                    )}
-                  >
-                    {toast.title}
-                  </p>
+                  <p className="font-semibold text-ink">{toast.title}</p>
 
                   {toast.message ? (
                     <p className="mt-1 leading-5 text-muted">
@@ -193,35 +187,31 @@ export function ToastProvider({
 const toneConfig = {
   success: {
     icon: CheckCircle2,
-    container: "border-success/35 bg-success/10",
+    container: "border-success/40",
     accent: "bg-success",
     iconContainer: "bg-success/15",
     iconColor: "text-success",
-    titleColor: "text-success",
   },
   info: {
     icon: Info,
-    container: "border-accent/35 bg-accent/10",
+    container: "border-accent/40",
     accent: "bg-accent",
     iconContainer: "bg-accent/15",
     iconColor: "text-accent",
-    titleColor: "text-accent",
   },
   warning: {
     icon: TriangleAlert,
-    container: "border-warning/35 bg-warning/10",
+    container: "border-warning/40",
     accent: "bg-warning",
     iconContainer: "bg-warning/15",
     iconColor: "text-warning",
-    titleColor: "text-warning",
   },
   error: {
     icon: CircleAlert,
-    container: "border-danger/35 bg-danger/10",
+    container: "border-danger/40",
     accent: "bg-danger",
     iconContainer: "bg-danger/15",
     iconColor: "text-danger",
-    titleColor: "text-danger",
   },
 } satisfies Record<
   ToastTone,
@@ -231,7 +221,6 @@ const toneConfig = {
     accent: string;
     iconContainer: string;
     iconColor: string;
-    titleColor: string;
   }
 >;
 

@@ -168,6 +168,8 @@ describe("AnswerCard feedback", () => {
     expect(send.mock.calls).toEqual([["NOT_HELPFUL", undefined]]);
     expect(notHelpful()).toHaveAttribute("aria-pressed", "true");
     expect(noteBox()).toHaveAttribute("maxlength", "1000");
+    // T06 (#137): a Manager sees only counts, so the note's only reader is an Admin.
+    expect(noteBox()).toHaveAccessibleDescription("Chỉ quản trị viên đọc được góp ý này.");
     expect(screen.getByRole("button", { name: "Gửi góp ý" })).toBeDisabled(); // nothing written yet
 
     await user.type(noteBox()!, "  Sai số ngày  ");

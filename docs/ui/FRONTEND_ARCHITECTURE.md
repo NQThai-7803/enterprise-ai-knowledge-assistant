@@ -22,7 +22,7 @@
 - `features/`: auth, chat, documents, admin, feedback, audit, system, profile.
 - `components/ui`: buttons, fields, badges, panels, states, pagination.
 - `components/motion`: controlled decorative motion primitives.
-- `components/feedback`: toast and error boundary.
+- `components/feedback`: toast and error boundary. Toasts sit at the bottom right, clear of page titles, as opaque cards whose text meets WCAG AA in both themes.
 - `components/data`: reusable table wrapper.
 - `api/`: typed client, standard error mapping, SSE parser/client, token storage.
 - `lib/`: config, permissions, formatting.
@@ -77,7 +77,7 @@ The parser handles:
 
 ## Document upload
 
-- The limit is `appConfig.maxUploadSizeMb` (25), the only place it is written. It must match the backend's `max_upload_size_mb` until an API returns it (BR-19). A file over it is refused when chosen; a 413 names it too.
+- The limit comes from `GET /documents/upload-limits` (BR-19, T05), asked once per session. Until it answers, or if it fails, the page uses `appConfig.maxUploadSizeMb` (25, the backend's default). A file over the limit is refused when chosen; a 413 names it too. The page offers PDF only, so it does not read `file_types`.
 - The page shows the share sent, then "Máy chủ đang kiểm tra tệp…" until the answer comes.
 - The upload goes on when the user opens another page of the app; a toast then tells how it ended, with a button that opens the document. Closing or reloading the tab stops it. A logout aborts it (`runningAnswers.openReader()`).
 - The document page asks `GET /documents/{id}/status` every 5 s until processing ends. That API has one status for extraction and embedding, so they are one step (BR-7).
@@ -177,9 +177,15 @@ Production screens call real backend APIs. Tests use fake responses or isolated 
 
 React Router is pinned to `react-router-dom@7.18.2`. `npm audit --audit-level=high` reports an advisory for React Router RSC/action handling in this version range. The TASK-028 frontend uses SPA routing only and does not enable RSC, server actions, route actions, or SSR redirects. Reassess before enabling those modes or when a clean upstream release is available.
 
+## Feedback page
+
+- Admin: the report from `GET /feedback`, with the rating and department filters, as before.
+- Manager: only the two counts of their Department from `GET /feedback/summary` (T06, #137), with the department name from `/auth/me`. `[]` shows 0 and 0. The page never asks a Manager's browser for `GET /feedback`, which answers them 403.
+
 ## Answer card: rating and refusal
 
 - "Hữu ích" / "Chưa đúng" sit right under the answer, before its sources (`aria-pressed`, the chosen one in colour). The choice shows at once and is taken back if saving fails.
 - "Chưa đúng" is saved at once, then an optional note ("Chưa đúng ở đâu?", up to 1000 characters) goes with a second `PUT /messages/{id}/feedback` as `reason`. A PUT without `reason` erases the stored one, so the same rating is never sent twice and the calls run in order.
+- The note box says who reads the note: only an Admin (T06, #137).
 - Ratings given in this tab are kept in the query cache (`answer-ratings`) and go with it when the user changes. After a reload no button is marked: the API does not return the user's own rating (BR-18).
 - A refusal (`NO_ANSWER`) adds static hints for asking again. When the question has four words or more and no Vietnamese diacritic, it also suggests typing them. The check runs in the browser; nothing is sent.
