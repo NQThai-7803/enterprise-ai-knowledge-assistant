@@ -177,6 +177,15 @@ export interface ChatMessage {
   error_code?: string | null;
   /** BR-18: the viewer's own rating of an ASSISTANT message; null or absent when they gave none. */
   my_feedback?: MyFeedback | null;
+  /** T10: on a NO_ANSWER message, 2 to 4 sections the viewer may ask about instead; null otherwise. */
+  suggestions?: ClarifySuggestion[] | null;
+}
+
+/** T10: `label` is a document heading, untrusted text: shown as plain text only. */
+export interface ClarifySuggestion {
+  label: string;
+  document_title: string;
+  question: string;
 }
 
 export interface MyFeedback {
@@ -373,6 +382,7 @@ export interface MessageCompletedPayload {
   grounding_status: GroundingStatus;
   retrieved_chunk_count: number;
   segments?: AnswerSegment[] | null;
+  suggestions?: ClarifySuggestion[] | null;
 }
 
 export interface StreamErrorPayload {

@@ -120,6 +120,25 @@ describe("BR-17 events", () => {
     expect(state.citations).toBe(snapshotMessage.citations);
   });
 
+  // T10: the snapshot checked each option's document again, so its list replaces the one shown.
+  it("a refusal's suggestions come from the snapshot, or from message.completed", () => {
+    const options = [
+      { label: "Gia hạn thẻ", document_title: "Nội quy thư viện", question: "Thẻ thư viện: Gia hạn thẻ" },
+      { label: "Cấp lại thẻ", document_title: "Hướng dẫn bạn đọc", question: "Thẻ thư viện: Cấp lại thẻ" },
+    ];
+    const refusal = { content: "Không tìm thấy.", citations: [], segments: null, grounding_status: "NO_ANSWER" as const };
+    const fromSnapshot = applyChatStreamEvent(connectingChatStreamState("m1"), snapshot({ ...refusal, suggestions: options }));
+    expect(fromSnapshot.completed?.suggestions).toEqual(options);
+    const dropped = applyChatStreamEvent(connectingChatStreamState("m1"), snapshot({ ...refusal, suggestions: null }));
+    expect(dropped.completed?.suggestions).toBeNull();
+
+    const fromCompleted = applyChatStreamEvent(connectingChatStreamState("m1"), {
+      event: "message.completed",
+      data: { message_id: "m1", session_id: "s1", ...refusal, retrieved_chunk_count: 3, suggestions: options },
+    });
+    expect(fromCompleted.completed?.suggestions).toEqual(options);
+  });
+
   it("a FAILED snapshot ends with its error code, a CANCELLED one as cancelled", () => {
     const failed = applyChatStreamEvent(connectingChatStreamState("m1"), snapshot({ status: "FAILED", error_code: "CHAT_GENERATION_TIMEOUT", content: "" }));
     const cancelled = applyChatStreamEvent(connectingChatStreamState("m1"), snapshot({ status: "CANCELLED", content: "" }));

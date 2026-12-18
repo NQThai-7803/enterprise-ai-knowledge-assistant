@@ -1,7 +1,7 @@
 import type { Citation, MessageCompletedPayload, StreamErrorPayload, StreamEvent } from "../../api/types";
 
 /** What the page needs of a finished answer: from message.completed, or from a BR-17 snapshot. */
-export type CompletedAnswer = Pick<MessageCompletedPayload, "message_id" | "segments"> & {
+export type CompletedAnswer = Pick<MessageCompletedPayload, "message_id" | "segments" | "suggestions"> & {
   grounding_status: MessageCompletedPayload["grounding_status"] | null;
 };
 
@@ -129,7 +129,12 @@ export function applyChatStreamEvent(
         status: "completed",
         content: message.content,
         citations: message.citations,
-        completed: { message_id: message.id, grounding_status: message.grounding_status, segments: message.segments },
+        completed: {
+          message_id: message.id,
+          grounding_status: message.grounding_status,
+          segments: message.segments,
+          suggestions: message.suggestions, // T10: the snapshot checks each option's document again
+        },
       };
     }
     if (message.status === "CANCELLED") {

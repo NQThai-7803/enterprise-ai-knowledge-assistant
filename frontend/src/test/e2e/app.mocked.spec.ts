@@ -371,3 +371,76 @@ test("admin department management supports conflict, edit, and delete", async ({
   await page.getByRole("dialog", { name: "Xóa phòng ban?" }).getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByText("Đã xóa phòng ban")).toBeVisible();
 });
+// T10, with invented documents and headings: the options under a refusal, by keyboard only.
+test("a refusal's options are reached and asked by keyboard, with AA contrast in both themes", async ({ page }) => {
+  await authenticatedPage(page, "STAFF");
+  const at = "2026-12-18T08:00:00Z";
+  const options = [
+    { label: "Gia hạn thẻ", document_title: "Nội quy thư viện", question: "Thẻ thư viện: Gia hạn thẻ" },
+    { label: "Cấp lại thẻ", document_title: "Hướng dẫn bạn đọc", question: "Thẻ thư viện: Cấp lại thẻ" },
+  ];
+  const message = { response_time_ms: null, citations: [], created_at: at, status: "COMPLETED", error_code: null };
+  const messages = [
+    { ...message, id: "u1", role: "USER", content: "Thẻ thư viện?", grounding_status: null },
+    { ...message, id: "a1", role: "ASSISTANT", content: "Không tìm thấy đủ thông tin.", grounding_status: "NO_ANSWER", segments: null, suggestions: options },
+  ];
+  const session = { id: "s1", title: "Thẻ thư viện", is_archived: false, created_at: at, updated_at: at };
+  await page.route("**/api/v1/chat/sessions?**", (route) =>
+    route.fulfill({ json: { data: [{ ...session, message_count: 2 }], meta: { page: 1, page_size: 50, total: 1, total_pages: 1 } } }),
+  );
+  await page.route("**/api/v1/chat/sessions/s1?**", (route) =>
+    route.fulfill({ json: { data: { ...session, messages, message_pagination: { page: 1, page_size: 100, total: 2, total_pages: 1 } }, meta: null } }),
+  );
+  const asked: unknown[] = [];
+  await page.route("**/api/v1/chat/sessions/s1/messages/stream?**", (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({
+      contentType: "text/event-stream; charset=utf-8",
+      body: 'event: stream.started\nid: 1-0\ndata: {"request_id":"r2","session_id":"s1","strategy":"buffer_after_validation","message_id":"a2","user_message_id":"u2"}\n\n',
+    });
+  });
+  await page.goto("/chat?session=s1");
+
+  const group = page.getByRole("region", { name: "Bạn có muốn hỏi về một trong các mục này không?" });
+  const first = group.getByRole("button", { name: "Gia hạn thẻ · Nội quy thư viện" });
+  const second = group.getByRole("button", { name: "Cấp lại thẻ · Hướng dẫn bạn đọc" });
+  await expect(first).toBeVisible();
+  await expect(page.getByText("Thử hỏi lại")).toHaveCount(0);
+
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((name) => {
+      if (name === "dark") document.documentElement.dataset.theme = "dark";
+      document.getAnimations().forEach((animation) => animation.finish()); // the button's colour transition
+    }, theme);
+    const ratios = await first.evaluate((button) => {
+      const rgba = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+      const luminance = ([r, g, b]: number[]) =>
+        [r, g, b]
+          .map((channel) => channel / 255)
+          .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+      const background = luminance(rgba(getComputedStyle(button).backgroundColor));
+      return Array.from(button.querySelectorAll("span span")).map((span) => {
+        const [lighter, darker] = [luminance(rgba(getComputedStyle(span).color)), background].sort((a, b) => b - a);
+        return { text: span.textContent, ratio: (lighter + 0.05) / (darker + 0.05) };
+      });
+    });
+    expect(ratios).toHaveLength(2); // the heading and the document's title
+    for (const { text, ratio } of ratios) {
+      expect(ratio, `${theme}: ${text}`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+
+  await first.focus();
+  await page.keyboard.press("Tab");
+  await expect(second).toBeFocused();
+  const outline = await second.evaluate((element) => getComputedStyle(element).outlineStyle);
+  expect(outline).not.toBe("none");
+  expect((await second.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Thẻ thư viện: Cấp lại thẻ", { exact: true })).toBeVisible();
+  expect(asked).toEqual([{ content: "Thẻ thư viện: Cấp lại thẻ" }]);
+  await expect(page.getByRole("textbox", { name: "Câu hỏi" })).toBeFocused();
+  await expect(first).toBeDisabled();
+});

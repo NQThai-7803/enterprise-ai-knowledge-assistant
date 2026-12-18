@@ -1,8 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, MyFeedback } from "../../api/types";
+import type { ChatMessage, ClarifySuggestion, MyFeedback } from "../../api/types";
 import { AnswerCard, type SendFeedback } from "./AnswerCard";
 
 // API_SPEC §8 / BR-3 example of a stored NO_ANSWER message.
@@ -285,6 +285,85 @@ describe("AnswerCard refusal hints", () => {
   ])("does not for %s", (_, question) => {
     refuse(question);
     expect(screen.queryByText(UNACCENTED)).not.toBeInTheDocument();
+  });
+});
+
+// T10: invented documents and headings.
+describe("AnswerCard T10 suggestions", () => {
+  const option = (label: string, document_title = "Nội quy thư viện"): ClarifySuggestion => ({
+    label,
+    document_title,
+    question: `Thẻ thư viện: ${label}`,
+  });
+  const two = [option("Gia hạn thẻ"), option("Cấp lại thẻ", "Hướng dẫn bạn đọc")];
+  const refuse = (suggestions: ClarifySuggestion[] | null, onAsk?: (question: string) => void, question = "Thẻ thư viện?") =>
+    render(
+      <AnswerCard
+        content={noAnswerMessage.content}
+        question={question}
+        citations={[]}
+        citationMap={undefined}
+        groundingStatus="NO_ANSWER"
+        segments={null}
+        suggestions={suggestions}
+        onAsk={onAsk}
+        onCitationClick={vi.fn()}
+      />,
+    );
+  const options = () =>
+    within(screen.getByRole("region", { name: "Bạn có muốn hỏi về một trong các mục này không?" })).getAllByRole("button");
+
+  it("offers the sections instead of the general hints, each named 'heading · document'", () => {
+    refuse(two, vi.fn());
+
+    expect(options().map((button) => button.textContent)).toEqual(["Gia hạn thẻ · Nội quy thư viện", "Cấp lại thẻ · Hướng dẫn bạn đọc"]);
+    expect(screen.getByRole("button", { name: "Gia hạn thẻ · Nội quy thư viện" })).toBeEnabled();
+    expect(screen.queryByText("Thử hỏi lại")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nêu rõ tên chính sách/)).not.toBeInTheDocument();
+  });
+
+  it.each([null, []])("keeps the general hints without suggestions (%j)", (suggestions) => {
+    refuse(suggestions, vi.fn());
+
+    expect(screen.getByText("Thử hỏi lại")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Bạn có muốn hỏi/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the diacritics hint with the buttons when the question has no accents", () => {
+    const { unmount } = refuse(two, vi.fn(), "the thu vien gia han the nhu the nao");
+    expect(screen.getByText(/Câu hỏi có vẻ chưa gõ dấu/)).toBeInTheDocument();
+    unmount();
+
+    refuse(two, vi.fn(), "Thẻ thư viện gia hạn thế nào?");
+    expect(screen.queryByText(/Câu hỏi có vẻ chưa gõ dấu/)).not.toBeInTheDocument();
+  });
+
+  it("shows at most four, cuts a label at 80 characters, and shows markup as text", () => {
+    const long = "Đ".repeat(81);
+    refuse([option(long), option("<b>Gia hạn</b>"), option("Ba"), option("Bốn"), option("Năm")], vi.fn());
+
+    const labels = options().map((button) => button.firstElementChild?.firstElementChild?.textContent);
+    expect(labels).toEqual([`${"Đ".repeat(79)}…`, "<b>Gia hạn</b>", "Ba", "Bốn"]);
+    expect([...labels[0]!]).toHaveLength(80);
+    expect(document.querySelector("b")).toBeNull();
+  });
+
+  it("sends the option's question when pressed, by mouse, Enter or Space", async () => {
+    const user = userEvent.setup();
+    const onAsk = vi.fn();
+    refuse(two, onAsk);
+
+    await user.click(screen.getByRole("button", { name: "Gia hạn thẻ · Nội quy thư viện" }));
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Cấp lại thẻ · Hướng dẫn bạn đọc" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    expect(onAsk.mock.calls).toEqual([["Thẻ thư viện: Gia hạn thẻ"], ["Thẻ thư viện: Cấp lại thẻ"], ["Thẻ thư viện: Cấp lại thẻ"]]);
+  });
+
+  it("disables the options while another answer runs", () => {
+    refuse(two, undefined);
+    expect(options().every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
   });
 });
 
