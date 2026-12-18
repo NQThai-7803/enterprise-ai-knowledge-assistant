@@ -1,6 +1,7 @@
 # Yêu cầu backend từ phiên UI
 
 File này chỉ phiên UI ghi. Phiên backend trả lời bằng PR/commit cập nhật `API_SPEC.md`.
+Từ 19/12/2026 (owner): phiên backend không sửa bất kỳ tệp nào trong `docs/ui/**`, kể cả khi gỡ xung đột. PR backend ghi "Đóng BR-x" cùng contract trong mô tả PR và `API_SPEC.md`; khi PR đó merge, phiên UI tự đánh dấu BR-x ở đây.
 Phiên UI chỉ dùng trường/endpoint mới SAU KHI nó có trên `main` và đã merge `main` vào `feat/ui-redesign`.
 
 Ưu tiên: **Bắt buộc** (chặn một tính năng đã có trong thiết kế), **Nên có** (làm UI đúng thiết kế hơn), **Tùy chọn** (nâng cấp, UI vẫn chạy được nếu không có).
@@ -92,7 +93,7 @@ Tình trạng 17/11/2026: BR-1 → BR-9 đều ở trạng thái CHỜ OWNER CHU
 - Bổ sung sau pilot (18/12/2026):
   - Owner muốn tách "Đang trích xuất" và "Đang tạo embedding". Cần `stage` ở trên thì UI mới tách được.
   - Khi `status = FAILED`, cần thêm `error_code` (ví dụ `DOCUMENT_PDF_ENCRYPTED`, đã có sẵn trong `app/document_processing/errors.py`). Hiện chỉ có `error_message` tiếng Anh, nên UI phải nhận ra nguyên nhân qua câu chữ; đổi câu chữ là UI chỉ còn báo lỗi chung.
-- Trạng thái: CHỜ OWNER CHUYỂN
+- Trạng thái: `error_code` xong (#151). `stage` chưa làm, nên trang tài liệu vẫn gộp trích xuất và tạo embedding thành một bước.
 - Trạng thái backend: phần `error_code` đã xong (#151). Mã của PDF có mật khẩu là `ENCRYPTED_PDF` (không phải `DOCUMENT_PDF_ENCRYPTED`); bảng mã ở `API_SPEC.md` §7. Phần `stage` chưa làm.
 
 ### BR-8: Ví dụ JSON cho các endpoint giám sát Admin
@@ -123,7 +124,7 @@ Tình trạng 17/11/2026: BR-1 → BR-9 đều ở trạng thái CHỜ OWNER CHU
   - `MAX_REQUEST_BODY_BYTES` và `client_max_body_size` của nginx nên lớn hơn giới hạn tệp (ví dụ thêm 1 MB). Cả ba đang cùng là 25 MB, trong khi phần thân multipart luôn lớn hơn tệp một chút, nên tệp sát 25 MB vẫn bị 413.
 - Có làm đổi hành vi/API hiện tại không: Chỉ thêm.
 - UI tạm thời đang xử lý thế nào: Kiểm tra trước khi gửi bằng hằng số 25 MB; 413 nêu rõ giới hạn.
-- Trạng thái: ý thứ nhất xong (T05, #136; UI dùng ở PR 4). Ý thứ hai còn mở, xem mục trả lời BR-19 bên dưới.
+- Trạng thái: **xong.** Ý thứ nhất: endpoint giới hạn (#136), giao diện dùng từ #150. Ý thứ hai: giới hạn thân yêu cầu (#147), tệp đúng bằng giới hạn tải lên được.
 
 ## Đã nhận từ backend
 
@@ -779,7 +780,7 @@ Owner dán nguyên khối này sang phiên backend:
 
 ### BR-18: Đánh giá của chính người dùng trong lịch sử chat
 
-- **Trạng thái:** còn mở. Mục trả lời của backend về nút Dừng và ghi chú cho 👎 (#141, bên dưới) không đổi điều này.
+- **Trạng thái:** **xong.** Backend trả `my_feedback` và giữ ghi chú khi bấm lại cùng đánh giá (#146); giao diện hiện lại nút đã chọn và ghi chú đã lưu (#152).
 - **Trạng thái backend:** đã xong (#146), đúng yêu cầu trên. Đổi `rating` mà không có khoá `reason` thì ghi chú thành `null`. Spec: `API_SPEC.md`.
 - **Mức:** Nên có.
 - **Hiện trạng:** `GET /chat/sessions/{id}` không cho biết người dùng đã đánh giá câu trả lời nào.
@@ -837,5 +838,5 @@ Owner dán nguyên khối này sang phiên backend:
 
 - Dừng khi đang truy hồi: **xong**. Nút Dừng bấm được suốt quá trình trả lời; bấm trước khi có `id` thì giao diện giữ lại và gửi `cancel` ngay khi có `id`.
 - Ghi chú cho 👎, tối đa 1.000 ký tự: **xong**. Ô "Chưa đúng ở đâu?" nhận tối đa 1.000 ký tự và gửi qua `reason`.
-- Người đọc ghi chú: sau T06 (#137), chỉ Admin đọc được ghi chú, còn Trưởng phòng chỉ thấy số đếm. Ô góp ý giờ ghi "Chỉ quản trị viên đọc được góp ý này": **xong** ở PR 4.
-- Đổi đánh giá làm mất ghi chú cũ, và đánh giá không hiện lại sau khi tải trang: còn mở, xem BR-18.
+- Người đọc ghi chú: sau T06 (#137), chỉ Admin đọc được ghi chú, còn Trưởng phòng chỉ thấy số đếm. Ô góp ý giờ ghi "Chỉ quản trị viên đọc được góp ý này": **xong** ở #150.
+- Đổi đánh giá làm mất ghi chú cũ, và đánh giá không hiện lại sau khi tải trang: **xong** (BR-18, #146 và #152). Đổi đánh giá vẫn xoá ghi chú cũ, đúng ý BR-18, và giao diện khớp với điều đó.
