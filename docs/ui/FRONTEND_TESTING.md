@@ -63,6 +63,14 @@ Playwright smoke tests cover:
 - Toasts (`accessibility.qualification.spec.ts`, `layout.mocked.spec.ts`): an opaque card, title and message at 4.5:1 or more in the light and dark themes, clear of the page's `h1`; in the chat at 1366x768, 125% zoom and 1920x1080, clear of the send button and the session title. Checked against the old toast (it covered the title), a translucent one and one at the bottom right (it covered the send button).
 - The fixed chat layout (`src/test/e2e/layout.mocked.spec.ts`, long content): at 1366x768, 1920x1080, both at 125% zoom, and a phone, neither the page nor `main` is longer or wider than what it shows, each column scrolls, the composer is on screen and an expanded excerpt does not change that. Also the two drawers (focus, delete confirmation), the connection notice, and a viewport of 341x192 px (400% zoom).
 
+Two rules keep the mocked specs steady on a slow runner:
+
+- **A running answer is a held request.** A mocked SSE that ends with no terminal event is a finished read, so the page drops the waiting question.
+  - Keep the route unfulfilled while the test checks the running state, then fulfil it with a terminal event (`message.completed`).
+  - Read the request from the held route, not from a list the handler fills.
+  - The T10 keyboard test once failed on CI this way.
+- **Sizes are layout sizes.** `boundingBox()` includes transforms, such as a card's entry animation, and once gave 31.99998 for a 32 px button. For a target size, use `offsetWidth`/`offsetHeight`, or a computed width for an SVG.
+
 `npm run typecheck` (run by Frontend CI) also type-checks the live specs under `tests/e2e-live` (`tsconfig.e2e-live.json`: Node plus the DOM, for the code they run in the page).
 
 ## Backend-Safe Testing
