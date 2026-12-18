@@ -258,6 +258,7 @@ Câu hỏi chỉ lấy từ bộ dev (UAT Q001-Q100 và RBAC dev), không dùng 
 .\deploy\pilot\pilot.ps1 check -Base https://eaka.<tailnet>.ts.net -Quick   # khi Funnel mở: 5 câu, khoảng 3 phút; file câu hỏi lấy từ PILOT_MATRIX_FILE
 .\deploy\pilot\pilot-close.ps1                                 # Administrator: tắt Funnel, báo lỗi nếu status chưa rỗng
 .\deploy\pilot\pilot.ps1 lock                                  # sau 23/12: khoá 10 tài khoản
+.\deploy\pilot\pilot.ps1 unlock                                # T13, trước check: mở khoá lại 10 tài khoản, in trạng thái trước/sau, không in mật khẩu
 ```
 
 - **`check`:**

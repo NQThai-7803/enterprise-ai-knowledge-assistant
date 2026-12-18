@@ -23,6 +23,12 @@ Never on this stack: `docker compose down -v`, `demo.ps1 reset`, a Start of the 
 ```powershell
 $T13 = 'C:\dev\eaka-private\t13'; New-Item -ItemType Directory -Force $T13 | Out-Null
 $py = "from app.core.config import get_settings as g; s = g(); print(chr(10).join(f'{k.upper()}={getattr(s, k)}' for k in sorted(type(s).model_fields) if k.startswith('rag_')))"
+$want = @(  # the owner's table (step 6), as $py prints it
+    'RAG_POLARITY_TOPIC_SENTENCES_ENABLED=True', 'RAG_QUESTION_PERSON_CUES_ENABLED=True',
+    'RAG_NUMBERS_QUESTION_PREMISE_ENABLED=True', 'RAG_GROUNDING_WORD_PAIRS_ENABLED=True',
+    'RAG_CLAIM_SOURCE_REBIND_ENABLED=True', 'RAG_FOLLOW_UP_STRICT_CUES_ENABLED=True',
+    'RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED=True',
+    'RAG_RESTORE_QUESTION_DIACRITICS_ENABLED=False', 'RAG_CLARIFY_SUGGESTIONS_ENABLED=False')
 ```
 
 `$py` prints every `RAG_*` setting as the process sees it (its environment, then `.env`, then the code's default). It prints no other setting, so no secret.
@@ -31,7 +37,7 @@ $py = "from app.core.config import get_settings as g; s = g(); print(chr(10).joi
 
 - [ ] The PRs meant for the demo are merged, and CI on `main` is green. Note the commit: `git ls-remote origin refs/heads/main`. That commit is the one the demo runs.
 - [ ] **The UI follows T06:** the feedback page asks `GET /api/v1/feedback/summary` for a Manager (`docs/ui/backend-requests.md`). Without it, a Manager sees an error there.
-- [ ] **The 10 pilot accounts:** if `pilot.ps1 lock` ran after 23/12, they cannot log in, and the smoke test needs them. Nothing reactivates them: `pilot_accounts.py` has `apply` and `lock` only. Decide before T13: a small `unlock` step (to be written), or a smoke test without them.
+- [ ] **The 10 pilot accounts:** if `pilot.ps1 lock` ran after 23/12, they cannot log in. Step 9 runs `pilot.ps1 unlock` before the smoke test.
 - [ ] The machine: no other stack running (`docker ps --format '{{.Names}}'` shows only `eaka-pilot-*`), at least 1 GB of RAM free, and Funnel closed (`deploy\pilot\pilot-close.ps1`, Administrator).
 
 ## 1. The state before
@@ -80,21 +86,11 @@ $img = "eaka-backend:demo-$(git rev-parse --short HEAD)"
 $expected = docker run --rm -v "${PWD}\.env.example:/app/.env:ro" --entrypoint python $img -c $py
 $pilot = docker run --rm -v "${PWD}\.env:/app/.env:ro" --entrypoint python $img -c $py
 Compare-Object $expected $pilot                                # nothing, or only lines the owner wants
+$want | Where-Object { $_ -notin $pilot }                      # nothing: the table of step 6
 ```
 
 - [ ] Each difference is a `RAG_*` line of `.env`. Remove it unless the owner wants it on the demo, then compare again. Edit `.env` in an editor that saves UTF-8 (DEMO.md: `CHAT_NO_ANSWER_MESSAGE` is Vietnamese).
-- [ ] At least these values, as `main` decides them:
-
-| Flag | Value | Decided by |
-|---|---|---|
-| `RAG_ANSWER_MODE` | `simple` | DEC-040 |
-| `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`, `RAG_QUESTION_PERSON_CUES_ENABLED`, `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`, `RAG_GROUNDING_WORD_PAIRS_ENABLED` | `True` | Việc 9 |
-| `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` | `True` | DEC-059, DEC-065 |
-| `RAG_CLAIM_SOURCE_REBIND_ENABLED` | `True` | DEC-060 |
-| `RAG_FOLLOW_UP_STRICT_CUES_ENABLED` | `True` | DEC-063 |
-| `RAG_RESTORE_QUESTION_DIACRITICS_ENABLED` | `False` | DEC-061, DEC-062 |
-| `RAG_CLARIFY_SUGGESTIONS_ENABLED` | `False` | DEC-064 |
-| `RAG_DIAGNOSTICS_ENABLED` | `False` | set by `deploy/demo/compose.demo.yaml` for api and worker, so only step 6 shows it |
+- [ ] **No row of step 6's table differs in `$pilot`.** If one does, fix `.env` and compare again; do not run `up` until none does.
 
 ## 5. Up, and the migrations
 
@@ -120,7 +116,30 @@ Compare-Object (Get-Content "$T13\rag-api.txt") (Get-Content "$T13\rag-chat-work
 Compare-Object (Get-Content "$T13\rag-api.txt") ($pilot -replace '^RAG_DIAGNOSTICS_ENABLED=True$', 'RAG_DIAGNOSTICS_ENABLED=False')
 ```
 
-- [ ] The three containers print the same lines, and they are step 4's values. `rag-api.txt` goes in the T13 report, as the record of what the demo runs.
+**Expected after `up`,** in each of the three:
+
+| Flag | Value | Decided by |
+|---|---|---|
+| `RAG_POLARITY_TOPIC_SENTENCES_ENABLED` | `True` | Việc 9 |
+| `RAG_QUESTION_PERSON_CUES_ENABLED` | `True` | Việc 9 |
+| `RAG_NUMBERS_QUESTION_PREMISE_ENABLED` | `True` | Việc 9 |
+| `RAG_GROUNDING_WORD_PAIRS_ENABLED` | `True` | Việc 9 |
+| `RAG_CLAIM_SOURCE_REBIND_ENABLED` | `True` | DEC-060 |
+| `RAG_FOLLOW_UP_STRICT_CUES_ENABLED` | `True` | DEC-063 |
+| `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` | `True` | DEC-059, DEC-065 |
+| `RAG_RESTORE_QUESTION_DIACRITICS_ENABLED` | `False` | DEC-061, DEC-062 |
+| `RAG_CLARIFY_SUGGESTIONS_ENABLED` | `False` | DEC-064 |
+
+```powershell
+foreach ($c in 'api', 'worker', 'chat-worker') {
+    $off = $want | Where-Object { $_ -notin (Get-Content "$T13\rag-$c.txt") }
+    if ($off) { "STOP ${c}: $($off -join ', ')" } else { "${c}: the 9 flags as expected" }
+}
+```
+
+- [ ] **Any row that differs, in any of the three: stop.** Go no further (no reprocessing, no smoke test) and tell the owner. The way back is at the end.
+- [ ] The three containers print the same lines, the same as `$pilot` in step 4. `RAG_ANSWER_MODE=simple` (DEC-040) and `RAG_DIAGNOSTICS_ENABLED=False` (set by `deploy/demo/compose.demo.yaml`) are among them.
+- [ ] `rag-api.txt` goes in the T13 report, as the record of what the demo runs.
 
 ## 7. Reprocess the documents (T23a)
 
@@ -147,9 +166,12 @@ docker ps -a --filter name=eaka-pilot- --format '{{.Names}}' | ForEach-Object { 
 ## 9. Smoke test on the 10 accounts
 
 ```powershell
+.\deploy\pilot\pilot.ps1 unlock                                # the 10 accounts active again; prints each before and after
 .\deploy\pilot\pilot.ps1 warmup                                # loads the LLM and the chat worker's models
 .\deploy\pilot\pilot.ps1 check -Quick                          # question file from PILOT_MATRIX_FILE
 ```
+
+- [ ] `unlock` prints `after:` with all 10 `pN.pilot@example.test active`, then `unlock: <n> accounts unlocked, <10 - n> already active`. It sets no password and prints none. Run again, it unlocks 0.
 
 `check -Quick` covers, with IDs and statuses only:
 - each of the 10 accounts logs in and lists exactly its documents, with 403 or 404 on every other one;
