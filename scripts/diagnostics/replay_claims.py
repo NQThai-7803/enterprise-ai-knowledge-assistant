@@ -166,6 +166,7 @@ class Outcome:
     answer: str = ""  # answered: the text the service keeps, markers in
     dropped: tuple[str, ...] = ()  # claims the relevance check took out
     unmeasured: int = 0  # claims with no recorded similarity
+    moved: tuple[str, ...] = ()  # T23: "SOURCE_a p.N -> SOURCE_b p.M, same|other document"
 
 
 @contextlib.contextmanager
@@ -272,13 +273,20 @@ async def check(record: Mapping[str, Any], settings: Settings, *, attach: bool =
         markers = parse_citation_markers(text).ordered_unique_markers
     if not markers:
         return Outcome("citation_missing", "citation_missing", True)
+    moved: tuple[str, ...] = ()
     if settings.rag_claim_source_rebind_enabled:
         # shortcut: a moved claim's question similarity was not recorded, so it counts as kept.
         with using(settings), validation.simple_validation(**simple_flags(settings)):
+            before = claims
             text, claims = await gas._simple_rebind_claims(
                 text, claims, question=question, source_registry=registry,
                 validator=validation.ClaimEvidenceValidationService(),
             )  # fmt: skip
+        moved = tuple(
+            rebind_move(old, new, registry)
+            for old, new in zip(before, claims, strict=True)
+            if old != new
+        )
         markers = parse_citation_markers(text).ordered_unique_markers
     dropped: tuple[str, ...] = ()
     unmeasured = 0
@@ -295,10 +303,10 @@ async def check(record: Mapping[str, Any], settings: Settings, *, attach: bool =
         markers = parse_citation_markers(text).ordered_unique_markers
         if not plain or not markers:
             return Outcome("claim_irrelevant", "claim_relevance", False, dropped=dropped,
-                           unmeasured=unmeasured)  # fmt: skip
+                           moved=moved, unmeasured=unmeasured)  # fmt: skip
     labels = tuple(m.strip("[]") for m in markers)
     if not set(labels) <= {s.marker.strip("[]") for s in registry.sources}:
-        return Outcome("citation_invalid", "citation_invalid", True, dropped=dropped)
+        return Outcome("citation_invalid", "citation_invalid", True, dropped=dropped, moved=moved)
     token = ablation._rules.set([])
     try:
         with using(settings), validation.simple_validation(**simple_flags(settings)):
@@ -312,11 +320,25 @@ async def check(record: Mapping[str, Any], settings: Settings, *, attach: bool =
     if result.status != validation.ClaimEvidenceStatus.SUPPORTED:
         name = rule.split("=", 1)[0]
         return Outcome(f"claim_{result.status.value.lower()}", f"claim:{name}", True,
-                       dropped=dropped, unmeasured=unmeasured)  # fmt: skip
+                       dropped=dropped, moved=moved, unmeasured=unmeasured)  # fmt: skip
     shown = strip_active_markup(text)  # _safe_output (L6), every answer mode
     if not shown.strip() or reveals_instructions(shown, sentinel=sentinel):
-        return Outcome("output_withheld", "output_withheld", False, dropped=dropped)
-    return Outcome("answered", "", False, answer=shown, dropped=dropped, unmeasured=unmeasured)
+        return Outcome("output_withheld", "output_withheld", False, dropped=dropped, moved=moved)
+    return Outcome(
+        "answered", "", False, answer=shown, dropped=dropped, moved=moved, unmeasured=unmeasured
+    )
+
+
+def rebind_move(old: str, new: str, registry: PromptSourceRegistry) -> str:
+    """One moved citation by labels and pages only, for the owner's hand reading (DEC-060)."""
+    source_from = registry.by_marker(f"[{gas._simple_claim_labels(old)[0]}]")
+    source_to = registry.by_marker(f"[{gas._simple_claim_labels(new)[0]}]")
+
+    def where(source: PromptSource) -> str:
+        return f"{source.marker.strip('[]')} p.{','.join(map(str, source.page_numbers))}"
+
+    same = source_from.document_title == source_to.document_title
+    return f"{where(source_from)} -> {where(source_to)}, {'same' if same else 'other'} document"
 
 
 def relevance_threshold(settings: Settings, claim: str) -> float:
@@ -452,6 +474,7 @@ async def rules_replay(items: Sequence[Mapping[str, Any]],
                 "reason": outcome.reason, "rule": outcome.rule, "retry": outcome.retry,
                 "verdict": grader.verdict(item, graded, codes),
                 "dropped": len(outcome.dropped), "unmeasured": outcome.unmeasured,
+                "moved": list(outcome.moved),
             }  # fmt: skip
             if outcome.dropped and outcome.reason == "answered":
                 row["after_drop"] = grader.grade(item, outcome.answer, codes)["category"]
@@ -572,6 +595,12 @@ def rules_main(args: argparse.Namespace) -> int:
         "unknown_retry": [r["id"] for r in result["items"] if r.get("unknown_retry")],
         "items_graded_otherwise_than_the_run": graded_otherwise(args, result["items"]),
         "version_aware": result["version"],
+        # T23: every citation the rebind moved, with the draft's outcome; read each by hand
+        "moved_citations": [
+            f"{d['id']}#{d['attempt']} {move} ({d['reason']})"
+            for d in drafts
+            for move in d["moved"]
+        ],
     }
     print(json.dumps(summary, ensure_ascii=False))
     if args.out is not None:
