@@ -235,6 +235,19 @@ export interface FeedbackReportItem extends Feedback {
   department_name?: string | null;
 }
 
+/** API_SPEC §9, `GET /feedback/summary`: no user, message, time or note. */
+export interface FeedbackSummaryItem {
+  department_id: string | null;
+  helpful: number;
+  not_helpful: number;
+}
+
+/** API_SPEC §7, `GET /documents/upload-limits`; 1 MB = 1,048,576 bytes. */
+export interface UploadLimits {
+  max_upload_size_mb: number;
+  file_types: { mime_type: string; extensions: string[] }[];
+}
+
 export interface AuditLogItem {
   id: string;
   event_type: string;

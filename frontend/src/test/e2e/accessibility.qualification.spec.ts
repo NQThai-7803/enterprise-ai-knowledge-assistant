@@ -178,3 +178,54 @@ test("successful confirmation keeps focus on a live control when its trigger is 
   expect(focus.inMain).toBe(true);
   expect(focus.tag).toBe("BUTTON");
 });
+
+test("a toast is an opaque card with AA contrast that keeps clear of the page title", async ({ page }) => {
+  await mockAdminUsers(page);
+  await page.route("**/api/v1/users/staff-1", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({
+          status: 404,
+          json: { error: { code: "RESOURCE_NOT_FOUND", message: "Not found.", details: null, request_id: "req-toast" } },
+        })
+      : route.fallback(),
+  );
+  await page.goto("/users");
+  await page.getByRole("button", { name: "Vô hiệu hóa" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Vô hiệu hóa" }).click();
+  const toast = page.locator("article", { hasText: "Vô hiệu hóa thất bại" });
+  await expect(toast).toBeVisible();
+  await toast.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));
+
+  const title = await page.getByRole("heading", { level: 1 }).boundingBox();
+  const card = await toast.boundingBox();
+  expect(title && card).toBeTruthy();
+  const overlaps =
+    card!.x < title!.x + title!.width && title!.x < card!.x + card!.width &&
+    card!.y < title!.y + title!.height && title!.y < card!.y + card!.height;
+  expect(overlaps).toBe(false);
+
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((name) => {
+      if (name === "dark") document.documentElement.dataset.theme = "dark";
+    }, theme);
+    const measured = await toast.evaluate((card) => {
+      const rgba = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+      const luminance = ([r, g, b]: number[]) =>
+        [r, g, b]
+          .map((channel) => channel / 255)
+          .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+      const background = rgba(getComputedStyle(card).backgroundColor);
+      const texts = Array.from(card.querySelectorAll("p")).map((element) => {
+        const [lighter, darker] = [luminance(rgba(getComputedStyle(element).color)), luminance(background)].sort((a, b) => b - a);
+        return { text: element.textContent, ratio: (lighter + 0.05) / (darker + 0.05) };
+      });
+      return { alpha: background[3] ?? 1, texts };
+    });
+    expect(measured.alpha, theme).toBe(1);
+    expect(measured.texts).toHaveLength(2); // title and message
+    for (const { text, ratio } of measured.texts) {
+      expect(ratio, `${theme}: ${text}`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});

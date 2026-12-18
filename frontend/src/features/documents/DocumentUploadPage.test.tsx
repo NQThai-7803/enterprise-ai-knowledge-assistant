@@ -15,7 +15,7 @@ import { DocumentUploadPage } from "./DocumentUploadPage";
 vi.mock("../../api/client", () => ({
   apiClient: {
     departments: { list: vi.fn() },
-    documents: { upload: vi.fn(), list: vi.fn() },
+    documents: { upload: vi.fn(), list: vi.fn(), uploadLimits: vi.fn() },
   },
 }));
 
@@ -52,6 +52,9 @@ describe("DocumentUploadPage", () => {
     vi.mocked(apiClient.departments.list).mockResolvedValue(listResponse([department]));
     vi.mocked(apiClient.documents.list).mockResolvedValue(listResponse([contractDocument]));
     vi.mocked(apiClient.documents.upload).mockResolvedValue({ data: contractDocument, meta: null });
+    vi.mocked(apiClient.documents.uploadLimits).mockRejectedValue(
+      new ApiError({ code: "INTERNAL_ERROR", message: "Unexpected error.", status: 500 }),
+    );
   });
 
   it("lets an Admin pick any department and sends its id", async () => {
@@ -237,6 +240,8 @@ describe("DocumentUploadPage", () => {
   it("states the file rule and refuses a file over the limit as soon as it is chosen", async () => {
     const user = userEvent.setup();
     renderUploadPage();
+    // The limits API failed (beforeEach): the page falls back to the configured 25 MB.
+    await waitFor(() => expect(apiClient.documents.uploadLimits).toHaveBeenCalledTimes(1));
     expect(appConfig.maxUploadSizeMb).toBe(25);
     expect(screen.getByText("Chỉ nhận PDF · tối đa 25 MB.")).toBeInTheDocument();
 
@@ -249,6 +254,26 @@ describe("DocumentUploadPage", () => {
     await user.click(screen.getByRole("button", { name: "Bỏ tệp đã chọn" }));
     expect(screen.queryByText(TOO_LARGE)).not.toBeInTheDocument();
     await user.upload(fileInput(), sized(LIMIT));
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+    await waitFor(() => expect(apiClient.documents.upload).toHaveBeenCalledTimes(1));
+  });
+
+  it("takes the limit from the server and checks the file against it (BR-19)", async () => {
+    const user = userEvent.setup();
+    const serverLimit = 10 * 1024 * 1024;
+    vi.mocked(apiClient.documents.uploadLimits).mockResolvedValue({
+      data: { max_upload_size_mb: 10, file_types: [{ mime_type: "application/pdf", extensions: [".pdf"] }] },
+      meta: null,
+    });
+    renderUploadPage();
+    expect(await screen.findByText("Chỉ nhận PDF · tối đa 10 MB.")).toBeInTheDocument();
+    expect(screen.getByText("Chỉ nhận PDF · tối đa 10 MB · một tệp mỗi lần")).toBeInTheDocument();
+
+    await user.upload(fileInput(), sized(serverLimit + 1));
+    expect(await screen.findByText("Tệp vượt giới hạn 10 MB. Hãy nén hoặc tách tệp rồi chọn lại.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bỏ tệp đã chọn" }));
+    await user.upload(fileInput(), sized(serverLimit));
+    await user.type(screen.getByLabelText("Tiêu đề"), "Quy định nghỉ phép");
     await user.click(screen.getByRole("button", { name: "Tải lên" }));
     await waitFor(() => expect(apiClient.documents.upload).toHaveBeenCalledTimes(1));
   });
