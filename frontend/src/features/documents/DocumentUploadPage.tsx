@@ -18,41 +18,42 @@ import { lifecycleLabels } from "../../lib/labels";
 import { useAuth } from "../auth/AuthProvider";
 import { useRunningAnswers } from "../chat/runningAnswers";
 
-const FILE_RULE = `Chỉ nhận PDF · tối đa ${appConfig.maxUploadSizeMb} MB`;
-const TOO_LARGE_TEXT = `Tệp vượt giới hạn ${appConfig.maxUploadSizeMb} MB. Hãy nén hoặc tách tệp rồi chọn lại.`;
+const fileRule = (maxMb: number) => `Chỉ nhận PDF · tối đa ${maxMb} MB`;
+const tooLargeText = (maxMb: number) => `Tệp vượt giới hạn ${maxMb} MB. Hãy nén hoặc tách tệp rồi chọn lại.`;
 const EFFECTIVE_ORDER_TEXT = "Ngày hết hiệu lực không được trước ngày bắt đầu hiệu lực.";
 
-const uploadSchema = z
-  .object({
-    title: z.string().trim().min(1, "Nhập tiêu đề.").max(255, "Tiêu đề tối đa 255 ký tự."),
-    description: z.string().trim().optional(),
-    access_scope: z.enum(["PRIVATE", "DEPARTMENT", "ORGANIZATION"]),
-    department_id: z.string().optional(),
-    document_code: z.string().trim().max(128, "Mã tài liệu tối đa 128 ký tự.").optional(),
-    document_version: z.string().trim().max(64, "Phiên bản tối đa 64 ký tự.").optional(),
-    effective_from: z.string().optional(),
-    effective_to: z.string().optional(),
-    lifecycle_status: z.enum(["ACTIVE", "SUPERSEDED", "ARCHIVED", "DRAFT"]),
-    supersedes_document_id: z.string().optional(),
-    file: z
-      .custom<FileList>((value) => value instanceof FileList && value.length === 1, "Chọn một tệp PDF.")
-      .refine(
-        (files) => files[0]?.type === "application/pdf" || files[0]?.name.toLowerCase().endsWith(".pdf"),
-        "Chỉ nhận tệp PDF.",
-      )
-      .refine((files) => files[0]?.size <= appConfig.maxUploadSizeMb * 1024 * 1024, TOO_LARGE_TEXT),
-  })
-  .superRefine((values, context) => {
-    if (values.access_scope === "DEPARTMENT" && !values.department_id) {
-      context.addIssue({ code: z.ZodIssueCode.custom, path: ["department_id"], message: "Chọn phòng ban." });
-    }
-    // YYYY-MM-DD strings compare in date order.
-    if (values.effective_from && values.effective_to && values.effective_to < values.effective_from) {
-      context.addIssue({ code: z.ZodIssueCode.custom, path: ["effective_to"], message: EFFECTIVE_ORDER_TEXT });
-    }
-  });
+const uploadSchema = (maxMb: number) =>
+  z
+    .object({
+      title: z.string().trim().min(1, "Nhập tiêu đề.").max(255, "Tiêu đề tối đa 255 ký tự."),
+      description: z.string().trim().optional(),
+      access_scope: z.enum(["PRIVATE", "DEPARTMENT", "ORGANIZATION"]),
+      department_id: z.string().optional(),
+      document_code: z.string().trim().max(128, "Mã tài liệu tối đa 128 ký tự.").optional(),
+      document_version: z.string().trim().max(64, "Phiên bản tối đa 64 ký tự.").optional(),
+      effective_from: z.string().optional(),
+      effective_to: z.string().optional(),
+      lifecycle_status: z.enum(["ACTIVE", "SUPERSEDED", "ARCHIVED", "DRAFT"]),
+      supersedes_document_id: z.string().optional(),
+      file: z
+        .custom<FileList>((value) => value instanceof FileList && value.length === 1, "Chọn một tệp PDF.")
+        .refine(
+          (files) => files[0]?.type === "application/pdf" || files[0]?.name.toLowerCase().endsWith(".pdf"),
+          "Chỉ nhận tệp PDF.",
+        )
+        .refine((files) => files[0]?.size <= maxMb * 1024 * 1024, tooLargeText(maxMb)),
+    })
+    .superRefine((values, context) => {
+      if (values.access_scope === "DEPARTMENT" && !values.department_id) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ["department_id"], message: "Chọn phòng ban." });
+      }
+      // YYYY-MM-DD strings compare in date order.
+      if (values.effective_from && values.effective_to && values.effective_to < values.effective_from) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ["effective_to"], message: EFFECTIVE_ORDER_TEXT });
+      }
+    });
 
-type UploadForm = z.infer<typeof uploadSchema>;
+type UploadForm = z.infer<ReturnType<typeof uploadSchema>>;
 
 // Form fields a 422 detail can name (BR-10); the form posts them under these names.
 const UPLOAD_FIELDS = [
@@ -104,6 +105,14 @@ export function DocumentUploadPage() {
       onPageRef.current = false;
     };
   }, []);
+  // BR-19 (T05): the server's limit; the configured one until it answers, or if it fails.
+  const limitsQuery = useQuery({
+    queryKey: ["upload-limits"],
+    queryFn: () => apiClient.documents.uploadLimits(),
+    staleTime: Infinity, // API_SPEC §7: it changes only with the server's configuration
+  });
+  const maxMb = limitsQuery.data?.data.max_upload_size_mb ?? appConfig.maxUploadSizeMb;
+  const schema = useMemo(() => uploadSchema(maxMb), [maxMb]);
   const {
     register,
     handleSubmit,
@@ -115,7 +124,7 @@ export function DocumentUploadPage() {
     clearErrors,
     formState: { errors },
   } = useForm<UploadForm>({
-    resolver: zodResolver(uploadSchema),
+    resolver: zodResolver(schema),
     defaultValues: { access_scope: "PRIVATE", lifecycle_status: "ACTIVE" },
   });
   const fileRegister = register("file");
@@ -203,7 +212,7 @@ export function DocumentUploadPage() {
         return; // logged out: nothing to tell the next user
       }
       if (!onPageRef.current) {
-        pushToast({ tone: "error", title: "Tải tài liệu lên không thành công", message: uploadErrorMessage(error) });
+        pushToast({ tone: "error", title: "Tải tài liệu lên không thành công", message: uploadErrorMessage(error, maxMb) });
         return;
       }
       // BR-10: put each 422 detail on its field; what matches no field becomes the form error.
@@ -211,7 +220,7 @@ export function DocumentUploadPage() {
         "effective_to.INVALID_RANGE": EFFECTIVE_ORDER_TEXT,
       });
       if (!result) {
-        setServerError(uploadErrorMessage(error));
+        setServerError(uploadErrorMessage(error, maxMb));
         return;
       }
       if (result.fields.some((field) => (VERSION_FIELDS as readonly string[]).includes(field))) {
@@ -255,7 +264,7 @@ export function DocumentUploadPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-normal text-ink">Tải tài liệu lên</h1>
         <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">
-          <span className="font-medium text-ink">{FILE_RULE}.</span> Hệ thống kiểm tra tệp, rồi xử lý nền trước khi tài
+          <span className="font-medium text-ink">{fileRule(maxMb)}.</span> Hệ thống kiểm tra tệp, rồi xử lý nền trước khi tài
           liệu được dùng để trả lời.
         </p>
       </div>
@@ -318,7 +327,7 @@ export function DocumentUploadPage() {
               >
                 <Upload className="mx-auto h-7 w-7 text-accent" aria-hidden="true" />
                 <p className="mt-2 text-sm font-medium text-ink">Kéo thả tệp PDF vào đây hoặc bấm để chọn</p>
-                <p className="mt-1 text-xs text-muted">{FILE_RULE} · một tệp mỗi lần</p>
+                <p className="mt-1 text-xs text-muted">{fileRule(maxMb)} · một tệp mỗi lần</p>
               </div>
             )}
             {/* A plain input: TextInput's w-full would override sr-only's 1px width and overflow the page. */}
@@ -551,7 +560,7 @@ export function DocumentUploadPage() {
   );
 }
 
-function uploadErrorMessage(error: unknown): string {
+function uploadErrorMessage(error: unknown, maxMb: number): string {
   if (!isApiError(error)) {
     return "Mất kết nối khi đang gửi tệp. Kiểm tra mạng rồi bấm Tải lên lần nữa.";
   }
@@ -565,7 +574,7 @@ function uploadErrorMessage(error: unknown): string {
     return "Tệp này đã được tải lên trước đó.";
   }
   if (error.status === 413) {
-    return TOO_LARGE_TEXT;
+    return tooLargeText(maxMb);
   }
   if (error.status === 415) {
     return "Chỉ nhận tệp PDF.";

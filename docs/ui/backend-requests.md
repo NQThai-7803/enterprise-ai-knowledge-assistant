@@ -122,7 +122,7 @@ Tình trạng 17/11/2026: BR-1 → BR-9 đều ở trạng thái CHỜ OWNER CHU
   - `MAX_REQUEST_BODY_BYTES` và `client_max_body_size` của nginx nên lớn hơn giới hạn tệp (ví dụ thêm 1 MB). Cả ba đang cùng là 25 MB, trong khi phần thân multipart luôn lớn hơn tệp một chút, nên tệp sát 25 MB vẫn bị 413.
 - Có làm đổi hành vi/API hiện tại không: Chỉ thêm.
 - UI tạm thời đang xử lý thế nào: Kiểm tra trước khi gửi bằng hằng số 25 MB; 413 nêu rõ giới hạn.
-- Trạng thái: CHỜ OWNER CHUYỂN
+- Trạng thái: ý thứ nhất xong (T05, #136; UI dùng ở PR 4). Ý thứ hai còn mở, xem mục trả lời BR-19 bên dưới.
 
 ## Đã nhận từ backend
 
@@ -802,6 +802,7 @@ Owner dán nguyên khối này sang phiên backend:
 - **Dùng thế nào:** gọi một lần khi mở trang tải lên, thay hằng số `maxUploadSizeMb` trong `lib/config.ts`. Khi chưa có kết quả hoặc gọi lỗi thì vẫn cho gửi: server tự kiểm tra và trả `413` hoặc `415`.
 - **Chưa làm:** ý thứ hai của BR-19. `MAX_REQUEST_BODY_BYTES` và `client_max_body_size` của nginx vẫn là 25 MB, nên tệp sát giới hạn (chênh khoảng 1 KB) vẫn bị `413`.
 - **Trạng thái backend (ý thứ hai):** đã xong (#147). Tệp đúng `max_upload_size_mb` tải lên được; lớn hơn thì nhận `413 DOCUMENT_FILE_TOO_LARGE`.
+- **Phía UI (PR 4): xong.** Trang tải lên gọi endpoint này một lần mỗi phiên, rồi hiện và kiểm tra theo `max_upload_size_mb`. Khi chưa có kết quả hoặc gọi lỗi thì dùng 25 MB trong `lib/config.ts`. Không đọc `file_types`, vì trang chỉ mời chọn PDF.
 
 ### GỬI PHIÊN UI — T06 (trang Phản hồi cho Trưởng phòng)
 
@@ -812,6 +813,7 @@ Owner dán nguyên khối này sang phiên backend:
   - Manager chưa có phòng ban: `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE`.
 - **Cần ở giao diện:** vai Manager gọi `/feedback/summary` và chỉ hiện hai số đếm. Bỏ bảng, bộ lọc đánh giá và phân trang cho vai này. Tên phòng ban lấy từ `GET /auth/me` (`department_name`).
 - **Không có lọc theo ngày:** cố ý, vì số đếm của một khoảng ngắn cho biết một người đã đánh giá lúc nào.
+- **Phía UI (PR 4): xong.** Manager chỉ thấy tên phòng ban và hai số đếm; `[]` hiện 0 và 0; trình duyệt của Manager không gọi `GET /feedback`. Admin giữ nguyên báo cáo.
 
 ### TRẢ LỜI CHO PHIÊN UI — nút Dừng và ghi chú cho 👎 (kiểm, không đổi code)
 
@@ -834,5 +836,5 @@ Owner dán nguyên khối này sang phiên backend:
 
 - Dừng khi đang truy hồi: **xong**. Nút Dừng bấm được suốt quá trình trả lời; bấm trước khi có `id` thì giao diện giữ lại và gửi `cancel` ngay khi có `id`.
 - Ghi chú cho 👎, tối đa 1.000 ký tự: **xong**. Ô "Chưa đúng ở đâu?" nhận tối đa 1.000 ký tự và gửi qua `reason`.
-- Người đọc ghi chú: sau T06 (#137), chỉ Admin đọc được ghi chú, còn Trưởng phòng chỉ thấy số đếm. Ô góp ý trong `frontend/src/features/chat/AnswerCard.tsx` vẫn ghi "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này", nên **còn phải sửa**. Lần gộp `main` này chỉ đổi tệp này.
+- Người đọc ghi chú: sau T06 (#137), chỉ Admin đọc được ghi chú, còn Trưởng phòng chỉ thấy số đếm. Ô góp ý giờ ghi "Chỉ quản trị viên đọc được góp ý này": **xong** ở PR 4.
 - Đổi đánh giá làm mất ghi chú cũ, và đánh giá không hiện lại sau khi tải trang: còn mở, xem BR-18.
