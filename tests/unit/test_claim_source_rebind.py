@@ -139,3 +139,27 @@ def test_only_the_first_marker_is_kept() -> None:
 
 def test_the_flag_is_off_by_default() -> None:
     assert Settings(_env_file=None).rag_claim_source_rebind_enabled is False
+
+
+def test_the_replay_lists_each_moved_citation_by_label_and_page() -> None:
+    """DEC-060: the owner reads every moved citation; the replay names it by labels and pages."""
+    from scripts.diagnostics import replay_claims
+
+    record = {
+        "question": QUESTION,
+        "draft": f"{CLAIM} [SOURCE_1].",
+        "sources": [
+            {"label": "SOURCE_1", "title": "TN-01", "pages": [1], "text": COVER},
+            {"label": "SOURCE_2", "title": "TN-01", "pages": [3], "text": RULES},
+            {"label": "SOURCE_3", "title": "Gui xe", "pages": [2], "text": PARKING},
+        ],
+    }
+    moved = {
+        flag: asyncio.run(
+            replay_claims.check(
+                record, Settings(_env_file=None, rag_claim_source_rebind_enabled=flag)
+            )
+        ).moved
+        for flag in (False, True)
+    }
+    assert moved == {False: (), True: ("SOURCE_1 p.1 -> SOURCE_2 p.3, same document",)}

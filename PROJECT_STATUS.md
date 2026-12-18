@@ -1,5 +1,9 @@
 # Project Status
 
+## T23, the rebind's moves for the owner -- 2026-12-19
+
+- **Done:** 44 dev runs replayed with `RAG_CLAIM_SOURCE_REBIND_ENABLED`: 1 moved citation (DEV3-080, 4 drafts), no grade changes (`docs/eval/runs/t23-claim-source-rebind.md`). **Waiting:** the owner reads it and decides before T13.
+
 ## BR-18: the user's own rating in the history -- 2026-12-19
 
 - **Done (backend):** `my_feedback` on ASSISTANT messages; pressing the same rating again no longer clears the note. The UI session uses it.
