@@ -13,6 +13,9 @@ Gate 2, two-question sessions written by the test team (outside the repository):
       kind: unrelated        # or follow_up
       turns: ["first question", "second question"]   # the last turn is the one resolved
 
+The team's own format is read too: ``type: independent`` for ``kind: unrelated``, and each turn a
+mapping with its ``question`` (other keys, ``rewritten`` among them, are not read).
+
 With the flag on, at least 95% of the unrelated last turns must stay as typed, and no fewer
 follow-ups may be recognised than with it off. No LLM, no database. Prints counts and IDs only.
 Exit 0 when every gate that ran passes, 1 when one fails, 2 when there is nothing to check.
@@ -80,7 +83,14 @@ def dev_gate(path: Path) -> tuple[bool, dict[str, Any]]:
     return not alone, {"items": len(items), "alone_differs": alone, "after_previous_differs": after}
 
 
+def _session(raw: dict[str, Any]) -> dict[str, Any]:
+    kind = raw.get("kind") or {"independent": "unrelated"}.get(raw.get("type"), raw.get("type"))
+    turns = [t["question"] if isinstance(t, dict) else t for t in raw["turns"]]
+    return {"id": raw["id"], "kind": kind, "turns": turns}
+
+
 def session_gate(sessions: Sequence[dict[str, Any]]) -> tuple[bool, dict[str, Any]]:
+    sessions = [_session(s) for s in sessions]
     unrelated = [s for s in sessions if s["kind"] == "unrelated"]
     follow_ups = [s for s in sessions if s["kind"] == "follow_up"]
     if len(unrelated) + len(follow_ups) != len(sessions) or not unrelated or not follow_ups:

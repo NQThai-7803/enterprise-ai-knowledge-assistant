@@ -81,7 +81,7 @@ The four rules above are in `app/chat/follow_up_resolver.py`, behind `RAG_FOLLOW
 
 **Also unchanged:** the 13 turns with history of the acceptance spec `task_034_1_2` (10 follow-ups recognised with the flag off and on), and the 23 tests of the resolver and the context builder.
 
-**Gate 2, sessions written by the test team:** waiting for the set. The flag is turned on by default once it passes (at least 95% of unrelated questions kept, no fewer follow-ups recognised). The team saves it as `C:\dev\eaka-private\follow-up\sessions_v1.yaml`, in the format the script's docstring gives, then:
+**Gate 2, sessions written by the test team: passed on 2026-12-18, and the flag is on by default** (DEC-063). On `sessions_v1.yaml`, 20 two-question sessions: 10 of 10 unrelated questions unchanged with the flag on, as with it off (the set does not hold the fault); 8 of 10 follow-ups recognised, the same 8 off and on, each resolved to the same question. The script reads the team's format (`type: independent`, turns with `question`). The command:
 
 ```bash
 python scripts/eval/follow_up_gate.py --dev C:/dev/eaka-private/corpus-v3-dev/corpus_v3_dev.yaml --sessions C:/dev/eaka-private/follow-up/sessions_v1.yaml

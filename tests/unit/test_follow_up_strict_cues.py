@@ -153,5 +153,24 @@ def test_the_gate_counts_sessions(tmp_path: Path) -> None:
     assert report["recognised_off"] == report["recognised_on"] == ["F1"]
 
 
-def test_the_flag_is_off_by_default() -> None:
-    assert Settings(_env_file=None).rag_follow_up_strict_cues_enabled is False
+def test_the_gate_reads_the_test_teams_format() -> None:
+    sessions = [
+        {"id": "U1", "type": "independent", "turns": [{"question": "Phiếu gửi xe là gì?"},
+                                                      {"question": UNRELATED[0]}]},
+        {"id": "F1", "type": "follow_up", "turns": [{"question": "Phiếu gửi xe là gì?"},
+                                                    {"question": FOLLOW_UPS[0], "rewritten": "x"}]},
+    ]  # fmt: skip
+    passed, report = follow_up_gate.session_gate(sessions)
+    assert passed and report["unrelated_changed_off"] == ["U1"]
+    assert report["recognised_on"] == ["F1"]
+
+
+def test_known_limit_an_if_follow_up_is_not_recognised_with_the_flag() -> None:
+    # "If" alone is no cue (rule 3), so "If I lose my card..." stays unrelated, and this goes too
+    before = ("Leave policy?",)
+    assert resolve("If working 5 years then what?", *before, strict=False).context_dependent
+    assert not resolve("If working 5 years then what?", *before, strict=True).context_dependent
+
+
+def test_the_flag_is_on_by_default_after_gate_2() -> None:
+    assert Settings(_env_file=None).rag_follow_up_strict_cues_enabled is True

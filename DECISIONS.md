@@ -1738,7 +1738,7 @@ Each one can still be set to `false`.
 
 ## DEC-063 — Session context: the follow-up resolver reads pronouns as pronouns, behind a flag (2026-12-19)
 
-**Owner, 2026-12-19: fix before the rental and turn it on once the offline gate passes.** `RAG_FOLLOW_UP_STRICT_CUES_ENABLED`, default `false` until then.
+**Owner, 2026-12-19: fix before the rental and turn it on once the offline gate passes.** `RAG_FOLLOW_UP_STRICT_CUES_ENABLED`, default `false` until then. **Gate 2 passed on 2026-12-18: the default is `true`.**
 
 - **The four rules** of `docs/design/session-context-analysis.md`:
   - "nó" and "họ" count only with their marks, and not at all in a question typed without diacritics;
@@ -1747,10 +1747,13 @@ Each one can still be set to `false`.
   - a repeated question resolves against the history before its first asking.
 - **Gate, fixed by the owner before measuring:**
   1. the eight single-question dev sets resolve identically: **passed**;
-  2. sessions written by the test team: at least 95% of unrelated questions unchanged, and no fewer follow-ups recognised than with the flag off: **waiting for the set**.
-- **When gate 2 passes,** the default becomes `true` in a separate change that records the counts here.
+  2. sessions written by the test team: at least 95% of unrelated questions unchanged, and no fewer follow-ups recognised than with the flag off: **passed** on `sessions_v1.yaml` (20 two-question sessions, staff, 2026-12-15; kept outside the repository).
+     - unrelated: 10 of 10 unchanged with the flag on (100%), and 10 of 10 with it off too: this set does not hold the fault, so it shows the flag does no harm, not that it helps;
+     - follow-ups: 8 of 10 recognised, off and on (the same 8); each of the 10 resolves to the same question off and on. S2-14 and S2-18 are not recognised either way;
+     - gate 1, run again the same day: the eight sets resolve identically.
+- **The default became `true`** in a separate change after gate 2 (2026-12-18). `false` gives the earlier resolver.
 - **No measured answer moves.** The eval runners ask each item in its own session, so the rental's results are the same either way.
-- **Known limits:** a "who" topic keeps "Ai là" when "nó" refers to it; a bare follow-up merged with a marked topic is not restored by DEC-061.
+- **Known limits:** a "who" topic keeps "Ai là" when "nó" refers to it; a bare follow-up merged with a marked topic is not restored by DEC-061; an English follow-up that starts with "If" ("If working 5 years then what?") is no longer recognised, the price of keeping "If I lose my card, …" unrelated (three tests that used it now ask "How about after 5 years of work?").
 
 ## DEC-064 — T10: sections offered after a refusal, trigger A only, behind a flag (2026-12-19)
 
