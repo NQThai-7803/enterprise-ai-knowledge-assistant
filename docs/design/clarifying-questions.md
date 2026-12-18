@@ -72,7 +72,7 @@ A needs a new dev set, kept outside the repository: 24 vague questions on corpus
 
 In use: how often an option is picked after a refusal, and the rating of the next answer.
 
-**Built (2026-12-19):** `app/chat/clarify_suggestions.py`, called by the simple path's refusals. Checked offline on the same recorded top 20: the code gives the table under "What A would have shown" (14 of 14, 16 of 16, 14 and 5), 0.36 ms per call (median), 0.76 ms at most. The counter `simple_clarify_suggestions` counts refusals that offer options. The interface part is the UI session's (`docs/ui/backend-requests.md`, T10).
+**Built (2026-12-19):** `app/chat/clarify_suggestions.py`, called by the simple path's refusals. Checked offline on the same recorded top 20: the code gives the table under "What A would have shown" (14 of 14, 16 of 16, 14 and 5), 0.36 ms per call (median), 0.76 ms at most. The counter `simple_clarify_suggestions` counts refusals that offer options. The interface part is the UI session's; the field is in `API_SPEC.md` (chat history, `suggestions`).
 
 ## For the owner
 
