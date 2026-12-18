@@ -1,5 +1,11 @@
 # Project Status
 
+## T09: operations -- 2026-12-18
+
+- **Restart policy:** `docker compose config` of the demo and of the pilot gives `unless-stopped` for the six long-running containers and `no` for the migration and the seed. No stack was brought up; the pilot gets it at T13. The demo stack now comes back with Docker Desktop too, until `demo.ps1 down`.
+- **`pilot-close.ps1`:** run against a stand-in `tailscale` in four cases. Open and already closed end in `closed`; access denied, and something else still served, fail. Not run against the real Funnel.
+- **Leak check:** now reads `.md` files too. Over the last 60 commits it finds 3 lines, all invented examples in `docs/eval/runs/viec9-verification-replay.md` that share four common words with a question.
+
 ## T06: a Manager sees feedback counts only -- 2026-12-18
 
 - **`GET /api/v1/feedback` is Admin only.** A Manager reads `GET /api/v1/feedback/summary`: the helpful and not helpful counts of their own Department, without user ids, times or notes.

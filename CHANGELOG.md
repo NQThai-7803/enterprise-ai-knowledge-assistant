@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Operations: restart policy, closing Funnel twice, the leak check on Markdown (T09) -- 2026-12-18
+
+- **Changed:** the demo and pilot stacks take the restart policy of `compose.yaml` (`unless-stopped` for the six long-running containers, `no` for the migration and the seed), so `up` no longer resets it. It applies at the next `up`, which for the pilot is T13.
+- **Fixed:** `pilot-close.ps1` fails no more when Funnel is already closed (`handler does not exist`). `tailscale funnel status` still decides: anything served is an error.
+- **Changed:** `check_no_question_leak.py` also reads the added lines of every `.md` file, except the corpus documents in `eval-data/`.
+
 ### A Manager sees feedback counts, not feedback (T06) -- 2026-12-18
 
 - **Changed:** `GET /api/v1/feedback` is for Admin only. A Manager now gets `403 FEEDBACK_REPORT_FORBIDDEN`; until now they read their Department's rows, with user ids and free-text notes.

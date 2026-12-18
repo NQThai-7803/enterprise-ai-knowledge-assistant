@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Detect hard-coded evaluation questions in newly added lines under app/.
+"""Detect hard-coded evaluation questions in newly added lines of app/ and of .md files.
 
 Thin entry point for the guard; the logic and its tests live in scripts/eval/question_leak.py.
 It compares hashed word 4-grams, so it reads neither artifacts/ nor docs/eval/.
