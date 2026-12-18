@@ -455,6 +455,28 @@ Names (BR-4, option a; `RBAC.md` "BR-4 names in responses"):
 
 Duplicate detection is scoped to the same uploader and checksum where `is_deleted = false`.
 
+### GET `/documents/upload-limits`
+
+BR-19 (T05). The limits `POST /documents/upload` enforces, for the upload page to check a file before it is sent. Requires Admin or Manager, like the upload itself; Staff receives `403 FORBIDDEN`.
+
+```json
+{
+  "data": {
+    "max_upload_size_mb": 25,
+    "file_types": [
+      { "mime_type": "application/pdf", "extensions": [".pdf"] },
+      { "mime_type": "image/png", "extensions": [".png"] },
+      { "mime_type": "image/jpeg", "extensions": [".jpg", ".jpeg"] }
+    ]
+  },
+  "meta": null
+}
+```
+
+- `max_upload_size_mb` is `MAX_UPLOAD_SIZE_MB`; 1 MB = 1,048,576 bytes. A larger file gets `413`.
+- `file_types` is what the server accepts; any other type gets `415`. The upload page offers PDF only (owner), so it keeps the entries it supports and does not offer the rest.
+- The values change only with the server's configuration: cache them for the session.
+
 ### GET `/documents`
 
 Implemented in TASK-010. Requires any active authenticated User.
