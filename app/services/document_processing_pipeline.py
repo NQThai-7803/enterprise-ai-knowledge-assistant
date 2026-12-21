@@ -17,12 +17,15 @@ from app.document_processing.chunk_headers import chunk_embedding_texts
 from app.document_processing.chunking.base import TextChunker
 from app.document_processing.chunking.factory import create_document_chunker
 from app.document_processing.chunking.models import ChunkingResult
+from app.document_processing.document_types import PDF_MIME_TYPE
 from app.document_processing.errors import (
     SAFE_CHUNKING_MESSAGES,
     SAFE_PDF_EXTRACTION_MESSAGES,
     ChunkingError,
     DocumentExtractionError,
+    DocumentExtractionFailureCode,
     PDFExtractionError,
+    PDFExtractionFailureCode,
 )
 from app.document_processing.extraction_router import create_extraction_router
 from app.embeddings.base import EmbeddingProvider
@@ -141,6 +144,21 @@ class DocumentProcessingMetadata:
 
 
 SessionProvider = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
+
+# BR-7 (API_SPEC §7): the extraction router renames a PDF's failures to its own internal codes.
+# Stored as `error_code`, a PDF keeps the public code the interface explains; every other code of
+# the router stays internal.
+PUBLIC_PDF_FAILURE_CODES = {
+    DocumentExtractionFailureCode.DOCUMENT_PDF_ENCRYPTED: PDFExtractionFailureCode.ENCRYPTED_PDF,
+    DocumentExtractionFailureCode.DOCUMENT_PDF_INVALID: PDFExtractionFailureCode.INVALID_PDF,
+    DocumentExtractionFailureCode.DOCUMENT_EXTRACTION_EMPTY: (
+        PDFExtractionFailureCode.PDF_NO_USABLE_TEXT
+    ),
+    DocumentExtractionFailureCode.DOCUMENT_OCR_PAGE_LIMIT_EXCEEDED: (
+        PDFExtractionFailureCode.PDF_PAGE_LIMIT_EXCEEDED
+    ),
+}
 
 
 class DocumentProcessingPipeline:
@@ -265,6 +283,12 @@ class DocumentProcessingPipeline:
                 return await result
             return result
         except DocumentExtractionError as exc:
+            public = PUBLIC_PDF_FAILURE_CODES.get(exc.code)
+            if metadata.mime_type == PDF_MIME_TYPE and public is not None:
+                raise PermanentDocumentProcessingError(
+                    code=public.value,
+                    safe_message=SAFE_PDF_EXTRACTION_MESSAGES[public],
+                ) from exc
             raise PermanentDocumentProcessingError(
                 code=exc.code.value,
                 safe_message=exc.safe_message,
