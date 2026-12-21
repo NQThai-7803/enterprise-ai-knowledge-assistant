@@ -46,7 +46,9 @@ const checkNames: Record<string, string> = {
 
 const rerankerLabels = {
   cross_encoder: "Mô hình xếp hạng lại",
-  lexical_fallback: "Theo từ khóa (dự phòng)",
+  // The API says lexical_fallback both when the heuristic ranker is the configured one (DEC-025,
+  // the demo) and when a cross-encoder failed to load, so the label says what ranks, not why.
+  lexical_fallback: "Theo từ khóa",
   disabled: "Tắt",
 } as const;
 

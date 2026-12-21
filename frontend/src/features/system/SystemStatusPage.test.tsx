@@ -91,7 +91,9 @@ describe("SystemStatusPage", () => {
     expect(screen.getByText("Enterprise AI Knowledge Assistant 0.1.0")).toBeInTheDocument();
     expect(screen.getByText("20261120_0013 / 20261120_0013")).toBeInTheDocument();
     // Handoff (8): Vietnamese labels, the raw codes only as tooltips.
-    expect(screen.getByText("Theo từ khóa (dự phòng)")).toHaveAttribute("title", "lexical_fallback");
+    // lexical_fallback is also the configured heuristic ranker (DEC-025): no "(dự phòng)".
+    expect(screen.getByText("Theo từ khóa")).toHaveAttribute("title", "lexical_fallback");
+    expect(screen.queryByText(/dự phòng/)).not.toBeInTheDocument();
     expect(screen.getByText("Sẵn sàng · 12")).toHaveAttribute("title", "READY");
     expect(screen.getByText("Vận hành")).toHaveAttribute("title", "production");
     expect(screen.queryByText("lexical_fallback")).not.toBeInTheDocument();
