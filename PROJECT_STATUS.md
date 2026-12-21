@@ -1,5 +1,16 @@
 # Project Status
 
+## T13 ready, and a freeze until it -- 2026-12-21
+
+- **Ready:** `docs/ops/t13-demo-checklist.md`, with `pilot.ps1 unlock` before the smoke test and the nine flags each container must print; a row that differs stops T13. Nothing built or started on the pilot yet.
+- **Freeze (owner):** no new feature until T13 (2026-12-26), only fixes for what blocks the demo. No change to the diacritics restorer's code before 2026-12-30.
+
+## Rental 4 decided -- 2026-12-18
+
+- **On by default:** L17, `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` (DEC-059, after the grader fix DEC-065); claim-source rebinding (DEC-060); strict follow-up cues (DEC-063).
+- **Off:** questions without diacritics (fails DEC-062's rule 1c in both jobs); sections after a refusal (DEC-064, below its bar).
+- **Held-out v6:** base 14/30 right, `nodiac` 22/30, leaks 0/30 (`docs/eval/runs/rental-4.md`).
+
 ## BR-7, document failure codes -- 2026-12-19
 
 - **Done:** `error_code` on the document status (password, damaged, unreadable scan, and the others). **Not done:** BR-7's `stage`.

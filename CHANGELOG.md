@@ -6,6 +6,53 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### `pilot.ps1 unlock`, and the flags T13 must find (T13) -- 2026-12-21
+
+- **Added:** `pilot.ps1 unlock` (`deploy/pilot/pilot_accounts.py unlock`): the 10 pilot accounts active again, their passwords kept. It prints each account's e-mail and `active` or `locked`, before and after, and never a password; a second run unlocks 0 (#168).
+- **Changed:** `docs/ops/t13-demo-checklist.md` runs it before the smoke test, and checks nine `RAG_*` flags against the owner's table before `up` and in api, worker and chat-worker after it. A row that differs stops T13.
+
+### T13 checklist: the final demo build from main -- 2026-12-18
+
+- **Added:** `docs/ops/t13-demo-checklist.md`: the state before, the backup (database, uploads, `.env`), the build, the flags decided before `up`, migrations 0016-0018, the flags each container runs, `reprocess_documents --apply` (T23a), the restart policy, the smoke test and the way back. Nothing built or started yet (#167).
+
+### L17 on by default after rental 4 (DEC-059) -- 2026-12-18
+
+- **Changed:** `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` defaults to `true`. Graded with DEC-065, rental 4 meets its rule in both jobs: leaks 0, wrong answers not above base, and no item base answered right is blocked (#166).
+
+### The corpus v3 leak test leaves out the question's own words (DEC-065) -- 2026-12-18
+
+- **Fixed:** `scripts/eval/corpus_v3_dev.py`: a 5-word phrase of a blocked document counts as a leak only when it is in neither a readable document nor the question. Rental 4's one leak, DEV3-054, repeated its question; the blocked document never reached the prompt.
+- **Regraded:** rentals 3 and 4, 54 runs of the dev sets and repro, no held-out set. Only DEV3-054 changed, in 4 runs (#165).
+
+### Rental 4 results (T08, T11; DEC-061, DEC-062) -- 2026-12-18
+
+- **Documented:** `docs/eval/runs/rental-4.md`. 1.48 h, 32,000 CP. Counts by job, set and configuration; held-out v6 with Wilson 95%: base 14/30, `nodiac` 22/30, leaks 0/30.
+- **Decided:** `nodiac` fails rule 1c of DEC-062 in both jobs and stays off; the 6 items lost to a wrong mark are read by hand there, as directions for later. L17 meets its rule (#164).
+
+### Held-out v6 locked -- 2026-12-18
+
+- **Added:** `docs/eval/heldout-v6.lock`: 30 items, two reference dates, the sha256 of the workbook and of its `.age` file. The file was not decrypted (#159).
+
+### Strict follow-up cues on by default (DEC-063) -- 2026-12-18
+
+- **Changed:** `RAG_FOLLOW_UP_STRICT_CUES_ENABLED` defaults to `true` after gate 2: 10 of 10 unrelated sessions unchanged, and the same 8 of 10 follow-ups recognised with the flag and without it (#157).
+
+### Claim-source rebinding on by default (DEC-060) -- 2026-12-18
+
+- **Changed:** `RAG_CLAIM_SOURCE_REBIND_ENABLED` defaults to `true`. The owner read the one citation it moved in 44 dev runs (DEV3-080, within one document) and judged it right (#158).
+
+### T10 measured on the test team's set: below the bar, flag off (DEC-064) -- 2026-12-18
+
+- **Measured:** the accepted section is among the options for 10 of 24 questions (14 with every heading), against a bar of 17. No option comes from a document the account cannot read. `RAG_CLARIFY_SUGGESTIONS_ENABLED` stays off (#160).
+
+### Suggestions in `message.completed` and the snapshot (T10) -- 2026-12-18
+
+- **Tested:** a refusal with the flag on gives the same `suggestions` in `message.completed`, in the history and in the snapshot; an option whose document became private is dropped from the snapshot. No code change; `API_SPEC.md` names both (#154).
+
+### Interface (UI session) -- 2026-12-18
+
+- **Changed:** a processing failure explained by its `error_code` (BR-7, #155); a refusal's sections offered as buttons (T10, #156); rating with two icons (#161), the note box worded to match (#162); two e2e tests steadied (#163). Details in `docs/ui/`.
+
 ### Why a document failed, as a code (BR-7) -- 2026-12-19
 
 - **Added:** `error_code` on `GET /documents/{id}/status` and column `documents.error_code` (migration `20261219_0018`): `ENCRYPTED_PDF`, `INVALID_PDF`, `PDF_NO_USABLE_TEXT`, ... The interface no longer has to read the English message.

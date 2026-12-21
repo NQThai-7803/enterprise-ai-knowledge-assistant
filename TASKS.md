@@ -5,19 +5,20 @@
 
 Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the UI, the analyses, T10. The pilot stack is not upgraded before T13 (2026-12-26).
 
-- **T23 moves for the owner (DEC-060):** DONE (PR): one moved citation in 44 dev runs; the owner decides the flag before T13.
+- **T13, the final demo build (2026-12-26):** PREPARED, `docs/ops/t13-demo-checklist.md` (#167), with `pilot.ps1 unlock` and the nine flags to check, stop on any difference (#168). Until then (owner, 2026-12-21): no new feature, only fixes for what blocks the demo.
+- **T23 moves for the owner (DEC-060):** DONE: one moved citation in 44 dev runs; the owner judged it right, and the flag is on by default (#158).
 - **Upload body limit (BR-19, second part):** DONE (PR). Reaches the pilot at T13.
 - **BR-18, own rating in the history:** DONE (PR), backend. The UI sets the buttons from `my_feedback`.
-- **BR-7, failure codes:** DONE (PR) for `error_code`; `stage` not done.
-- **T10, clarifying questions:** trigger A built behind `RAG_CLARIFY_SUGGESTIONS_ENABLED`, off (DEC-064). Waiting: the team's 32 questions to measure, the UI buttons, the owner's go to turn it on.
-- **Session context (repeated and unrelated questions):** FIXED behind a flag (DEC-063). Gate 1 passed. Waiting: the test team's sessions (`eaka-private/follow-up/sessions_v1.yaml`) for gate 2, then the default goes on.
+- **BR-7, failure codes:** DONE for `error_code`, and the UI explains each code (#155); `stage` not done.
+- **T10, clarifying questions:** trigger A built behind `RAG_CLARIFY_SUGGESTIONS_ENABLED`. Measured on the team's set: 10 of 24 against a bar of 17, so it stays off (DEC-064, #160). The buttons are in the UI (#156); `suggestions` reach `message.completed` and the snapshot (#154).
+- **Session context (repeated and unrelated questions):** DONE (DEC-063). Gates 1 and 2 passed; `RAG_FOLLOW_UP_STRICT_CUES_ENABLED` is on by default (#157).
 - **UI support:** Stop during retrieval works, and 👎 takes a note. CHECKED (PR, docs only).
-- **T08 + T11, rental 4:** PREPARED, `docs/ops/rental-4-checklist.md`, with DEC-062's rule and held-out v6. Waiting: the team's held-out v6 and its lock; then the owner rents.
-- **T07, questions without diacritics:** code DONE (PR), off (DEC-061). Retrieval is at fault; the answers are measured in the next rental.
+- **T08 + T11, rental 4:** DONE (`docs/eval/runs/rental-4.md`, #164; held-out v6 lock #159). L17 meets its rule and is on by default (#166) after the grader fix DEC-065 (#165).
+- **T07, questions without diacritics:** measured in rental 4: fails rule 1c of DEC-062 in both jobs, so it stays off (DEC-061). Its code is not changed before 2026-12-30; the wrongly marked words are directions in `docs/eval/runs/rental-4.md`.
 - **T09, operations:** DONE (PR): restart policy, `pilot-close.ps1`, the leak check on `.md`.
-- **T06, feedback for a Manager:** DONE (PR), backend: counts only. The page for the Manager (`GET /feedback/summary`) is the UI session's work; until then it shows an error to a Manager.
-- **T05, upload limits for the page:** DONE (PR), backend. The page reads `GET /documents/upload-limits` in the UI session's work (BR-19).
-- **T23b, a claim cited to the wrong source:** DONE (PR), off (DEC-060). Replay it on the next rental's traces before turning it on.
+- **T06, feedback for a Manager:** DONE, backend: counts only. The page reads `GET /feedback/summary` (#150, UI session); the pilot gets it at T13.
+- **T05, upload limits for the page:** DONE, backend. The page reads `GET /documents/upload-limits` (#150, UI session; BR-19).
+- **T23b, a claim cited to the wrong source:** DONE, on by default (DEC-060, #158). Rental 4's replay moved no citation.
 - **T23a, the cited page:** DONE (PR). At T13, reprocess the stored documents (`app.scripts.reprocess_documents`).
 
 ## Before the 2026-12-17 freeze (DEC-047, DEC-048) -- 2026-12-04
