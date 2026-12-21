@@ -216,6 +216,14 @@ function ProviderRows({ system }: { system: AdminSystemResponse }) {
 
 function ProviderValue({ provider }: { provider: AdminProviderStatus }) {
   const status = providerStatus[provider.status];
+  // Off: a provider's name next to "Tắt" reads as one in use (the demo's Mock Web Search), so it is only in the tooltip.
+  if (provider.status === "disabled") {
+    return (
+      <Badge tone="neutral" title={provider.display_name ?? provider.provider}>
+        Tắt
+      </Badge>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-2" title={provider.provider}>
       {provider.display_name ?? provider.provider}
