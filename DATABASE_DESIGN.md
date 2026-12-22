@@ -131,11 +131,11 @@ TASK-007 introduced the `audit_logs` table. TASK-022 expands the same table; no 
 | id | UUID | Primary key, server default `gen_random_uuid()` after TASK-022 |
 | user_id | UUID | Nullable actor FK to `users.id`; `NULL` for anonymous/system events |
 | action | varchar(100) | Required stable event type; maps to API `event_type` |
-| outcome | varchar(16) | Required `SUCCESS` or `FAILURE`; default `SUCCESS` for legacy rows |
+| outcome | varchar(16) | Required `SUCCESS` or `FAILURE`; default `SUCCESS` for legacy rows (migration `20260722_0009`) |
 | entity_type | varchar(64) | Nullable safe target type such as `USER`, `DOCUMENT`, `CHAT_MESSAGE`, or `FEEDBACK` |
 | entity_id | UUID | Nullable target UUID |
-| request_id | varchar(128) | Nullable request correlation id |
-| error_code | varchar(100) | Nullable sanitized failure code |
+| request_id | varchar(128) | Nullable request correlation id (migration `20260722_0009`) |
+| error_code | varchar(100) | Nullable sanitized failure code (migration `20260722_0009`) |
 | ip_address | inet | Nullable direct client IP; proxy headers are not trusted by TASK-022 |
 | user_agent | text | Nullable, length-limited before persistence |
 | metadata | jsonb | Required, defaults to `{}`; sanitized allowlisted scalar metadata only |
@@ -206,6 +206,21 @@ ARCHIVED
 
 `is_deleted` is a separate soft-delete flag and is not represented as a `DocumentStatus` value.
 
+### document_lifecycle_status enum
+
+PostgreSQL enum name: `document_lifecycle_status` (migration `20260822_0011`; `DRAFT` added by `20261118_0012`, section 11)
+
+Values:
+
+```text
+ACTIVE
+SUPERSEDED
+ARCHIVED
+DRAFT
+```
+
+It describes the document's authority and is separate from `document_status`, which describes processing.
+
 ### document_access_scope enum
 
 PostgreSQL enum name: `document_access_scope`
@@ -255,6 +270,12 @@ The intended permission order `VIEW < EDIT < MANAGE` is not implemented by strin
 | uploaded_by | UUID | Required FK to `users.id` |
 | error_message | text | Nullable sanitized processing error message |
 | error_code | varchar(64) | Nullable; why processing failed, as a stable code (BR-7, migration `20261219_0018`); cleared when processing starts again or succeeds |
+| document_code | varchar(128) | Nullable, not blank when set (migration `20260822_0011`) |
+| document_version | varchar(64) | Nullable, not blank when set (migration `20260822_0011`) |
+| effective_from | date | Nullable (migration `20260822_0011`) |
+| effective_to | date | Nullable; not before `effective_from` when both are set (migration `20260822_0011`) |
+| lifecycle_status | document_lifecycle_status | Required, server default `ACTIVE` (migration `20260822_0011`) |
+| supersedes_document_id | UUID | Nullable self FK to `documents.id`: the document this one replaces (migration `20260822_0011`) |
 | is_deleted | boolean | Required, defaults to false |
 | created_at | timestamptz | Required, server default `now()` |
 | updated_at | timestamptz | Required, server default `now()`, updated by ORM on update |
@@ -267,17 +288,23 @@ Constraints and indexes:
 - `ck_documents_checksum_sha256_length`
 - `ck_documents_checksum_sha256_lower_hex`
 - `ck_documents_access_scope_department`
+- `ck_documents_document_code_not_blank`
+- `ck_documents_document_version_not_blank`
+- `ck_documents_effective_dates_ordered`
+- `fk_documents_supersedes_document_id_documents`
 - `ix_documents_checksum_sha256`
 - `ix_documents_uploaded_by`
 - `ix_documents_status_is_deleted`
 - `ix_documents_department_id_access_scope_is_deleted`
 - `ix_documents_created_at`
+- `ix_documents_authority`: `(document_code, lifecycle_status, effective_from, effective_to)`
 
 Foreign key behavior:
 
 ```text
 documents.department_id -> departments.id ON DELETE RESTRICT
 documents.uploaded_by -> users.id ON DELETE RESTRICT
+documents.supersedes_document_id -> documents.id ON DELETE SET NULL
 ```
 
 A Department referenced by a department-scoped Document cannot be hard deleted. Department service currently does not map this document-reference conflict to a dedicated business error code.
@@ -424,7 +451,86 @@ USING gin (
 
 ## TASK-018/TASK-019 Chat tables
 
-Chat persistence uses `chat_sessions` and `chat_messages`.
+Chat persistence uses `chat_sessions` and `chat_messages`, both created by migration `38a6de8861c3`. A column added later names its migration in the Notes.
+
+### chat_message_role enum
+
+PostgreSQL enum name: `chat_message_role`
+
+Values:
+
+```text
+USER
+ASSISTANT
+SYSTEM
+```
+
+### chat_sessions
+
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID | Primary key, server default `gen_random_uuid()` |
+| user_id | UUID | Required FK to `users.id`, the owner |
+| title | varchar(200) | Nullable |
+| is_archived | boolean | Required, server default false |
+| created_at | timestamptz | Required, server default `now()` |
+| updated_at | timestamptz | Required, server default `now()`, updated by ORM on update |
+
+Constraints and indexes:
+
+- `pk_chat_sessions`
+- `fk_chat_sessions_user_id_users`
+- `ix_chat_sessions_user_updated`: `(user_id, updated_at)`
+
+Foreign key behavior:
+
+```text
+chat_sessions.user_id -> users.id ON DELETE RESTRICT
+```
+
+### chat_messages
+
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID | Primary key, server default `gen_random_uuid()` |
+| session_id | UUID | Required FK to `chat_sessions.id` |
+| role | chat_message_role | Required |
+| content | text | Required; not blank when `status` is `COMPLETED`, empty on an answer still pending |
+| retrieval_query | text | Nullable, internal: not returned by the API |
+| response_time_ms | integer | Nullable, `>= 0` |
+| prompt_tokens | integer | Nullable, `>= 0` |
+| completion_tokens | integer | Nullable, `>= 0` |
+| grounding_status | varchar(16) | Nullable, `ANSWERED` or `NO_ANSWER` (migration `20261120_0013`) |
+| segments | jsonb | Nullable (migration `20261120_0014`) |
+| suggestions | jsonb | Nullable (migration `20261219_0017`) |
+| created_at | timestamptz | Required, server default `now()` |
+| status | varchar(16) | Required, server default `COMPLETED`; `PENDING`, `STREAMING`, `COMPLETED`, `FAILED` or `CANCELLED`, shared by a question and its answer (BR-17, migration `20261129_0015`) |
+| error_code | varchar(64) | Nullable; why generating the answer failed, as a stable code (migration `20261129_0015`) |
+| started_at | timestamptz | Nullable; when generating the answer started (migration `20261129_0015`) |
+| reply_to_message_id | UUID | Nullable self FK to `chat_messages.id`: the question an answer replies to; `NULL` on questions (migration `20261129_0015`) |
+
+Constraints and indexes:
+
+- `pk_chat_messages`
+- `fk_chat_messages_session_id_chat_sessions`
+- `fk_chat_messages_reply_to_message_id_chat_messages`
+- `ck_chat_messages_content_not_blank`: `status <> 'COMPLETED' OR char_length(btrim(content)) > 0` (rewritten by migration `20261129_0015`)
+- `ck_chat_messages_status_known`
+- `ck_chat_messages_grounding_status_known`
+- `ck_chat_messages_response_time_non_negative`
+- `ck_chat_messages_prompt_tokens_non_negative`
+- `ck_chat_messages_completion_tokens_non_negative`
+- `ix_chat_messages_session_created`: `(session_id, created_at, id)`
+- `ix_chat_messages_running`: `(session_id)` where `status IN ('PENDING', 'STREAMING')`
+
+Foreign key behavior:
+
+```text
+chat_messages.session_id -> chat_sessions.id ON DELETE CASCADE
+chat_messages.reply_to_message_id -> chat_messages.id ON DELETE CASCADE
+```
+
+Chat rules:
 
 - ChatSession rows are owned by one User.
 - ChatMessage rows belong to a ChatSession and store role, content, optional retrieval query, provider response time, prompt tokens, and completion tokens.
@@ -442,12 +548,16 @@ Chat persistence uses `chat_sessions` and `chat_messages`.
 | --- | --- |
 | `id` | UUID primary key |
 | `message_id` | Required FK to `chat_messages.id`, `ON DELETE CASCADE` |
-| `document_id` | Required FK to `documents.id`, `ON DELETE RESTRICT` |
+| `source_type` | Required varchar(16), server default `INTERNAL`; `INTERNAL` or `WEB` (migration `20260803_0010`) |
+| `document_id` | FK to `documents.id`, `ON DELETE RESTRICT`; required for `INTERNAL`, `NULL` for `WEB` (nullable since migration `20260803_0010`) |
 | `chunk_id` | Nullable FK to `document_chunks.id`, `ON DELETE SET NULL` |
 | `page_number` | Required integer, `> 0` |
 | `excerpt` | Required nonblank server-generated text snapshot |
 | `relevance_score` | Nullable numeric, `0 <= value <= 1`; semantic score only |
 | `citation_order` | Required integer, starts at 1 |
+| `source_url` | Nullable text; required and not blank for `WEB` (migration `20260803_0010`) |
+| `source_title` | Nullable text; required and not blank for `WEB` (migration `20260803_0010`) |
+| `evidence_text` | Nullable text, not blank when set (migration `cd124fa71c86`, see TASK-034.1.2 below) |
 
 Constraints and indexes:
 
@@ -455,9 +565,13 @@ Constraints and indexes:
 - `ck_message_citations_page_positive`: `page_number > 0`.
 - `ck_message_citations_excerpt_not_blank`: `char_length(btrim(excerpt)) > 0`.
 - `ck_message_citations_relevance_score_range`: nullable score in `[0, 1]`.
+- `ck_message_citations_source_type_valid`: `source_type IN ('INTERNAL', 'WEB')`.
+- `ck_message_citations_internal_document_required`: an `INTERNAL` citation has a `document_id`.
+- `ck_message_citations_web_source_required`: a `WEB` citation has no `document_id` or `chunk_id`, and a nonblank `source_url` and `source_title`.
 - `uq_message_citations_message_order`: unique `(message_id, citation_order)`.
 - `ix_message_citations_message_order`: `(message_id, citation_order)`.
 - `ix_message_citations_document`: `(document_id)`.
+- `ix_message_citations_source_type`: `(source_type)`.
 
 Citation rules:
 
