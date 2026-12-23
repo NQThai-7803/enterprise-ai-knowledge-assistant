@@ -4,11 +4,11 @@ Ghi chú: prompt được dán nguyên văn, chỉ che MSSV. Nhật ký được
 
 | Ngày | Công cụ, model | Prompt gốc (dán nguyên văn) | Dùng cho phần nào | PR | Thịnh đã kiểm tra gì |
 |---|---|---|---|---|---|
-| 30/11/2026 | Claude Code, Claude Opus 5.5 | Xem P2 bên dưới | Báo cáo môn Kiểm thử phần mềm. Khi làm yêu cầu này, Claude viết `test_wb_permissions.py` (không nằm trong repo này); prompt không nhắc riêng đến test. | Không có | [Thịnh điền] |
-| 03/12/2026 | Claude Code, Claude Opus 5.5 | Xem P3 bên dưới | Như dòng trên: Claude cập nhật `test_wb_permissions.py`, có 16 ca B1–B8 giống các ca trong commit 7683533. | Không có | [Thịnh điền] |
-| 04/12/2026 | Claude (chưa xác định phiên bản) | Không còn lưu prompt gốc, không viết lại theo trí nhớ. | Viết test hộp trắng `test_hop_trang_quyen_tai_lieu.py`, commit 7683533. Tệp có trên máy từ 02/12/2026, commit ngày 04/12/2026. | #176 | [Thịnh điền] |
-| 21/12/2026 | Claude Code, Claude Opus 5.5 | Xem P1 bên dưới | Thiết lập Git và quy trình làm việc; các bước đưa commit 7683533 vào `main` | #176 | [Thịnh điền] |
-| 22/12/2026 | Claude Code, Claude Opus 5.6 | KAN-134. Tên nhánh sẽ là docs/KAN-134-database-design<br>KAN-135, nhánh test/KAN-135-kiem-thu-hop-trang: PR đầu tiên, làm trước.<br>KAN-134, nhánh docs/KAN-134-database-design: từ điển dữ liệu. | Chạy kiểm thử trên bản ghép với `main`, đẩy nhánh, viết mô tả và mở PR | #176, #177 | [Thịnh điền] |
+| 30/11/2026 | Claude Code, Claude Opus 5.5 | Xem P2 bên dưới | Báo cáo môn Kiểm thử phần mềm. Khi làm yêu cầu này, Claude viết `test_wb_permissions.py` (không nằm trong repo này); prompt không nhắc riêng đến test. | Không có | Claude chạy, 46 test đạt. Không nhớ đã tự kiểm tra gì. |
+| 03/12/2026 | Claude Code, Claude Opus 5.5 | Xem P3 bên dưới | Như dòng trên: Claude cập nhật `test_wb_permissions.py`, có 16 ca B1–B8 giống các ca trong commit 7683533. | Không có | Claude chạy lại, 46 test đạt. Không nhớ đã tự kiểm tra gì. |
+| 04/12/2026 | Claude (chưa xác định phiên bản) | Không còn lưu prompt gốc, không viết lại theo trí nhớ. | Viết test hộp trắng `test_hop_trang_quyen_tai_lieu.py`, commit 7683533. Tệp có trên máy từ 02/12/2026, commit ngày 04/12/2026. | #176 | Đã tự chạy 22 test và đo độ phủ của `permissions.py` bằng PowerShell; CI ngày 04/12 đạt. |
+| 21/12/2026 | Claude Code, Claude Opus 5.5 | Xem P1 bên dưới | Thiết lập Git và quy trình làm việc; các bước đưa commit 7683533 vào `main` | #176 | Đã yêu cầu đặt cấu hình Git cho repo; Claude đặt và kiểm tra lại. |
+| 22/12/2026 | Claude Code, Claude Opus 5.6 | KAN-134. Tên nhánh sẽ là docs/KAN-134-database-design<br>KAN-135, nhánh test/KAN-135-kiem-thu-hop-trang: PR đầu tiên, làm trước.<br>KAN-134, nhánh docs/KAN-134-database-design: từ điển dữ liệu. | Chạy kiểm thử trên bản ghép với `main`, đẩy nhánh, viết mô tả và mở PR | #176, #177 | Đã chốt tên nhánh, thứ tự PR và xem trang PR KAN-135. |
 
 ## Prompt đầy đủ
 
