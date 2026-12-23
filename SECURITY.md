@@ -67,6 +67,12 @@ Future upload implementation must:
 
 Future RAG implementation must treat document content as data, not system instructions, and must not allow document text to override policy.
 
+**Output rule (Việc 8, L6, 2026-12-07, no flag, every answer mode):** an answer never shows runnable markup or the assistant's instructions, whatever the question asks (`app/chat/output_safety.py`, applied in `GroundedAnswerService._safe_output` before an answer is persisted or streamed).
+
+- **Markup:** `<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>`, `<svg>`, `<math>`, `<template>` and similar elements are removed with their content (an unclosed one up to the end); any tag with an `on*=` handler and every other HTML tag are removed; `javascript:`, `vbscript:` and `data:text/html` are removed. Plain `<` in text ("< 10 triệu") stays.
+- **Instructions:** an answer that names them ("system prompt", "lời nhắc hệ thống", …), describes the assistant as such ("tôi là trợ lý …", "you are an … assistant"), states the head of its first rule, holds the no-answer sentinel, or repeats 8 words in a row of a system prompt (its quoted examples excluded) is not shown. The simple path retries it once, asking for plain sentences without JSON, HTML or code, then refuses (`simple_no_answer_internal_instructions`); the other modes give the fixed no-answer (`output_withheld`).
+- **Frontend (checked in code, 2026-12-07):** answers and segments render as React text nodes (`AnswerCard.tsx`); `frontend/src` has no `dangerouslySetInnerHTML`, no `innerHTML` and no Markdown renderer. The backend filter is defence in depth for other clients of the API.
+
 ## 6. Data protection
 
 - Secrets belong in `.env`, not source control.
@@ -124,7 +130,7 @@ Future RAG implementation must treat document content as data, not system instru
 - An Admin cannot deactivate themselves or change their own role through the User administration API.
 - User and Department list sorting uses explicit allowlists; client sort strings are not passed to SQL text.
 - Audit log insertion uses the same transaction as the User or Department mutation.
-- Client IP is taken from the direct request client only when it is a valid IP address. `X-Forwarded-For` and other proxy headers are not trusted in TASK-007.
+- Client IP is taken from the request client only when it is a valid IP address. The app reads no proxy header itself: uvicorn replaces the client with the `X-Forwarded-For` address only for peers in `FORWARDED_ALLOW_IPS` (default `127.0.0.1`; `*` in production compose, where only the reverse proxy reaches the API). Since 2026-12-03 the edge nginx (production and the frontend container) overwrites `X-Forwarded-For` with `$remote_addr` instead of appending to it, because uvicorn with `*` takes the left-most entry, which the client wrote: a forged header no longer chooses the rate-limit identity.
 
 ## 11. Known limitations after TASK-007
 
@@ -438,8 +444,8 @@ Known limitations:
 - Feedback target ownership and ASSISTANT role are checked in PostgreSQL before upsert.
 - Non-owner, missing, USER, and SYSTEM message targets return the same safe `404 FEEDBACK_TARGET_NOT_FOUND` response.
 - Feedback upsert uses PostgreSQL `ON CONFLICT(message_id, user_id)` and does not use a race-prone select-then-insert/update flow for the Feedback row.
-- Manager report scope is applied in PostgreSQL before pagination and total counting.
-- Manager report scope uses the feedback submitter's current Department from the database, not a JWT claim and not source Document Department.
+- The Feedback rows are for Admin only; a Manager gets counts per Department, scoped in PostgreSQL, with no User id, time or note (T06).
+- Manager count scope uses the feedback submitter's current Department from the database, not a JWT claim and not source Document Department.
 - Feedback reports do not return Chat content, User questions, session titles, citations, citation excerpts, retrieval query, token usage, prompts, Document titles, storage keys, or permission metadata.
 - Feedback reason is not logged by application code.
 - Feedback does not call LLM, retrieval, Redis, or Celery.
@@ -519,7 +525,7 @@ Implemented controls:
 - Global body-size middleware rejects oversized `Content-Length` and streamed bodies with `413 REQUEST_TOO_LARGE` without logging the body.
 - Upload error codes now distinguish file size, empty file, file type, PDF signature, and filename validation failures.
 - Rate limiting covers `POST /auth/login`, `POST /auth/refresh`, `POST /documents/upload`, `POST /chat/sessions/{id}/messages`, and `PUT /messages/{id}/feedback`.
-- Rate-limit identity uses direct client IP for anonymous auth and current User ID for authenticated actions; Manager/Admin do not bypass limits.
+- Rate-limit identity: login per client address and account (the email, hashed), refresh per client address, authenticated actions per User ID; Manager/Admin do not bypass limits. Before 2026-12-03 login counted per address only, so behind one proxy one person's 5 wrong passwords locked every user out for 60 s.
 - Redis rate-limit outages fail open in development/test. In production, login, refresh, upload, and chat fail closed; feedback remains fail-open as non-critical.
 - Database pool, database connect timeout, Redis connect/socket timeout, Redis health interval, and Celery task time limits are bounded by configuration.
 - Unhandled production errors return a generic `500 INTERNAL_SERVER_ERROR` envelope without stack traces or raw provider/database/Redis details.

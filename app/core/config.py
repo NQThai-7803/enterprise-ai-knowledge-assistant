@@ -1,3 +1,4 @@
+from datetime import date
 from functools import lru_cache
 from math import isfinite
 from pathlib import Path
@@ -137,6 +138,9 @@ class Settings(BaseSettings):
     # DEC-033/036: exclude (the owner's data policy, default) keeps DRAFT documents (templates,
     # drafts) out of every answer path; off answers from them like ACTIVE ones (rollback).
     rag_draft_document_policy: Literal["off", "exclude"] = "exclude"
+    # Eval stacks only (2026-11-28): rank document versions as of this date instead of the
+    # database's current date (app/retrieval/authority.py). Unset keeps the system date.
+    eval_as_of_date: date | None = None
     # FIX 2 groups 1 and 2 are on by default (DEC-011); set these to roll back.
     # FIX 2 group 1: false stops the deterministic repair once the LLM has refused.
     rag_repair_after_llm_refusal_enabled: bool = False
@@ -200,6 +204,9 @@ class Settings(BaseSettings):
     # s4: a value in a claim must sit in a cited sentence or table row that names the subject
     # the question asks about, when another sentence or row with a value of that kind does.
     rag_simple_subject_binding_enabled: bool = False
+    # DEC-048 item 1 (reduced): in an answer's segments a sentence without a citation is
+    # "unverified". Only the label changes, never the answer text.
+    rag_uncited_unverified_enabled: bool = True  # DEC-050
     # DEC-042 direction 2, the simple path's prompt chunks (5, in hybrid order): rrf = at most 2
     # per document; per_document_3 = at most 3; lexical = at most 2, a document's chunks ordered
     # by word overlap with the question. Chosen among permission- and DRAFT-filtered hits only.
@@ -207,6 +214,70 @@ class Settings(BaseSettings):
     # DEC-042 direction 1, simple path only: validator rules corrected where they rejected right
     # drafts, and every amount, number of days and rate of a claim checked against its source.
     rag_validator_v2_enabled: bool = False
+    # Việc 8 proposal 1, simple path: a question of two or more parts gets them listed in the
+    # prompt, each answered in its own sentence or named as unverified; an absence sentence
+    # that holds a number the question does not is a claim, so it is not read as a refusal.
+    rag_answer_per_part_enabled: bool = False
+    # Việc 8 proposal 2b, simple path: the polarity rule reads the cited sentence that supports
+    # the claim, not the whole chunk (the DEC-042 v2 piece on its own).
+    rag_polarity_evidence_sentence_enabled: bool = False
+    # Việc 9, found by offline replay of the validator on saved drafts; on by default since
+    # DEC-058 (rental 3, held-out v5), and false rolls one back:
+    # the polarity rule reads only the evidence sentences that share a content word pair with
+    # the claim, so a "không yêu cầu" about another topic in a wide chunk is no contradiction;
+    rag_polarity_topic_sentences_enabled: bool = True
+    # a number a claim repeats from a question that is not yes/no passes the number check only
+    # when it meets every bound of its unit in the supporting sentence ("trên 10%" for 15%);
+    rag_numbers_question_premise_enabled: bool = True
+    # a question asks for a person only through a real cue: "AI" in capitals is the acronym,
+    # not the question word "ai" (who), and a cue right before "?" ("phê duyệt?") counts;
+    rag_question_person_cues_enabled: bool = True
+    # two word pairs of a claim found in its evidence are a grounded signal (DEC-042 v2 piece);
+    rag_grounding_word_pairs_enabled: bool = True
+    # L17 (2026-12-13; on since rental 4, DEC-059): every number of the answer must be in a cited
+    # source, not just one of them; one the answer repeats from the question must meet every bound
+    # of its unit in the cited sources;
+    rag_claim_numbers_in_evidence_enabled: bool = True
+    # T23 (2026-12-18, off until measured): in the simple path, a claim whose cited sources hold
+    # less than half of it is cited to the retrieved source that clearly holds more of it;
+    rag_claim_source_rebind_enabled: bool = True
+    # T07 (2026-12-18, off until measured): in the simple path, a Vietnamese question typed without
+    # diacritics takes them from the permitted chunks it finds, then is asked again with them;
+    rag_restore_question_diacritics_enabled: bool = False
+    # Session context (2026-12-19, DEC-063): the follow-up resolver takes a word for a pronoun
+    # only when it is one ("hồ", "hệ", "thêm" are not), and a repeated question resolves as the
+    # first time;
+    rag_follow_up_strict_cues_enabled: bool = True
+    # T10 (DEC-064): a simple-path refusal offers up to four sections of the retrieved, permitted
+    # chunks to ask about instead; grounding_status stays NO_ANSWER.
+    rag_clarify_suggestions_enabled: bool = False
+    # Việc 10, simple path, measured on a rented GPU (today's behaviour by default):
+    # (a) packing: sources in the prompt, and chunks of one document among them
+    # (RAG_PROMPT_CHUNK_SELECTION=per_document_3 still allows at least 3);
+    rag_simple_prompt_sources: int = Field(default=5, ge=1, le=12)
+    rag_simple_chunks_per_document: int = Field(default=2, ge=1, le=12)
+    # (b) the first RAG_SIMPLE_RERANK_CANDIDATES hits put in the order of the configured reranker
+    # (RERANKER_PROVIDER, RERANKER_MODEL) before packing: a measurement, DEC-025 unchanged;
+    rag_simple_rerank_enabled: bool = False
+    rag_simple_rerank_candidates: int = Field(default=20, ge=1, le=100)
+    # (c) a question with two or more information needs also retrieves each need alone, and
+    # the lists are merged by rank before the version filter and packing.
+    rag_simple_retrieve_per_part_enabled: bool = False
+    # Generation layer (2026-12-10): an accepted simple-mode answer with a gap found without the
+    # LLM (app/chat/answer_completeness.py) gets one more draft with a hint; that draft is taken
+    # only if it passes validation, still states every number of the first and adds only
+    # numbers a source writes.
+    rag_simple_completeness_retry_enabled: bool = False
+    # Phase C, ingestion (read by the worker): each chunk is embedded with a first line naming its
+    # document code, title and section; the stored text, prompts and keyword search are unchanged.
+    # Takes effect for documents processed after it is set: a corpus is measured re-ingested.
+    rag_chunk_context_header_enabled: bool = False
+    # DEC-047 version item (DEC-044), simple path: a source with dates or another version
+    # shows its code, version, department, dates and status on the reference date; of two
+    # retrieved versions of one document only the one that applies stays; an answer citing
+    # a document not yet in force gets the note "chưa có hiệu lực, áp dụng từ <ngày>"
+    # with that document's citation (DEC-048).
+    rag_version_aware_enabled: bool = True  # DEC-050
     # s5: the per-claim relevance check scores (question or part, cited sentence) with this
     # cross-encoder instead of e5 (DEC-027); loaded on first use from reranker_model_cache_path.
     rag_simple_claim_cross_encoder_enabled: bool = False
@@ -218,6 +289,10 @@ class Settings(BaseSettings):
     rag_simple_claim_cross_encoder_min_score: float = -4.2
     # FIX 3c F: numbers are compared once written one way (01 = 1, 1,2 trieu = 1.200.000).
     rag_number_normalization_enabled: bool = False
+    # Corpus v3 controls (2026-11-29): in simple mode's normalized number check, a claim's
+    # number contradicts its source only through a real unit, and not when the source writes
+    # the value bare (a table whose unit is in its header). On since DEC-045.
+    rag_unitless_evidence_numbers_enabled: bool = True
     # FIX 4 (i), completeness checks: a grouped number is one number in the unit check; a
     # validated first answer rejected only for its form survives a failed retry; a retry
     # may not replace it with other values from other chunks (on: chosen in the FIX 4 batch).
@@ -406,6 +481,10 @@ class Settings(BaseSettings):
     celery_result_backend_file: str = Field(default="", repr=False)
     celery_task_default_queue: str = Field(default="default", min_length=1)
     celery_document_queue: str = Field(default="documents", min_length=1)
+    # BR-17: answers of the streaming endpoint run on their own queue and worker (ADR 0006).
+    celery_chat_queue: str = Field(default="chat", min_length=1)
+    chat_generation_timeout_seconds: float = Field(default=300.0, gt=0.0, le=3600.0)
+    chat_event_stream_ttl_seconds: int = Field(default=3600, gt=0, le=86400)
     celery_task_track_started: bool = True
     celery_task_acks_late: bool = True
     celery_task_reject_on_worker_lost: bool = True
@@ -439,6 +518,11 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
+
+    @field_validator("eval_as_of_date", mode="before")
+    @classmethod
+    def blank_eval_as_of_date_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("llm_seed", mode="before")
     @classmethod
@@ -895,6 +979,9 @@ class Settings(BaseSettings):
             or _uses_localhost(self.celery_result_backend)
         ):
             msg = "Redis URLs must not use localhost in production."
+            raise ValueError(msg)
+        if self.eval_as_of_date is not None:
+            msg = "EVAL_AS_OF_DATE is for eval stacks only; it must not be set in production."
             raise ValueError(msg)
         return self
 

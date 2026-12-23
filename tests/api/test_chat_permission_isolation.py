@@ -28,6 +28,7 @@ from app.retrieval.hybrid_service import HybridRetrievalService
 from app.retrieval.keyword_service import KeywordRetrievalService
 from app.retrieval.semantic_service import SemanticRetrievalService
 from app.services.grounded_answer_service import GroundedAnswerService
+from tests.api.chat_jobs import install_inline_chat_jobs
 from tests.api.conftest import auth_headers
 from tests.api.test_chat_messages import create_session
 from tests.integration.retrieval_helpers import (
@@ -117,6 +118,7 @@ def install_shared_service(
         token_counter=FakeCounter(),
     )
     api_client.app.dependency_overrides[get_grounded_answer_service] = lambda: service
+    install_inline_chat_jobs(api_client, session_factory, service)  # BR-17: the stream's job
     return llm
 
 

@@ -8,13 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serial
 
 from app.chat.models import ChatAnswerResult, GroundingStatus
 from app.citations.excerpt import evidence_spans
-from app.models import ChatMessage, ChatSession, CitationSourceType
+from app.models import ChatMessage, ChatSession, CitationSourceType, FeedbackRating
 from app.repositories.chat_message_repository import VisibleChatMessageRow
 from app.repositories.chat_session_repository import ChatSessionListRow
 from app.schemas.common import PaginationMeta
 
 CHAT_SESSION_TITLE_SCHEMA_MAX_CHARACTERS = 200
 CHAT_MESSAGE_SCHEMA_MAX_CHARACTERS = 12000
+ChatMessageStatusName = Literal["PENDING", "STREAMING", "COMPLETED", "FAILED", "CANCELLED"]
 
 
 class ChatSessionCreate(BaseModel):
@@ -151,6 +152,45 @@ class AnswerSegment(BaseModel):
     break_after: Literal["none", "line", "paragraph"] = "none"
 
 
+class MyFeedback(BaseModel):
+    """BR-18: the viewer's own rating of an answer, and their note."""
+
+    rating: FeedbackRating
+    reason: str | None
+
+
+class SuggestionRead(BaseModel):
+    """T10: a section offered after a refusal; pressing it sends `question`."""
+
+    label: str
+    document_title: str
+    question: str
+
+
+def suggestion_document_ids(*stored: list[dict[str, str]] | None) -> set[UUID]:
+    return {UUID(entry["document_id"]) for entries in stored if entries for entry in entries}
+
+
+def shown_suggestions(
+    stored: list[dict[str, str]] | None, readable_titles: dict[UUID, str] | None
+) -> list[SuggestionRead] | None:
+    """The stored options whose document the viewer may read now (readable_titles), with its
+    current title; None when fewer than two remain. readable_titles None: the answer was just
+    made from chunks the permission filter let through, so the stored titles are shown."""
+    shown = [
+        SuggestionRead(
+            label=entry["label"],
+            document_title=entry["document_title"]
+            if readable_titles is None
+            else readable_titles[UUID(entry["document_id"])],
+            question=entry["question"],
+        )
+        for entry in stored or ()
+        if readable_titles is None or UUID(entry["document_id"]) in readable_titles
+    ]
+    return shown if len(shown) >= 2 else None
+
+
 class ChatMessageRead(BaseModel):
     id: UUID
     role: Literal["USER", "ASSISTANT"]
@@ -163,6 +203,14 @@ class ChatMessageRead(BaseModel):
     grounding_status: GroundingStatus | None = None
     # BR-3: null on user messages, NO_ANSWER messages and older answers; content is unchanged.
     segments: list[AnswerSegment] | None = None
+    # BR-17: a question shares its answer's status. Content stays empty until the answer is
+    # validated (COMPLETED); FAILED carries error_code.
+    status: ChatMessageStatusName = "COMPLETED"
+    error_code: str | None = None
+    # BR-18: on an ASSISTANT message, the viewer's own rating; null when they gave none.
+    my_feedback: MyFeedback | None = None
+    # T10: on a refusal, sections to ask about instead; null otherwise.
+    suggestions: list[SuggestionRead] | None = None
 
     @classmethod
     def from_visible_row(
@@ -170,6 +218,8 @@ class ChatMessageRead(BaseModel):
         row: VisibleChatMessageRow,
         *,
         citations: tuple[object, ...] = (),
+        my_feedback: tuple[FeedbackRating, str | None] | None = None,
+        readable_titles: dict[UUID, str] | None = None,
     ) -> ChatMessageRead:
         return cls(
             id=row.id,
@@ -182,6 +232,12 @@ class ChatMessageRead(BaseModel):
             created_at=row.created_at,
             grounding_status=row.grounding_status if row.role.value == "ASSISTANT" else None,
             segments=row.segments if row.role.value == "ASSISTANT" else None,
+            status=row.status,
+            error_code=row.error_code,
+            my_feedback=MyFeedback(rating=my_feedback[0], reason=my_feedback[1])
+            if my_feedback and row.role.value == "ASSISTANT"
+            else None,
+            suggestions=shown_suggestions(row.suggestions, readable_titles or {}),
         )
 
     @classmethod
@@ -190,6 +246,7 @@ class ChatMessageRead(BaseModel):
         message: ChatMessage,
         *,
         citations: tuple[object, ...] = (),
+        readable_titles: dict[UUID, str] | None = None,
     ) -> ChatMessageRead:
         return cls(
             id=message.id,
@@ -204,6 +261,10 @@ class ChatMessageRead(BaseModel):
             if message.role.value == "ASSISTANT"
             else None,
             segments=message.segments if message.role.value == "ASSISTANT" else None,
+            # Before its first flush an ORM message has no status yet: it is a finished one.
+            status=getattr(message, "status", None) or "COMPLETED",
+            error_code=getattr(message, "error_code", None),
+            suggestions=shown_suggestions(getattr(message, "suggestions", None), readable_titles),
         )
 
 
@@ -224,6 +285,8 @@ class ChatSessionDetail(BaseModel):
         messages: tuple[VisibleChatMessageRow, ...],
         message_pagination: PaginationMeta,
         citations_by_message_id: dict[UUID, tuple[object, ...]] | None = None,
+        feedback_by_message_id: dict[UUID, tuple[FeedbackRating, str | None]] | None = None,
+        readable_titles: dict[UUID, str] | None = None,
     ) -> ChatSessionDetail:
         return cls(
             id=chat_session.id,
@@ -235,6 +298,8 @@ class ChatSessionDetail(BaseModel):
                 ChatMessageRead.from_visible_row(
                     message,
                     citations=(citations_by_message_id or {}).get(message.id, ()),
+                    my_feedback=(feedback_by_message_id or {}).get(message.id),
+                    readable_titles=readable_titles,
                 )
                 for message in messages
             ],
@@ -261,3 +326,21 @@ class ChatAnswerResponse(BaseModel):
             grounding_status=result.grounding_status,
             retrieved_chunk_count=result.retrieved_chunk_count,
         )
+
+
+class ActiveChatMessage(BaseModel):
+    """BR-17: an answer still PENDING or STREAMING, for the UI's badge and to resume it."""
+
+    message_id: UUID
+    session_id: UUID
+    status: Literal["PENDING", "STREAMING"]
+    created_at: datetime
+
+
+class ChatMessageStatusRead(BaseModel):
+    """BR-17: what POST /chat/messages/{id}/cancel returns."""
+
+    message_id: UUID
+    session_id: UUID
+    status: ChatMessageStatusName
+    error_code: str | None = None

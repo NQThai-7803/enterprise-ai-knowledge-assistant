@@ -7,10 +7,12 @@ import {
   setStoredTokens,
 } from "./tokenStore";
 import type {
+  ActiveChatAnswer,
   AdminSystemResponse,
   AuditLogListResponse,
   AuthenticatedUser,
   ChatAnswerResponse,
+  ChatCancelResult,
   ChatSessionDetail,
   ChatSessionSummary,
   DataResponse,
@@ -24,10 +26,12 @@ import type {
   Feedback,
   FeedbackRating,
   FeedbackReportItem,
+  FeedbackSummaryItem,
   HealthLiveResponse,
   HealthReadyResponse,
   ListResponse,
   TokenPairData,
+  UploadLimits,
   User,
   UserRole,
 } from "./types";
@@ -43,6 +47,8 @@ interface ApiRequestOptions extends Omit<RequestInit, "body" | "headers"> {
   query?: QueryParams;
   skipRefresh?: boolean;
   timeoutMs?: number;
+  /** Sends with XMLHttpRequest and reports the share of the body sent, 0 to 1. */
+  onUploadProgress?: (sent: number) => void;
 }
 
 interface DownloadResponse {
@@ -159,6 +165,10 @@ export const apiClient = {
     status(documentId: string) {
       return request<DataResponse<DocumentStatusResponse>>(`/documents/${documentId}/status`);
     },
+    /** BR-19 (T05): the limits the upload enforces. Admin and Manager only. */
+    uploadLimits() {
+      return request<DataResponse<UploadLimits>>("/documents/upload-limits");
+    },
     upload(payload: {
       file: File;
       title: string;
@@ -172,6 +182,8 @@ export const apiClient = {
       effective_to?: string | null;
       lifecycle_status?: DocumentLifecycleStatus | null;
       supersedes_document_id?: string | null;
+      onProgress?: (sent: number) => void;
+      signal?: AbortSignal;
     }) {
       const formData = new FormData();
       formData.append("file", payload.file);
@@ -200,6 +212,8 @@ export const apiClient = {
         method: "POST",
         formData,
         timeoutMs: 120_000,
+        onUploadProgress: payload.onProgress ?? (() => undefined),
+        signal: payload.signal,
       });
     },
     update(
@@ -283,6 +297,14 @@ export const apiClient = {
         timeoutMs: 150_000,
       });
     },
+    /** BR-17: the answer still running, if any (at most one per user). */
+    active() {
+      return request<{ data: ActiveChatAnswer[]; meta: null }>("/chat/active");
+    },
+    /** BR-17: the only way to stop an answer; idempotent. */
+    cancel(messageId: string) {
+      return request<DataResponse<ChatCancelResult>>(`/chat/messages/${messageId}/cancel`, { method: "POST" });
+    },
   },
   feedback: {
     upsert(messageId: string, payload: { rating: FeedbackRating; reason?: string | null }) {
@@ -301,6 +323,10 @@ export const apiClient = {
       date_to?: string;
     }) {
       return request<ListResponse<FeedbackReportItem>>("/feedback", { query });
+    },
+    /** T06: counts per Department, the only feedback a Manager may read. */
+    summary() {
+      return request<{ data: FeedbackSummaryItem[]; meta: null }>("/feedback/summary");
     },
   },
   audit: {
@@ -349,15 +375,21 @@ async function request<T>(
     skipRefresh = false,
     timeoutMs = 30_000,
     apiPrefix = true,
+    onUploadProgress,
     ...requestInit
   } = options;
 
-  const response = await fetchWithTimeout(buildUrl(path, query, apiPrefix), {
+  if (onUploadProgress && !skipRefresh) {
+    await ensureFreshAccessToken(); // an expired token would cost sending the whole file twice
+  }
+  const url = buildUrl(path, query, apiPrefix);
+  const init = {
     ...requestInit,
     headers: buildHeaders({ auth, headers, hasJsonBody: body !== undefined, hasFormData: !!formData }),
     body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
     timeoutMs,
-  });
+  };
+  const response = await (onUploadProgress ? sendWithProgress(url, init, onUploadProgress) : fetchWithTimeout(url, init));
 
   if (response.ok) {
     if (response.status === 204) {
@@ -526,6 +558,61 @@ async function fetchWithTimeout(
     window.clearTimeout(timeout);
     signal?.removeEventListener("abort", onAbort);
   }
+}
+
+/**
+ * fetch cannot report upload progress; XMLHttpRequest can. Resolves to a Response, so the caller reads
+ * the result and errors as it does for fetch. `timeoutMs` is how long nothing may move, not the whole
+ * upload: a large file on a slow line takes longer than any fixed limit.
+ */
+function sendWithProgress(
+  url: string,
+  { method = "GET", headers, body, signal, timeoutMs }: RequestInit & { timeoutMs: number },
+  onProgress: (sent: number) => void,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let timer = 0;
+    const abort = () => xhr.abort();
+    const keepWaiting = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        reject(new TypeError("The upload stalled."));
+        abort();
+      }, timeoutMs);
+    };
+
+    xhr.open(method, url);
+    new Headers(headers).forEach((value, name) => xhr.setRequestHeader(name, value));
+    xhr.upload.onprogress = (event) => {
+      keepWaiting();
+      if (event.lengthComputable) {
+        onProgress(event.loaded / event.total);
+      }
+    };
+    xhr.onload = () => {
+      const responseHeaders = new Headers();
+      for (const line of xhr.getAllResponseHeaders().trim().split(/[\r\n]+/).filter(Boolean)) {
+        const colon = line.indexOf(":");
+        responseHeaders.append(line.slice(0, colon), line.slice(colon + 1).trim());
+      }
+      resolve(new Response(xhr.responseText, { status: xhr.status, headers: responseHeaders }));
+    };
+    xhr.onerror = () => reject(new TypeError("Failed to send the request."));
+    xhr.onabort = () => reject(new DOMException("The upload was aborted.", "AbortError"));
+    xhr.onloadend = () => {
+      window.clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    };
+
+    if (signal?.aborted) {
+      reject(new DOMException("The upload was aborted.", "AbortError"));
+      return;
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+    keepWaiting();
+    xhr.send(body as XMLHttpRequestBodyInit | null);
+  });
 }
 
 function filenameFromDisposition(disposition: string | null): string | null {

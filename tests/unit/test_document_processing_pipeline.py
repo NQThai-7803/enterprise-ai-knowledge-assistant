@@ -5,8 +5,10 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import pymupdf
 import pytest
 
+from app.core.config import Settings
 from app.document_processing.chunking.models import ChunkingResult, TextChunk
 from app.document_processing.errors import (
     ChunkingError,
@@ -14,7 +16,9 @@ from app.document_processing.errors import (
     PDFExtractionError,
     PDFExtractionFailureCode,
 )
+from app.document_processing.extraction_router import create_extraction_router
 from app.document_processing.models import ExtractedPage, ExtractionResult
+from app.document_processing.ocr.models import OCRImageInput, OCRPageResult
 from app.embeddings.errors import EmbeddingError, EmbeddingFailureCode
 from app.embeddings.models import EmbeddingBatch, EmbeddingVector
 from app.models import Document, DocumentAccessScope, DocumentStatus
@@ -296,6 +300,22 @@ async def test_pipeline_embeds_all_chunk_texts(monkeypatch: pytest.MonkeyPatch) 
     await pipeline.process(document.id)
 
     assert provider.passages == (CHUNK_TEXT,)
+
+
+@pytest.mark.anyio
+async def test_context_headers_change_only_the_embedded_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """RAG_CHUNK_CONTEXT_HEADER_ENABLED: the stored chunk text is unchanged."""
+    document = make_document()
+    document.document_code = "PU-01"
+    pipeline, _, _, _, _, provider = make_pipeline(document, monkeypatch=monkeypatch)
+    pipeline.context_headers = True
+
+    await pipeline.process(document.id)
+
+    assert provider.passages == (f"PU-01 | Pipeline Unit\n{CHUNK_TEXT}",)
+    assert [row.text for row in FakeRepository.rows] == [CHUNK_TEXT]
 
 
 @pytest.mark.anyio
@@ -617,3 +637,128 @@ async def test_pipeline_passes_mime_metadata_to_async_extraction_router(
     assert extractor.sources == [PDF_BYTES]
     assert provider.passages == (CHUNK_TEXT,)
     assert order == ["storage", "extraction", "chunking", "embedding", "persistence"]
+
+
+# BR-7 through the real extraction router (create_extraction_router), not an injected
+# PyMuPDFTextExtractor: the router renames a PDF's failures to internal codes, and the stored
+# error_code must be API_SPEC §7's public one. Only Tesseract is replaced, by an engine that reads
+# nothing.
+
+
+class FileStorage(FakeStorage):
+    def __init__(self, data: bytes) -> None:
+        super().__init__([])
+        self.data = data
+
+    async def iter_chunks(self, storage_key: str, chunk_size: int) -> AsyncIterator[bytes]:
+        yield self.data
+
+
+class BlankOCR:
+    async def extract_image(self, image: OCRImageInput) -> OCRPageResult:
+        return OCRPageResult(page_number=image.page_number, text="")
+
+
+def make_file_pdf(pages: list[str | None], **save: object) -> bytes:
+    document = pymupdf.open()
+    try:
+        for text in pages:
+            page = document.new_page()
+            if text:
+                page.insert_text((72, 72), text)
+        return document.tobytes(**save)
+    finally:
+        document.close()
+
+
+async def failure_through_router(
+    data: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    mime_type: str = "application/pdf",
+    **settings: object,
+) -> PermanentDocumentProcessingError:
+    document = make_document()
+    document.mime_type = mime_type
+    document.file_size = len(data)
+    _, _, _, _, chunker, provider = make_pipeline(document, monkeypatch=monkeypatch)
+    router = create_extraction_router(Settings(_env_file=None, **settings))
+    router.ocr_provider = BlankOCR()
+    pipeline = DocumentProcessingPipeline(
+        storage=FileStorage(data),
+        extractor=router,
+        chunker=chunker,
+        embedding_provider=provider,
+        session_provider=lambda: session_provider(document),
+        max_pdf_bytes=1 << 20,
+        read_chunk_size_bytes=1 << 16,
+    )
+    with pytest.raises(PermanentDocumentProcessingError) as exc_info:
+        await pipeline.process(document.id)
+    return exc_info.value
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("data", "settings", "code", "message"),
+    [
+        pytest.param(
+            make_file_pdf(
+                ["Secret"],
+                encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                owner_pw="owner-password",
+                user_pw="user-password",
+                permissions=0,
+            ),
+            {},
+            "ENCRYPTED_PDF",
+            "Password-protected PDF files are not supported.",
+            id="aes-256",
+        ),
+        pytest.param(
+            b"%PDF-1.7\n" + b"\x00damaged" * 50,
+            {},
+            "INVALID_PDF",
+            "The PDF file is invalid or corrupted.",
+            id="damaged",
+        ),
+        pytest.param(
+            make_file_pdf([None]),
+            {},
+            "PDF_NO_USABLE_TEXT",
+            "No usable text was found in the PDF.",
+            id="blank",
+        ),
+        pytest.param(
+            make_file_pdf(["one page", "another page"]),
+            {"pdf_max_pages": 1},
+            "PDF_PAGE_LIMIT_EXCEEDED",
+            "The PDF exceeds the maximum supported page count.",
+            id="page-limit",
+        ),
+    ],
+)
+async def test_a_pdf_failure_through_the_router_keeps_its_public_code(
+    data: bytes,
+    settings: dict[str, object],
+    code: str,
+    message: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    failure = await failure_through_router(data, monkeypatch, **settings)
+
+    assert (failure.code, failure.safe_message) == (code, message)
+
+
+@pytest.mark.anyio
+async def test_an_image_without_text_keeps_the_routers_internal_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 64, 64), False)
+    pixmap.clear_with(255)
+
+    failure = await failure_through_router(
+        pixmap.tobytes("png"), monkeypatch, mime_type="image/png"
+    )
+
+    assert failure.code == "DOCUMENT_EXTRACTION_EMPTY"

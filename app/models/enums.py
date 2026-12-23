@@ -49,6 +49,19 @@ class ChatMessageRole(StrEnum):
     SYSTEM = "SYSTEM"
 
 
+class ChatMessageStatus(StrEnum):
+    """BR-17: a question and its answer share one status; the synchronous path stores COMPLETED."""
+
+    PENDING = "PENDING"
+    STREAMING = "STREAMING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+RUNNING_CHAT_MESSAGE_STATUSES = (ChatMessageStatus.PENDING, ChatMessageStatus.STREAMING)
+
+
 class FeedbackRating(StrEnum):
     HELPFUL = "HELPFUL"
     NOT_HELPFUL = "NOT_HELPFUL"

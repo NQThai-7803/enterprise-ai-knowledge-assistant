@@ -1,0 +1,50 @@
+# Eval on a rented GPU VM (scripts/cloud/vm.sh, docs/ops/cloud-eval.md). The same settings as the
+# local Việc 8 eval stack (compose.uat-corpus-v2.yaml + deploy/demo/compose.demo.yaml), plus the
+# reference date, the model and the settings of each configuration. vm.sh passes a configuration's
+# KEY=VALUE pairs; a key listed here without a value that vm.sh does not set stays unset, so the
+# .env or the app's default applies. vm.sh refuses a key not listed here. The trace goes to tmpfs,
+# and so do Postgres and Redis: the questions and answers are chat rows, never written to the disk
+# of a machine that may go to its next renter unformatted.
+services:
+  api:
+    environment:
+      EVAL_AS_OF_DATE: ${EVAL_AS_OF_DATE:?}
+      LLM_OLLAMA_MODEL: ${EVAL_LLM_MODEL:?}
+      RAG_ANSWER_PER_PART_ENABLED:
+      RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED:
+      RAG_POLARITY_TOPIC_SENTENCES_ENABLED:
+      RAG_QUESTION_PERSON_CUES_ENABLED:
+      RAG_NUMBERS_QUESTION_PREMISE_ENABLED:
+      RAG_GROUNDING_WORD_PAIRS_ENABLED:
+      RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED:
+      RAG_RESTORE_QUESTION_DIACRITICS_ENABLED:
+      RAG_PROMPT_CHUNK_SELECTION:
+      RAG_SIMPLE_PROMPT_SOURCES:
+      RAG_SIMPLE_CHUNKS_PER_DOCUMENT:
+      RAG_SIMPLE_RERANK_ENABLED:
+      RAG_SIMPLE_RERANK_CANDIDATES:
+      RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED:
+      RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED:
+      RERANKER_PROVIDER:
+      RERANKER_MODEL:
+      RERANKER_TIMEOUT_SECONDS:
+      RERANKER_MODEL_CACHE_PATH: /crossenc  # vm.sh crossenc; only the sentence_transformers provider reads it
+      PYTHONPATH: /app/scripts/diagnostics/ablation_site:/app
+      EVAL_ABLATION: ${EVAL_ABLATION:-simple_trace}  # vm.sh headers: simple_trace.retrieval_only
+      EVAL_SIMPLE_TRACE_FILE: /trace/simple_trace-${EVAL_RUN_NAME:?}-${EVAL_AS_OF_DATE}.jsonl
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ${TRACE_DIR:?}:/trace
+      - ${CROSSENC_DIR:?}:/crossenc:ro
+  worker:
+    environment:
+      # phase C chunk headers, read at ingestion: true only on vm.sh headers' stack eaka-cv3h
+      RAG_CHUNK_CONTEXT_HEADER_ENABLED: ${EVAL_CHUNK_HEADERS:-false}
+  postgres:
+    volumes:
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+  redis:
+    volumes:
+      - type: tmpfs
+        target: /data

@@ -46,7 +46,9 @@ const checkNames: Record<string, string> = {
 
 const rerankerLabels = {
   cross_encoder: "Mô hình xếp hạng lại",
-  lexical_fallback: "Theo từ khóa (dự phòng)",
+  // The API says lexical_fallback both when the heuristic ranker is the configured one (DEC-025,
+  // the demo) and when a cross-encoder failed to load, so the label says what ranks, not why.
+  lexical_fallback: "Theo từ khóa",
   disabled: "Tắt",
 } as const;
 
@@ -214,6 +216,14 @@ function ProviderRows({ system }: { system: AdminSystemResponse }) {
 
 function ProviderValue({ provider }: { provider: AdminProviderStatus }) {
   const status = providerStatus[provider.status];
+  // Off: a provider's name next to "Tắt" reads as one in use (the demo's Mock Web Search), so it is only in the tooltip.
+  if (provider.status === "disabled") {
+    return (
+      <Badge tone="neutral" title={provider.display_name ?? provider.provider}>
+        Tắt
+      </Badge>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-2" title={provider.provider}>
       {provider.display_name ?? provider.provider}

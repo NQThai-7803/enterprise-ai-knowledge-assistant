@@ -38,6 +38,8 @@ def norm_name(name: str) -> str:
 def load(arg: str) -> dict[str, str]:
     res: dict[str, str] = {}
     for path in iter_xml([arg]):
+        # JUnit XML that our own pytest run wrote, not untrusted input.
+        # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse
         for tc in ET.parse(path).getroot().iter("testcase"):
             key = f"{tc.get('classname', '?')}::{norm_name(tc.get('name', '?'))}"
             st = status_of(tc)

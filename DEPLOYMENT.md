@@ -31,6 +31,7 @@ Nginx
 
 - backend
 - worker
+- chat-worker (BR-17, ADR 0006: answers of the streaming chat; exactly one container, `CHAT_WORKER_CONCURRENCY` processes; it takes the API's LLM and RAG settings)
 - postgres
 - redis
 - frontend
@@ -165,6 +166,7 @@ Push to main
 - Backup trước migration quan trọng.
 - Không chạy destructive migration tự động nếu chưa review.
 - App version và migration version phải tương thích.
+- Sau revision `20261218_0016` (T23): chạy `python -m app.scripts.reprocess_documents` trong container API để xem các tài liệu chưa có `page_offsets`, rồi thêm `--apply` để xử lý lại. Chưa chạy thì trích dẫn của các tài liệu đó vẫn hiện trang đầu của đoạn.
 
 ## 6. Rollback
 

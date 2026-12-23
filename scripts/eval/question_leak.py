@@ -2,9 +2,10 @@
 
 usage (repo root, project venv):
   python scripts/eval/question_leak.py build    # needs artifacts/ and docs/eval/; prints counts
-  python scripts/eval/question_leak.py check [--base HEAD | --staged] [--path app]
+  python scripts/eval/question_leak.py check [--base HEAD | --staged] [--path <pathspec> ...]
   python scripts/eval/question_leak.py overlap
   python scripts/eval/question_leak.py scan <folder>   # an artifact about to be uploaded (DEC-039)
+  python scripts/eval/question_leak.py add corpus_v3_dev <set.yaml>   # a set kept outside the repo
 
 `build` reads only the question of each dev and held-out item and writes
 scripts/eval/question_fingerprints.json: salted hashes, never question or gold text. `check` and
@@ -62,8 +63,18 @@ EXPECTED_COUNTS = {
     "natural_dev": 20,
     "heldout_v3": 20,
     "heldout_v3_1": 17,
+    "corpus_v3_dev": 80,
+    "repro_hv4_dev": 11,
 }
+# Sets whose text stays outside the public repository (corpus_v3_dev.py): `add` fingerprints
+# them from the private file, and `build`, which cannot read them, keeps their fingerprints.
+# repro_hv4_dev (2026-12-03) is in the repository but fingerprinted with `add` too, so adding it
+# did not need `build`, which reads the held-out files.
+PRIVATE_SOURCES = ("corpus_v3_dev", "repro_hv4_dev")
 OVERLAP_LIMIT = 0.60
+# What `check` reads: the code and every Markdown file, but not the corpus documents, whose
+# sentences share words with the questions about them.
+CHECKED_PATHS = ("app", "*.md", ":(exclude)eval-data")
 ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 WORD = re.compile(r"\w+")
 
@@ -229,10 +240,10 @@ def find_hits(
     return hits
 
 
-def added_lines(root: Path, base: str, staged: bool, path: str) -> list[tuple[str, int, str]]:
+def added_lines(root: Path, base: str, staged: bool, *paths: str) -> list[tuple[str, int, str]]:
     command = ["git", "-C", str(root), "diff", "--unified=0", "--no-color"]
     command += ["--cached"] if staged else [base]
-    command += ["--", path]
+    command += ["--", *paths]
     diff = subprocess.run(
         command, capture_output=True, text=True, encoding="utf-8", check=True
     ).stdout
@@ -381,6 +392,11 @@ def _build(output: Path) -> int:
         v31,
         lock_v31_sha,
     )
+    if output.is_file():
+        previous = json.loads(output.read_text(encoding="utf-8"))["sources"]
+        for name in PRIVATE_SOURCES:
+            if name in previous:
+                payload["sources"][name] = previous[name]
     output.write_text(json.dumps(payload, indent=0, sort_keys=True) + "\n", encoding="utf-8")
     print(
         f"dev: {len(dev)}; held-out: {len(heldout)}; rbac dev: {len(rbac)}; "
@@ -392,9 +408,24 @@ def _build(output: Path) -> int:
     return 0
 
 
+def _add(name: str, source: Path, output: Path = FINGERPRINTS) -> int:
+    """Fingerprint a private set (YAML ``items`` with ``id`` and ``question``) into the file."""
+    import yaml
+
+    if name not in PRIVATE_SOURCES:
+        raise QuestionSourceError(f"{name} is not a private source: {PRIVATE_SOURCES}")
+    items = yaml.safe_load(source.read_text(encoding="utf-8"))["items"]
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    fingerprints = {item["id"]: fingerprint(item["question"]) for item in items}
+    payload["sources"][name] = {"count": len(fingerprints), "items": fingerprints}
+    output.write_text(json.dumps(payload, indent=0, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"{name}: {len(fingerprints)}")
+    return 0
+
+
 def _check(args: argparse.Namespace) -> int:
     payload = load_fingerprints()
-    lines = added_lines(Path(args.root).resolve(), args.base, args.staged, args.path)
+    lines = added_lines(Path(args.root).resolve(), args.base, args.staged, *args.path)
     hits = find_hits(payload, lines)
     counts = {name: data["count"] for name, data in payload["sources"].items()}
     print(f"checked {len(lines)} added line(s) against {counts}")
@@ -468,8 +499,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     check.add_argument("--root", default=str(ROOT))
     check.add_argument("--base", default="HEAD")
     check.add_argument("--staged", action="store_true")
-    check.add_argument("--path", default="app")
+    check.add_argument("--path", nargs="+", default=CHECKED_PATHS)
     sub.add_parser("overlap")
+    add = sub.add_parser("add", help="fingerprint a set kept outside the repository")
+    add.add_argument("name")
+    add.add_argument("source", type=Path)
     sub.add_parser("scan", help="an artifact folder about to be uploaded").add_argument(
         "folder", type=Path
     )
@@ -479,6 +513,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _build(args.output)
         if args.mode == "scan":
             return _scan(args.folder)
+        if args.mode == "add":
+            return _add(args.name, args.source)
         return _check(args) if args.mode == "check" else _overlap()
     except QuestionSourceError as exc:
         print(f"[error] {exc}", file=sys.stderr)

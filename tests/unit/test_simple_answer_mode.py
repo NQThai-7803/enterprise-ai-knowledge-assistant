@@ -159,12 +159,25 @@ def test_a_supported_answer_with_a_valid_marker_is_answered_in_one_call() -> Non
 
 
 def test_a_bad_marker_is_retried_once_with_its_reason() -> None:
-    result, llm = _ask("Tai trong toi da cua xe toi la 2.500 kg [SOURCE_9].", GOOD)
+    # DEC-060 off: with it on, a source that holds the claim takes the marker (test below)
+    result, llm = _ask(
+        "Tai trong toi da cua xe toi la 2.500 kg [SOURCE_9].",
+        GOOD,
+        rag_claim_source_rebind_enabled=False,
+    )
     assert result.grounding_status == GroundingStatus.ANSWERED and llm.calls == 2
     assert "Reason: it uses a marker that is not one of the sources" in (
         llm.message_history[1][1].content
     )
     assert GLOBAL_METRICS.answer_branch_counts()["simple_retry"] == 1
+
+
+def test_with_rebinding_a_bad_marker_moves_to_the_source_that_holds_the_claim() -> None:
+    """DEC-060 on (the default): an unknown marker holds nothing, so the claim is cited to the
+    source that holds it and passes the validator alone, with no retry."""
+    result, llm = _ask("Tai trong toi da cua xe toi la 2.500 kg [SOURCE_9].")
+    assert result.grounding_status == GroundingStatus.ANSWERED and llm.calls == 1
+    assert GLOBAL_METRICS.answer_branch_counts()["simple_claim_rebound"] == 1
 
 
 @pytest.mark.parametrize(
@@ -178,7 +191,7 @@ def test_a_bad_marker_is_retried_once_with_its_reason() -> None:
     ],
 )
 def test_each_refusal_is_counted_with_its_reason(contents: tuple, reason: str, calls: int) -> None:
-    result, llm = _ask(*contents)
+    result, llm = _ask(*contents, rag_claim_source_rebind_enabled=False)  # DEC-060: see above
     assert result.grounding_status == GroundingStatus.NO_ANSWER and llm.calls == calls
     counted = {k: v for k, v in GLOBAL_METRICS.answer_branch_counts().items() if v}
     assert any(k.startswith(f"simple_no_answer_{reason}") for k in counted), counted
@@ -299,11 +312,17 @@ def test_s1_an_unverified_part_is_never_a_claim_marked_or_not() -> None:
     assert _simple_split_absences(fact, question=q)[1] == (fact,)
 
 
-def test_s1_an_answer_of_unverified_parts_only_is_no_answer_without_a_retry() -> None:
+def test_s1_an_answer_of_unverified_parts_only_is_no_answer_without_a_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     marked = f"{UNVERIFIED}: tai trong cua xe [SOURCE_1]."
     result, llm = _ask(marked, **S1)
     assert result.grounding_status == GroundingStatus.NO_ANSWER and llm.calls == 1
     assert GLOBAL_METRICS.answer_branch_counts()["simple_no_answer_refusal_text"] == 1
+    # Flag off, as before DEC-058: with the word pairs on, the marked sentence's own pairs
+    # ground it as a claim, and nothing is retried. S1 off with the pairs on was not measured.
+    old_rules = Settings(_env_file=None, rag_grounding_word_pairs_enabled=False)
+    monkeypatch.setattr(validation, "get_settings", lambda: old_rules)
     _, old = _ask(marked, marked)  # flag off: the marked sentence is a claim and is retried
     assert old.calls == 2
 

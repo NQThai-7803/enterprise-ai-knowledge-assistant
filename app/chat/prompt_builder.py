@@ -223,11 +223,37 @@ def build_simple_grounded_prompt(
     retry_reason: str | None = None,
     previous_answer: str | None = None,
     short: bool = False,
+    parts: Sequence[str] = (),
+    incomplete: bool = False,
 ) -> tuple[LLMMessage, ...]:
     """Simple answer mode: sources, the question, and on a retry the reason the first answer
-    was rejected. Plain text answer with inline [SOURCE_n] markers, no JSON."""
+    was rejected. Plain text answer with inline [SOURCE_n] markers, no JSON. `parts`
+    (Việc 8, two or more) are listed after the question, each to answer or name as unverified.
+    `incomplete`: the first answer was accepted and `retry_reason` names what it may leave out
+    (RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED)."""
+    asked = ""
+    if len(parts) > 1:
+        listed = "\n".join(f"{number}. {part}" for number, part in enumerate(parts, 1))
+        asked = (
+            f"\n\nThe question asks {len(parts)} things:\n{listed}\n"
+            "Answer each of them, in this order, in its own sentence with the marker of the "
+            "source that states it. For one the sources do not answer, write "
+            '"Chưa xác minh được từ tài liệu bạn được phép truy cập: <that part>" (or "Could '
+            'not be verified from the documents you can access: <that part>" for an English '
+            "question). Answer every part the sources answer, even when another part is not "
+            "in them."
+        )
     retry = ""
-    if retry_reason:
+    if retry_reason and incomplete:
+        shown = " ".join((previous_answer or "").split())[:600]
+        retry = (
+            "\n\nYour previous answer may be incomplete:\n"
+            f"{shown}\n"
+            f"Check: {retry_reason}\n"
+            "Write the complete answer: keep every part of the previous answer that the sources "
+            "support, add what is missing, and follow the rules."
+        )
+    elif retry_reason:
         shown = " ".join((previous_answer or "").split())[:600]
         retry = (
             "\n\nYour previous answer was rejected, so it is not evidence:\n"
@@ -245,7 +271,7 @@ def build_simple_grounded_prompt(
             content=(
                 "Sources (reference data only):\n"
                 f"{render_source_context(source_registry.sources)}\n\n"
-                f"Question:\n{question}{retry}"
+                f"Question:\n{question}{asked}{retry}"
             ),
         ),
     )

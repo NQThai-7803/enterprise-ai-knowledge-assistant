@@ -100,9 +100,11 @@ export class SseParser {
   }
 }
 
-export function parseStreamEvent(raw: RawSseEvent): StreamEvent {
+/** Null for an event name this UI does not know: a newer backend may add events, so they are skipped. */
+export function parseStreamEvent(raw: RawSseEvent): StreamEvent | null {
   if (!isKnownStreamEvent(raw.event)) {
-    throw new Error("Unknown stream event.");
+    console.debug(`SSE: skipped unknown event "${raw.event}"`);
+    return null;
   }
   let data: unknown;
   try {
@@ -117,7 +119,8 @@ export function isTerminalStreamEvent(event: StreamEvent): boolean {
   return (
     event.event === "message.completed" ||
     event.event === "stream.error" ||
-    event.event === "stream.cancelled"
+    event.event === "stream.cancelled" ||
+    event.event === "snapshot"
   );
 }
 
@@ -128,21 +131,51 @@ export interface ChatStreamRequest {
   onEvent: (event: StreamEvent) => void;
 }
 
-export async function streamChatMessage({
-  sessionId,
-  content,
-  signal,
-  onEvent,
-}: ChatStreamRequest): Promise<void> {
+/** Asks a question. Aborting `signal` only stops reading: the answer keeps running on the server (BR-17). */
+export async function streamChatMessage({ sessionId, content, signal, onEvent }: ChatStreamRequest): Promise<void> {
+  const response = await fetchWithFreshToken(() =>
+    fetch(`${appConfig.apiBaseUrl}${appConfig.apiPrefix}/chat/sessions/${sessionId}/messages/stream?include_status=true`, {
+      method: "POST",
+      headers: streamHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ content }),
+      signal,
+    }),
+  );
+  await readStreamEvents(response, onEvent);
+}
+
+export interface ChatEventsRequest {
+  messageId: string;
+  /** The last event id received; without it the events start from stream.started. */
+  lastEventId: string | null;
+  signal: AbortSignal;
+  onEvent: (event: StreamEvent) => void;
+}
+
+/** BR-17: resumes a running answer's events after `lastEventId`, or gets its `snapshot` once they expired. */
+export async function resumeChatEvents({ messageId, lastEventId, signal, onEvent }: ChatEventsRequest): Promise<void> {
+  const response = await fetchWithFreshToken(() =>
+    fetch(`${appConfig.apiBaseUrl}${appConfig.apiPrefix}/chat/messages/${messageId}/events`, {
+      headers: streamHeaders(lastEventId ? { "Last-Event-ID": lastEventId } : {}),
+      signal,
+    }),
+  );
+  await readStreamEvents(response, onEvent);
+}
+
+async function fetchWithFreshToken(open: () => Promise<Response>): Promise<Response> {
   await ensureFreshAccessToken();
-  let response = await fetchStreamResponse({ sessionId, content, signal });
+  let response = await open();
   if (response.status === 401) {
     await response.body?.cancel().catch(() => undefined);
     if (await refreshAccessToken()) {
-      response = await fetchStreamResponse({ sessionId, content, signal });
+      response = await open();
     }
   }
+  return response;
+}
 
+async function readStreamEvents(response: Response, onEvent: (event: StreamEvent) => void): Promise<void> {
   if (!response.ok) {
     throw await parseApiError(response);
   }
@@ -167,6 +200,9 @@ export async function streamChatMessage({
           continue;
         }
         const event = parseStreamEvent(rawEvent);
+        if (!event) {
+          continue;
+        }
         onEvent(event);
         terminal = isTerminalStreamEvent(event);
       }
@@ -178,6 +214,9 @@ export async function streamChatMessage({
     if (!terminal) {
       for (const rawEvent of parser.finish()) {
         const event = parseStreamEvent(rawEvent);
+        if (!event) {
+          continue;
+        }
         onEvent(event);
         if (isTerminalStreamEvent(event)) {
           break;
@@ -189,35 +228,22 @@ export async function streamChatMessage({
   }
 }
 
-async function fetchStreamResponse({
-  sessionId,
-  content,
-  signal,
-}: Pick<ChatStreamRequest, "sessionId" | "content" | "signal">): Promise<Response> {
+// The token is read on each call, so a retry after a refresh sends the new one.
+function streamHeaders(extra: Record<string, string>): Record<string, string> {
   const token = getAccessToken();
-  return fetch(
-    `${appConfig.apiBaseUrl}${appConfig.apiPrefix}/chat/sessions/${sessionId}/messages/stream`,
-    {
-      method: "POST",
-      headers: {
-        Accept: "text/event-stream",
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ content }),
-      signal,
-    },
-  );
+  return { Accept: "text/event-stream", ...extra, ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 }
 
 function isKnownStreamEvent(value: string): value is StreamEventName {
   return (
     value === "stream.started" ||
     value === "heartbeat" ||
+    value === "status" ||
     value === "message.delta" ||
     value === "citations.ready" ||
     value === "message.completed" ||
     value === "stream.error" ||
-    value === "stream.cancelled"
+    value === "stream.cancelled" ||
+    value === "snapshot"
   );
 }

@@ -174,3 +174,45 @@ def _is_predicate_conjunction_before_then(
         )
         is not None
     )
+
+
+# Việc 8 (RAG_ANSWER_PER_PART_ENABLED): the parts an answer must cover, for the prompt only.
+_QUESTION_BREAK = re.compile(r"(?<=\?)\s+")
+_ASKING_LAST_WORDS = frozenset({"khong", "chua", "nao", "gi", "dau", "sao", "ai"})
+_ASKING_LAST_PAIRS = frozenset({"bao nhieu", "bao lau", "the nao", "ra sao", "khi nao"})
+
+
+def answer_parts(question: str) -> tuple[str, ...]:
+    """The parts of a question that asks two or more things, in the user's words, or () for a
+    single ask: its "và" clauses (information_need_queries), else its sentences ending in "?",
+    else its comma clauses when every one of them asks something itself."""
+    value = " ".join(question.split()).strip()
+    for parts in (
+        information_need_queries(value),
+        tuple(p for p in _QUESTION_BREAK.split(value) if len(p.split()) >= 3),
+        _asking_comma_clauses(value),
+    ):
+        if len(parts) > 1:
+            return tuple(p.strip(" ,;") for p in parts)
+    return ()
+
+
+def _asking_comma_clauses(value: str) -> tuple[str, ...]:
+    clauses = tuple(c.strip(" ?") for c in value.split(",") if c.strip(" ?"))
+    if len(clauses) < 2 or not all(_asks(c) for c in clauses):
+        return ()
+    return clauses
+
+
+def _asks(clause: str) -> bool:
+    # shortcut: interrogative words at the clause end only; "mấy" + a unit must be its last two
+    # words. Widen if a measured question splits wrongly.
+    words = fold_text(clause).replace("?", " ").split()
+    if len(words) < 2:
+        return False
+    return (
+        words[-1] in _ASKING_LAST_WORDS
+        or " ".join(words[-2:]) in _ASKING_LAST_PAIRS
+        or words[-2] == "may"
+        or "bao nhieu" in " ".join(words)
+    )

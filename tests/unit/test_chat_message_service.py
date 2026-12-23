@@ -46,6 +46,7 @@ class FakeMessageRepository:
         created_at,
         grounding_status=None,
         segments=None,
+        suggestions=None,
     ):
         self.calls.append(
             {

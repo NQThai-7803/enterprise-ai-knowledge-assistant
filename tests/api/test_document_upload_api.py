@@ -7,9 +7,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.dependencies import get_document_processing_enqueue, get_document_upload_limits
+from app.core.config import get_settings
+from app.core.middleware import request_body_limit
 from app.main import app
 from app.models import User, UserRole
-from app.services.document_service import DocumentUploadLimits
+from app.services.document_service import (
+    DocumentUploadLimits,
+    validate_supported_document_file_type,
+)
 from app.storage.factory import get_file_storage
 from app.storage.local import LocalFileStorage
 
@@ -573,3 +578,68 @@ def test_upload_missing_field_is_a_required_detail(
     assert [(d["field"], d["code"]) for d in response.json()["error"]["details"]] == [
         ("access_scope", "REQUIRED")
     ]
+
+
+LIMITS_URL = "/api/v1/documents/upload-limits"
+
+
+@pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.MANAGER])
+def test_upload_limits_are_the_ones_the_upload_enforces(
+    api_client: TestClient, make_user: Any, make_auth_headers: Any, role: UserRole
+) -> None:
+    app.dependency_overrides[get_document_upload_limits] = lambda: DocumentUploadLimits(
+        7 * 1024 * 1024, 5
+    )
+
+    response = api_client.get(LIMITS_URL, headers=make_auth_headers(make_user(role=role)))
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert set(data) == {"max_upload_size_mb", "file_types"}
+    assert data["max_upload_size_mb"] == 7
+    for file_type in data["file_types"]:
+        for extension in file_type["extensions"]:
+            validate_supported_document_file_type(
+                filename=f"file{extension}", content_type=file_type["mime_type"]
+            )
+    assert {"mime_type": "application/pdf", "extensions": [".pdf"]} in data["file_types"]
+
+
+def test_upload_limits_need_the_right_to_upload(
+    api_client: TestClient, make_user: Any, make_auth_headers: Any
+) -> None:
+    assert api_client.get(LIMITS_URL).status_code == 401
+    staff = make_user(role=UserRole.STAFF)
+    response = api_client.get(LIMITS_URL, headers=make_auth_headers(staff))
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.parametrize(("extra", "status_code"), [(0, 202), (1, 413)])
+def test_a_file_of_exactly_the_upload_limit_is_accepted(
+    api_client: TestClient,
+    upload_storage: LocalFileStorage,
+    make_user: Any,
+    make_auth_headers: Any,
+    extra: int,
+    status_code: int,
+) -> None:
+    """BR-19: the request body limit leaves room for the multipart around the largest file."""
+    del app.dependency_overrides[get_document_upload_limits]  # the limit the settings give
+    limit = get_settings().max_upload_size_mb * 1024 * 1024
+    content = PDF_BYTES + b"\0" * (limit + extra - len(PDF_BYTES))
+
+    response = upload_request(
+        api_client, headers=make_auth_headers(make_user(role=UserRole.ADMIN)), content=content
+    )
+
+    assert response.status_code == status_code
+    if status_code == 413:  # the upload's own check, not the body limit
+        assert response.json()["error"]["code"] == "DOCUMENT_FILE_TOO_LARGE"
+
+
+def test_the_body_limit_follows_the_upload_limit() -> None:
+    assert request_body_limit(max_request_body_bytes=26_214_400, max_upload_size_mb=25) == (
+        26 * 1024 * 1024
+    )
+    assert request_body_limit(max_request_body_bytes=10**9, max_upload_size_mb=25) == 10**9

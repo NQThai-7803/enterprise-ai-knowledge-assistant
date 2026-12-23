@@ -75,6 +75,17 @@ from app.services.grounded_answer_service import (
     _structured_value_repair_generation,
 )
 
+# Việc 9 (and L17) validator flags a SimpleNamespace settings stub must carry, off.
+VIEC9_OFF = dict.fromkeys(
+    (
+        "rag_polarity_topic_sentences_enabled",
+        "rag_grounding_word_pairs_enabled",
+        "rag_numbers_question_premise_enabled",
+        "rag_claim_numbers_in_evidence_enabled",
+    ),
+    False,
+)
+
 
 def run_async(coro: Coroutine[Any, Any, Any]) -> Any:
     return asyncio.run(coro)
@@ -652,7 +663,13 @@ def test_question_analysis_does_not_read_public_ai_as_vietnamese_who() -> None:
     assert analysis.asks_for_person is False
 
 
-def test_structured_policy_repair_copies_sensitive_action_and_reporting_clauses() -> None:
+def test_structured_policy_repair_copies_sensitive_action_and_reporting_clauses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The legacy path, measured without DEC-058's flags: with the person cues on, "... bao ai?"
+    # asks for a person, and this repair declines it.
+    old = Settings(_env_file=None, rag_question_person_cues_enabled=False)
+    monkeypatch.setattr(question_analysis, "get_settings", lambda: old)
     registry = source(
         "Ma nguon phai luu trong kho duoc phe duyet; khong dua ma nguon len kho ca nhan.\n"
         "Bao ngay cho Service Desk va Security Operations khi nghi ngo lo thong tin xac thuc."
@@ -6771,19 +6788,37 @@ def test_answer_missing_requested_unit(question: str, answer: str, missing: bool
     assert answer_missing_requested_unit(question=question, answer=answer) is missing
 
 
+# Known limitation (2026-12-12), to fix after held-out v5 so the measured system does not change:
+# the guard reads number words folded, so "sau" (after) counts as "sáu" (six), "bây" as "bảy".
+@pytest.mark.xfail(strict=True, reason="number words read without diacritics; fix after v5")
+@pytest.mark.parametrize(
+    ("question", "answer"),
+    [
+        ("Được dùng bao nhiêu ngày?", "Được dùng sau ngày nghỉ việc [1]."),
+        ("Ca làm kéo dài bao nhiêu giờ?", "Bây giờ ca làm bắt đầu lúc mở cửa [1]."),
+    ],
+)
+def test_answer_unit_guard_reads_number_words_with_diacritics(question: str, answer: str) -> None:
+    assert answer_missing_requested_unit(question=question, answer=answer)
+
+
 def test_agreement_is_not_money_only_when_the_guard_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
     question = "Neu khong dong y voi bien ban thi co bao nhieu ngay de phan doi?"
     money = "Tien phat khi khong dong y voi bien ban la bao nhieu?"
     monkeypatch.setattr(
         question_analysis,
         "get_settings",
-        lambda: SimpleNamespace(rag_answer_unit_guard_enabled=False),
+        lambda: SimpleNamespace(
+            rag_answer_unit_guard_enabled=False, rag_question_person_cues_enabled=False
+        ),
     )
     assert analyze_question(question).asks_for_amount
     monkeypatch.setattr(
         question_analysis,
         "get_settings",
-        lambda: SimpleNamespace(rag_answer_unit_guard_enabled=True),
+        lambda: SimpleNamespace(
+            rag_answer_unit_guard_enabled=True, rag_question_person_cues_enabled=False
+        ),
     )
     assert not analyze_question(question).asks_for_amount
     assert analyze_question(question).asks_for_duration
@@ -6833,7 +6868,7 @@ def test_short_answer_needs_the_question_terms_around_it(
     monkeypatch.setattr(
         claim_validation_module,
         "get_settings",
-        lambda: SimpleNamespace(rag_short_answer_question_terms_enabled=flag),
+        lambda: SimpleNamespace(rag_short_answer_question_terms_enabled=flag, **VIEC9_OFF),
     )
     status = claim_validation_module._validate_answer_against_evidence(
         answer="Giám đốc kho", evidence=SHORT_SOURCE, question=question
@@ -6958,7 +6993,7 @@ def test_short_answer_to_a_name_question_is_not_refused_for_the_question_word(
     monkeypatch.setattr(
         claim_validation_module,
         "get_settings",
-        lambda: SimpleNamespace(rag_short_answer_question_terms_enabled=True),
+        lambda: SimpleNamespace(rag_short_answer_question_terms_enabled=True, **VIEC9_OFF),
     )
     assert not claim_validation_module._short_answer_misses_question_terms(
         question="Người phụ trách kho vật tư tên gì?",

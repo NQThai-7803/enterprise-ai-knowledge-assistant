@@ -74,6 +74,7 @@ class CitationValidationService:
                 source_registry=source_registry,
                 document_titles_by_id=document_titles_by_id,
                 excerpt_max_characters=self.settings.citation_excerpt_max_characters,
+                page_texts_by_chunk_id={row.chunk_id: row.page_texts for row in permitted_rows},
             )
         except CitationMappingError:
             raise

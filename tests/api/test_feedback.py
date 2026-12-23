@@ -417,77 +417,80 @@ def test_admin_report_filters_and_privacy(
     assert "citations" not in body["data"][0]
 
 
-def test_manager_lists_feedback_from_own_department_before_limit(
+def test_manager_sees_only_the_counts_of_their_department(
     api_client: TestClient,
     async_session_factory_for_tests: async_sessionmaker[AsyncSession],
     make_department: Callable[..., object],
     make_user: Callable[..., User],
     make_auth_headers: Callable[[User], dict[str, str]],
 ) -> None:
-    dept_a = make_department()
-    dept_b = make_department()
+    """T06: two helpful and one not helpful in their Department; nothing else of any row."""
+    dept_a, dept_b = make_department(), make_department()
     manager = make_user(role=UserRole.MANAGER, department_id=dept_a.id)
     staff_a = make_user(role=UserRole.STAFF, department_id=dept_a.id)
     staff_b = make_user(role=UserRole.STAFF, department_id=dept_b.id)
-    now = datetime.now(UTC)
-    expected = run_async(
-        create_feedback_record(
-            async_session_factory_for_tests,
-            owner=staff_a,
-            reason="Dept A reason",
-            updated_at=now - timedelta(days=1),
-        )
-    )
-    for index in range(20):
+    nobody = make_user(role=UserRole.STAFF)
+    helpful, not_helpful = FeedbackRating.HELPFUL, FeedbackRating.NOT_HELPFUL
+    for owner, rating in (
+        (staff_a, helpful),
+        (staff_a, helpful),
+        (staff_a, not_helpful),
+        (staff_b, not_helpful),
+        (nobody, helpful),
+    ):
         run_async(
             create_feedback_record(
                 async_session_factory_for_tests,
-                owner=staff_b,
-                reason=f"Dept B reason {index}",
-                updated_at=now - timedelta(minutes=index),
+                owner=owner,
+                rating=rating,
+                reason=CONFIDENTIAL_FEEDBACK_REASON,
             )
         )
 
-    response = api_client.get(
-        "/api/v1/feedback",
-        headers=make_auth_headers(manager),
-        params={"page_size": 1},
-    )
+    url = "/api/v1/feedback/summary"
+    response = api_client.get(url, headers=make_auth_headers(manager))
 
     assert response.status_code == 200
-    body = response.json()
-    assert body["meta"]["total"] == 1
-    assert len(body["data"]) == 1
-    assert body["data"][0]["id"] == str(expected.id)
-    assert body["data"][0]["department_id"] == str(dept_a.id)
-    assert "Dept B reason" not in response.text
+    own = {"department_id": str(dept_a.id), "helpful": 2, "not_helpful": 1}
+    assert response.json() == {"data": [own], "meta": None}
+
+    # the scope is the Manager's, whatever the query says
+    other = api_client.get(
+        url, headers=make_auth_headers(manager), params={"department_id": str(dept_b.id)}
+    )
+    assert other.json()["data"] == [own]
+
+    admin = make_user(role=UserRole.ADMIN)
+    everyone = api_client.get(url, headers=make_auth_headers(admin)).json()["data"]
+    assert own in everyone and len(everyone) == 3
+    assert {"department_id": None, "helpful": 1, "not_helpful": 0} in everyone
 
 
-def test_manager_cannot_override_department_scope(
+def test_manager_cannot_read_feedback_rows(
     api_client: TestClient,
     async_session_factory_for_tests: async_sessionmaker[AsyncSession],
     make_department: Callable[..., object],
     make_user: Callable[..., User],
     make_auth_headers: Callable[[User], dict[str, str]],
 ) -> None:
-    dept_a = make_department()
-    dept_b = make_department()
-    manager = make_user(role=UserRole.MANAGER, department_id=dept_a.id)
-    staff_b = make_user(role=UserRole.STAFF, department_id=dept_b.id)
+    """T06: no user id, message id, time or note of their own Department's rows either."""
+    department = make_department()
+    manager = make_user(role=UserRole.MANAGER, department_id=department.id)
+    staff = make_user(role=UserRole.STAFF, department_id=department.id)
     run_async(
-        create_feedback_record(async_session_factory_for_tests, owner=staff_b, reason="Other dept")
+        create_feedback_record(
+            async_session_factory_for_tests, owner=staff, reason=CONFIDENTIAL_FEEDBACK_REASON
+        )
     )
 
-    response = api_client.get(
-        "/api/v1/feedback",
-        headers=make_auth_headers(manager),
-        params={"department_id": str(dept_b.id)},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["meta"]["total"] == 0
-    assert response.json()["data"] == []
-    assert "Other dept" not in response.text
+    for params in ({}, {"department_id": str(department.id)}, {"user_id": str(staff.id)}):
+        response = api_client.get(
+            "/api/v1/feedback", headers=make_auth_headers(manager), params=params
+        )
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "FEEDBACK_REPORT_FORBIDDEN"
+        assert str(staff.id) not in response.text
+        assert CONFIDENTIAL_FEEDBACK_REASON not in response.text
 
 
 def test_manager_without_department_is_forbidden(
@@ -497,7 +500,7 @@ def test_manager_without_department_is_forbidden(
 ) -> None:
     manager = make_user(role=UserRole.MANAGER, department_id=None)
 
-    response = api_client.get("/api/v1/feedback", headers=make_auth_headers(manager))
+    response = api_client.get("/api/v1/feedback/summary", headers=make_auth_headers(manager))
 
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "FEEDBACK_REPORT_SCOPE_UNAVAILABLE"
@@ -510,10 +513,11 @@ def test_staff_cannot_access_feedback_report(
 ) -> None:
     staff = make_user(role=UserRole.STAFF)
 
-    response = api_client.get("/api/v1/feedback", headers=make_auth_headers(staff))
-
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "FEEDBACK_REPORT_FORBIDDEN"
+    for url in ("/api/v1/feedback", "/api/v1/feedback/summary"):
+        assert api_client.get(url).status_code == 401
+        response = api_client.get(url, headers=make_auth_headers(staff))
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "FEEDBACK_REPORT_FORBIDDEN"
 
 
 def test_staff_feedback_submission_still_works(
@@ -607,30 +611,99 @@ def test_feedback_report_invalid_rating_returns_feedback_code(
     assert response.json()["error"]["code"] == "FEEDBACK_RATING_INVALID"
 
 
-def test_feedback_report_names_go_to_admin_only(
+def test_feedback_report_has_names_for_admin(
     api_client: TestClient,
     async_session_factory_for_tests: async_sessionmaker[AsyncSession],
     make_department: Callable[..., object],
     make_user: Callable[..., User],
     make_auth_headers: Callable[[User], dict[str, str]],
 ) -> None:
-    """BR-4 option (a): a Manager's report has neither the submitter's name nor the key."""
+    """BR-4 option (a); a Manager gets no row at all (T06)."""
     department = make_department()
-    manager = make_user(role=UserRole.MANAGER, department_id=department.id)
     staff = make_user(role=UserRole.STAFF, department_id=department.id,
                       full_name="Nhan vien gop y an")  # fmt: skip
     admin = make_user(role=UserRole.ADMIN)
     run_async(create_feedback_record(async_session_factory_for_tests, owner=staff))
 
-    as_manager = api_client.get("/api/v1/feedback", headers=make_auth_headers(manager))
     as_admin = api_client.get(
         "/api/v1/feedback", headers=make_auth_headers(admin), params={"user_id": str(staff.id)}
     )
 
-    assert as_manager.status_code == as_admin.status_code == 200
-    item = as_manager.json()["data"][0]
-    assert "user_full_name" not in item and "department_name" not in item
-    assert "Nhan vien gop y an" not in as_manager.text
+    assert as_admin.status_code == 200
     admin_item = as_admin.json()["data"][0]
     assert admin_item["user_full_name"] == "Nhan vien gop y an"
     assert admin_item["department_name"] == department.name
+
+
+def test_a_rating_without_a_reason_key_keeps_the_note(
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    """BR-18: pressing the same rating again keeps the note; only "reason": null clears it."""
+    owner = make_user(role=UserRole.STAFF)
+    message = run_async(create_chat_message_record(async_session_factory_for_tests, owner=owner))
+    headers = make_auth_headers(owner)
+
+    def reason_after(payload: dict[str, object]) -> object:
+        response = put_feedback(api_client, headers, message.id, payload)
+        assert response.status_code == 200
+        return response.json()["data"]["reason"]
+
+    assert reason_after({"rating": "NOT_HELPFUL", "reason": "Wrong figure"}) == "Wrong figure"
+    assert reason_after({"rating": "NOT_HELPFUL"}) == "Wrong figure"
+    assert reason_after({"rating": "HELPFUL"}) is None  # a new rating without a note has none
+    assert reason_after({"rating": "HELPFUL", "reason": "Clear"}) == "Clear"
+    assert reason_after({"rating": "HELPFUL", "reason": None}) is None
+    assert run_async(count_feedback(async_session_factory_for_tests)) == 1
+
+
+def test_session_history_shows_only_my_own_feedback(
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    """BR-18: my_feedback is the viewer's own rating; another user's never shows."""
+    owner = make_user(role=UserRole.STAFF)
+    other = make_user(role=UserRole.ADMIN)
+    answer = run_async(create_chat_message_record(async_session_factory_for_tests, owner=owner))
+
+    async def add_question_and_other_rating() -> None:
+        async with async_session_factory_for_tests() as session:
+            session.add(
+                ChatMessage(
+                    session_id=answer.session_id,
+                    role=ChatMessageRole.USER,
+                    content="Question",
+                    created_at=answer.created_at - timedelta(seconds=1),
+                )
+            )
+            session.add(
+                Feedback(
+                    message_id=answer.id,
+                    user_id=other.id,
+                    rating=FeedbackRating.HELPFUL,
+                    reason=CONFIDENTIAL_FEEDBACK_REASON,
+                )
+            )
+            await session.commit()
+
+    run_async(add_question_and_other_rating())
+    url = f"/api/v1/chat/sessions/{answer.session_id}"
+
+    def messages() -> dict[str, dict[str, object]]:
+        response = api_client.get(url, headers=make_auth_headers(owner))
+        assert response.status_code == 200
+        assert CONFIDENTIAL_FEEDBACK_REASON not in response.text
+        return {m["role"]: m for m in response.json()["data"]["messages"]}
+
+    assert messages()["ASSISTANT"]["my_feedback"] is None
+    put_feedback(
+        api_client, make_auth_headers(owner), answer.id, {"rating": "NOT_HELPFUL", "reason": "Mine"}
+    )
+    shown = messages()
+    assert shown["ASSISTANT"]["my_feedback"] == {"rating": "NOT_HELPFUL", "reason": "Mine"}
+    assert shown["USER"]["my_feedback"] is None
+    assert api_client.get(url, headers=make_auth_headers(other)).status_code == 404

@@ -87,6 +87,9 @@ def settings(**overrides: object) -> Settings:
         # s1-s3 flags (the default since DEC-040) are turned on by the tests that measure them.
         "rag_answer_mode": "legacy",
         **dict.fromkeys(SIMPLE_FLAGS, False),
+        # On by default since DEC-050, but its lookup needs the database: test_version_aware_answers
+        # turns it on with stubbed facts, tests/integration/test_document_version_facts reads them.
+        "rag_version_aware_enabled": False,
     }
     defaults.update(overrides)
     return Settings(_env_file=None, **defaults)
@@ -359,6 +362,7 @@ class FakeMessageService:
             created_at=kwargs["created_at"],
             grounding_status=kwargs.get("grounding_status"),
             segments=kwargs.get("segments"),
+            suggestions=kwargs.get("suggestions"),
         )
 
 
@@ -535,10 +539,10 @@ def test_context_dependent_question_uses_resolved_retrieval_query() -> None:
         await service.answer_question(
             current_user=user(),
             session_id=chat_session().id,
-            question="If working 5 years then what?",
+            question="How about after 5 years of work?",
         )
 
-        assert retrieval.queries == ["Leave policy - If working 5 years then what?"]
+        assert retrieval.queries == ["Leave policy - after 5 years of work?"]
         assert "12 annual leave days" not in retrieval.queries[0]
         assert retrieval.top_ks == [2]
         assert message_repo.memory_call_args[0]["session_id"] == chat_session().id
@@ -3720,7 +3724,9 @@ def test_money_value_answers_a_question_about_days_when_the_guard_is_off(
     monkeypatch.setattr(
         question_analysis,
         "get_settings",
-        lambda: SimpleNamespace(rag_answer_unit_guard_enabled=False),
+        lambda: SimpleNamespace(
+            rag_answer_unit_guard_enabled=False, rag_question_person_cues_enabled=False
+        ),
     )
 
     async def scenario() -> None:

@@ -1,0 +1,19 @@
+# Pilot overlay (DEC-050), after deploy/demo/compose.demo.yaml (pilot.ps1 adds it): the access
+# logs of the pilot week in PILOT_LOG_DIR, a host directory outside the repository and outside
+# the containers, set in the pilot clone's .env. Nothing deletes them; keep them to 2026-12-31.
+# - frontend-<UTC day>.log: nginx, one JSON line per request (deploy/frontend/nginx.conf).
+# - api.log: uvicorn's access and error lines and the app's warnings with a UTC timestamp, renamed
+#   api.log.<UTC day> at each UTC midnight (api-logging.json). The console log stays as before.
+# scripts/ops/pilot_report.py --log-dir reads both. Applied by `up`, so before 2026-12-17.
+x-pilot-logs: &pilot_logs ${PILOT_LOG_DIR:?set PILOT_LOG_DIR in .env, a directory outside the repository}:/var/log/eaka
+
+services:
+  api:
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--log-config", "/app/deploy/pilot/api-logging.json"]
+    volumes:
+      - ./deploy/pilot/api-logging.json:/app/deploy/pilot/api-logging.json:ro
+      - *pilot_logs
+  frontend:
+    volumes:
+      - *pilot_logs

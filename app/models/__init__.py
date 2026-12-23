@@ -7,6 +7,7 @@ from app.models.document_chunk import DocumentChunk
 from app.models.document_permission import DocumentPermission
 from app.models.enums import (
     ChatMessageRole,
+    ChatMessageStatus,
     CitationSourceType,
     DocumentAccessScope,
     DocumentChunkKind,
@@ -25,6 +26,7 @@ __all__ = [
     "AuditLog",
     "ChatMessage",
     "ChatMessageRole",
+    "ChatMessageStatus",
     "ChatSession",
     "CitationSourceType",
     "Department",

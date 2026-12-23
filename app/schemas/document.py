@@ -117,11 +117,23 @@ class DocumentStatusResponse(BaseModel):
     id: UUID
     status: DocumentStatus
     error_message: str | None
+    # BR-7: a stable code for why processing failed (API_SPEC §7); null unless FAILED.
+    error_code: str | None = None
     updated_at: datetime
 
     @classmethod
     def from_document(cls, document: Document) -> DocumentStatusResponse:
         return cls.model_validate(document)
+
+
+class DocumentUploadFileType(BaseModel):
+    mime_type: str
+    extensions: list[str]
+
+
+class DocumentUploadLimitsResponse(BaseModel):
+    max_upload_size_mb: int
+    file_types: list[DocumentUploadFileType]
 
 
 class DocumentUpdate(BaseModel):

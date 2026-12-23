@@ -119,6 +119,18 @@ class BusinessValidationError(ApplicationError):
         )
 
 
+class ChatQuestionTooLongError(BusinessValidationError):
+    """SEC06-F2: a question longer than the document search reads (RETRIEVAL_MAX_QUERY_*)."""
+
+    def __init__(self, max_characters: int) -> None:
+        super().__init__(
+            f"The question is longer than {max_characters} characters, the most the document "
+            "search reads. Shorten it.",
+            field="content",
+            code="TOO_LONG",
+        )
+
+
 class InvalidFileTypeError(ApplicationError):
     def __init__(self) -> None:
         super().__init__(
@@ -209,6 +221,24 @@ class ChatSessionNotFoundError(ApplicationError):
             status_code=status.HTTP_404_NOT_FOUND,
             code="CHAT_SESSION_NOT_FOUND",
             message="Chat session does not exist or should not be revealed.",
+        )
+
+
+class ChatMessageNotFoundError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="CHAT_MESSAGE_NOT_FOUND",
+            message="Chat message does not exist or should not be revealed.",
+        )
+
+
+class ChatGenerationInProgressError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="CHAT_GENERATION_IN_PROGRESS",
+            message="Another answer is still being generated; wait for it or cancel it.",
         )
 
 

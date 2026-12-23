@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../../api/client";
 import type { AuthenticatedUser } from "../../api/types";
 import { ToastProvider } from "../../components/feedback/ToastProvider";
+import { RunningAnswersProvider } from "../chat/runningAnswers";
 import { AppShell } from "../../layouts/AppShell";
 import { contractManager } from "../../test/fixtures/contract";
 import { ProfilePage } from "./ProfilePage";
@@ -37,11 +38,13 @@ describe("BR-4 department_name", () => {
   it("shows role and department in the sidebar user card", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ToastProvider>
-          <MemoryRouter>
-            <AppShell />
-          </MemoryRouter>
-        </ToastProvider>
+        <RunningAnswersProvider>
+          <ToastProvider>
+            <MemoryRouter>
+              <AppShell />
+            </MemoryRouter>
+          </ToastProvider>
+        </RunningAnswersProvider>
       </QueryClientProvider>,
     );
 

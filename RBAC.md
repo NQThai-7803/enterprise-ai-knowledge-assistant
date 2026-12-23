@@ -174,8 +174,8 @@ Feedback submission:
 Feedback reporting:
 
 - Admin can view all Feedback rows through `GET /api/v1/feedback`.
-- Manager can view Feedback submitted by Users in the Manager's current Department.
-- Manager report scope is based on the feedback submitter's current `users.department_id`, not source Documents or ChatSession ownership.
+- Manager cannot read Feedback rows (T06, owner, 2026-12-18): `GET /api/v1/feedback` returns `403 FEEDBACK_REPORT_FORBIDDEN`. Manager gets only the counts of the Manager's current Department through `GET /api/v1/feedback/summary`: no User or message id, time, or note.
+- Manager count scope is based on the feedback submitter's current `users.department_id`, not source Documents or ChatSession ownership.
 - Manager without a Department receives `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE`.
 - Staff cannot access the management Feedback report. Staff own-feedback visibility in the MVP is via the PUT upsert response, not a report endpoint.
 

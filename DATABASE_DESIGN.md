@@ -254,6 +254,7 @@ The intended permission order `VIEW < EDIT < MANAGE` is not implemented by strin
 | department_id | UUID | Nullable FK to `departments.id`; required only for `DEPARTMENT` scope |
 | uploaded_by | UUID | Required FK to `users.id` |
 | error_message | text | Nullable sanitized processing error message |
+| error_code | varchar(64) | Nullable; why processing failed, as a stable code (BR-7, migration `20261219_0018`); cleared when processing starts again or succeeds |
 | is_deleted | boolean | Required, defaults to false |
 | created_at | timestamptz | Required, server default `now()` |
 | updated_at | timestamptz | Required, server default `now()`, updated by ORM on update |
@@ -357,6 +358,7 @@ TASK-014 adds PostgreSQL pgvector storage for processed chunks.
 | token_count | integer | Required, greater than 0 |
 | character_count | integer | Required, greater than 0 |
 | page_numbers | integer[] | Required source pages |
+| page_offsets | integer[] | Optional (T23, revision `20261218_0016`): the character where each of `page_numbers` begins in `text`. NULL on chunks stored before it, until their document is processed again |
 | start_page | integer | Required, greater than 0 |
 | end_page | integer | Required, `>= start_page` |
 | overlap_token_count | integer | Required, `>= 0` |
@@ -427,6 +429,7 @@ Chat persistence uses `chat_sessions` and `chat_messages`.
 - ChatSession rows are owned by one User.
 - ChatMessage rows belong to a ChatSession and store role, content, optional retrieval query, provider response time, prompt tokens, and completion tokens.
 - `segments` (`JSONB`, nullable, migration `20261120_0014`, BR-3 follow-up): the answer's verified / unverified sentences with their citation numbers, on ANSWERED assistant rows written since that revision; `NULL` otherwise (no backfill). Downgrade drops the column.
+- `suggestions` (`JSONB`, nullable, migration `20261219_0017`, T10): on a NO_ANSWER assistant row written with `RAG_CLARIFY_SUGGESTIONS_ENABLED`, the 2-4 sections offered instead, each `{label, question, document_id, document_title}`; `NULL` otherwise. Read paths show an option only when its `document_id` passes the viewer's document permission filter at read time. Downgrade drops the column.
 - `grounding_status` (`VARCHAR(16)`, nullable, migration `20261120_0013`, BR-3): `ANSWERED` or `NO_ANSWER` on ASSISTANT rows written since that revision; `NULL` on USER rows and on older rows (no backfill). Check constraint `ck_chat_messages_grounding_status_known`. Downgrade drops the constraint and the column.
 - SYSTEM messages are internal and hidden from public Chat history.
 - USER and ASSISTANT answer pairs are persisted atomically after retrieval and LLM generation complete.

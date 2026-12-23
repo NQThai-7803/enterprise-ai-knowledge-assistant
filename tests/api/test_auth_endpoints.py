@@ -264,6 +264,8 @@ def test_none_algorithm_rejected(
     user = create_test_user(async_session_factory_for_tests, email="api-none-alg@example.com")
     settings = get_settings()
     now = utc_now()
+    # The test sends an alg=none token on purpose, to check that the API refuses it.
+    # nosemgrep: python.jwt.security.jwt-none-alg.jwt-python-none-alg
     token = jwt.encode(
         {
             "sub": str(user.id),
@@ -586,6 +588,9 @@ def test_login_over_limit_within_window_is_rejected_by_real_redis(
     assert rejected.status_code == 429
     assert rejected.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
     assert 0 < int(rejected.headers["retry-after"]) <= window
+    # The limit counts per address and account (TASKS [Cao], 2026-12-03): one account at its
+    # limit leaves another account on the same address free.
+    login(api_client, email=create_test_user(async_session_factory_for_tests).email)
     # Another client address has its own counter, so tests never share a limit.
     with TestClient(app, client=isolated_client_address()) as other_client:
         login(other_client, email=user.email)

@@ -13,7 +13,7 @@ import { DocumentStatusBadge } from "../../components/ui/StatusBadge";
 import { ErrorState, LoadingState } from "../../components/ui/State";
 import { formatBytes, formatDateTime, formatIsoDate } from "../../lib/format";
 import { lifecycleLabels } from "../../lib/labels";
-import { canManageDocumentPermissions, visibleDepartmentName } from "../../lib/permissions";
+import { canManageDocumentPermissions, canUploadDocuments, visibleDepartmentName } from "../../lib/permissions";
 import { useAuth } from "../auth/AuthProvider";
 import { ScopeBadge } from "./ScopeBadge";
 
@@ -82,6 +82,9 @@ export function DocumentDetailPage() {
     return <ErrorState title="Không tải được tài liệu" message="Không có dữ liệu chi tiết của tài liệu." />;
   }
   const currentStatus = statusQuery.data?.data.status ?? documentItem.status;
+  const processing = currentStatus === "UPLOADED" || currentStatus === "PROCESSING";
+  const errorMessage = statusQuery.data?.data.error_message ?? null;
+  const failure = failureOf(statusQuery.data?.data.error_code ?? null, errorMessage);
 
   return (
     <div>
@@ -175,7 +178,31 @@ export function DocumentDetailPage() {
           <h2 id="document-processing" className="mb-4 text-[15px] font-semibold">
             Trạng thái xử lý
           </h2>
-          <ProcessingTimeline status={currentStatus} errorMessage={statusQuery.data?.data.error_message ?? null} />
+          <ProcessingTimeline status={currentStatus} errorMessage={errorMessage} failureReason={failure.reason} />
+          {processing ? (
+            <p className="mt-4 text-sm text-ink/80">Bạn có thể rời trang này, hệ thống vẫn xử lý tiếp.</p>
+          ) : null}
+          {currentStatus === "FAILED" ? (
+            <div className="mt-4 rounded-token border border-danger/20 bg-danger/5 px-4 py-3 text-sm leading-6 text-ink">
+              {canUploadDocuments(user) ? (
+                <>
+                  <p className="font-medium">Cách làm tiếp</p>
+                  <ol className="list-decimal pl-5">
+                    <li>{failure.fix}</li>
+                    <li>Xóa tài liệu này. Nếu còn, hệ thống sẽ báo trùng khi bạn tải lại cùng một tệp.</li>
+                    <li>
+                      <Link to="/documents/upload" className="font-medium text-accent underline underline-offset-2 hover:text-accent-strong">
+                        Tải tệp lên lại
+                      </Link>
+                      . Nếu vẫn lỗi, báo quản trị viên.
+                    </li>
+                  </ol>
+                </>
+              ) : (
+                <p>Tài liệu này chưa dùng được để trả lời. Hãy báo người tải lên hoặc quản trị viên.</p>
+              )}
+            </div>
+          ) : null}
           <p className="mt-4 text-xs text-muted">
             Kiểm tra lần cuối:{" "}
             {statusQuery.data?.data.updated_at ? formatDateTime(statusQuery.data.data.updated_at) : "Không có"}
@@ -222,28 +249,81 @@ function effectiveText(documentItem: DocumentItem): string {
 
 type StepState = "done" | "active" | "pending" | "failed";
 
-/** Three steps derived from status only; finer stages wait for BR-7. */
-function ProcessingTimeline({ status, errorMessage }: { status: DocumentStatus; errorMessage: string | null }) {
-  const steps: { label: string; note: string; state: StepState }[] = [
+// The causes a user can act on, by BR-7's error_code (API_SPEC §7). A document that failed before
+// the code existed has none, so its fixed English text (app/document_processing/errors.py) is matched.
+const FAILURES = [
+  { code: "ENCRYPTED_PDF", match: /password-protected/i, reason: "Tệp PDF có mật khẩu.", fix: "Bỏ mật khẩu của tệp." },
+  {
+    code: "INVALID_PDF",
+    match: /invalid or corrupted/i,
+    reason: "Tệp PDF bị hỏng hoặc không hợp lệ.",
+    fix: "Mở thử tệp trên máy. Nếu mở được, lưu lại thành một tệp PDF mới.",
+  },
+  {
+    code: "PDF_NO_USABLE_TEXT",
+    match: /no (usable|extractable) text/i,
+    reason: "Không đọc được chữ nào trong tệp.",
+    fix: "Nếu là bản quét, quét lại cho rõ nét.",
+  },
+  {
+    code: "PDF_PAGE_LIMIT_EXCEEDED",
+    match: /page count|text exceeds/i,
+    reason: "Tài liệu dài hơn mức hệ thống xử lý được.",
+    fix: "Tách tài liệu thành nhiều tệp ngắn hơn.",
+  },
+];
+
+function failureOf(code: string | null, message: string | null): { reason: string; fix: string } {
+  return (
+    // With a code, only the code counts: the words may change (API_SPEC §7).
+    FAILURES.find((failure) => (code ? failure.code === code : failure.match.test(message ?? ""))) ?? {
+      reason: "Hệ thống chưa xử lý được tệp này.",
+      fix: "Mở thử tệp trên máy để chắc là tệp đọc được và không có mật khẩu.",
+    }
+  );
+}
+
+/** Steps derived from status only. Extraction and embedding are one step until BR-7 tells them apart. */
+function ProcessingTimeline({
+  status,
+  errorMessage,
+  failureReason,
+}: {
+  status: DocumentStatus;
+  errorMessage: string | null;
+  failureReason: string;
+}) {
+  const archived = status === "ARCHIVED";
+  const finished = status === "READY" || archived;
+  const steps: { label: string; note: string; state: StepState; title?: string }[] = [
     { label: "Đã tải lên", note: "Đã nhận tệp", state: "done" },
-    {
-      label: "Xử lý",
-      note: "Trích xuất văn bản, chia đoạn, tạo embedding",
-      state: status === "UPLOADED" ? "pending" : status === "PROCESSING" ? "active" : "done",
-    },
     status === "FAILED"
-      ? { label: "Lỗi", note: errorMessage ?? "Xử lý không thành công.", state: "failed" }
-      : {
-          label: status === "ARCHIVED" ? "Lưu trữ" : "Sẵn sàng",
-          note: status === "ARCHIVED" ? "Không còn dùng để hỏi đáp" : "Có thể dùng để hỏi đáp",
-          state: status === "READY" || status === "ARCHIVED" ? "done" : "pending",
-        },
+      ? {
+          label: "Trích xuất và tạo embedding không thành công",
+          note: failureReason,
+          state: "failed",
+          title: errorMessage ?? undefined, // the server's own words, for whoever looks into it
+        }
+      : status === "PROCESSING"
+        ? {
+            label: "Đang trích xuất và tạo embedding",
+            note: "Đọc văn bản theo trang, chia đoạn, tạo embedding",
+            state: "active",
+          }
+        : finished
+          ? { label: "Đã trích xuất và tạo embedding", note: "Đã đọc xong nội dung tệp", state: "done" }
+          : { label: "Trích xuất và tạo embedding", note: "Đang chờ đến lượt xử lý", state: "pending" },
+    {
+      label: archived ? "Lưu trữ" : "Sẵn sàng",
+      note: archived ? "Không còn dùng để hỏi đáp" : "Có thể dùng để hỏi đáp",
+      state: finished ? "done" : "pending",
+    },
   ];
 
   return (
-    <ol className="flex flex-col gap-4">
+    <ol className="flex flex-col gap-4" aria-live="polite">
       {steps.map((step) => (
-        <li key={step.label} className="flex gap-3">
+        <li key={step.label} className="flex gap-3" title={step.title}>
           <StepIcon state={step.state} />
           <div className="min-w-0">
             <p className={clsx("text-sm font-medium", step.state === "pending" ? "text-muted" : "text-ink")}>

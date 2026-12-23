@@ -52,7 +52,7 @@ services:
       - backend
 
   api:
-    environment:
+    environment: &uat_api_environment
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       LLM_ENABLED: "true"
       LLM_PROVIDER: openai_compatible
@@ -76,5 +76,13 @@ services:
       MIN_RELEVANCE_SCORE: "0.0"
       HYBRID_SEMANTIC_MIN_RELEVANCE_SCORE: "0.0"
     depends_on:
+      uat-seed:
+        condition: service_completed_successfully
+
+  chat-worker:
+    environment: *uat_api_environment  # BR-17: it answers, so it takes the API's settings
+    depends_on:
+      uat-llm:
+        condition: service_started
       uat-seed:
         condition: service_completed_successfully

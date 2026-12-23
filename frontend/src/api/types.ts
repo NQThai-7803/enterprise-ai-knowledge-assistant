@@ -6,6 +6,8 @@ export type DocumentPermissionLevel = "VIEW" | "EDIT" | "MANAGE";
 export type FeedbackRating = "HELPFUL" | "NOT_HELPFUL";
 export type ChatMessageRole = "USER" | "ASSISTANT";
 export type GroundingStatus = "ANSWERED" | "NO_ANSWER";
+/** BR-17: a question and its answer share one status; the answer has content only once COMPLETED. */
+export type ChatMessageStatus = "PENDING" | "STREAMING" | "COMPLETED" | "FAILED" | "CANCELLED";
 export type DocumentLifecycleStatus = "ACTIVE" | "SUPERSEDED" | "ARCHIVED" | "DRAFT";
 
 export interface PaginationMeta {
@@ -112,6 +114,8 @@ export interface DocumentStatusResponse {
   id: string;
   status: DocumentStatus;
   error_message: string | null;
+  /** BR-7 (#151): why a FAILED document failed; null otherwise, and for failures before it. */
+  error_code?: string | null;
   updated_at: string;
 }
 
@@ -167,6 +171,42 @@ export interface ChatMessage {
   grounding_status: GroundingStatus | null;
   /** null on USER, NO_ANSWER and answers stored before the segments migration. */
   segments?: AnswerSegment[] | null;
+  /** BR-17: absent from an API before it; treat absent as COMPLETED. */
+  status?: ChatMessageStatus;
+  /** BR-17: why a FAILED answer failed (API_ERROR_CODES.md). */
+  error_code?: string | null;
+  /** BR-18: the viewer's own rating of an ASSISTANT message; null or absent when they gave none. */
+  my_feedback?: MyFeedback | null;
+  /** T10: on a NO_ANSWER message, 2 to 4 sections the viewer may ask about instead; null otherwise. */
+  suggestions?: ClarifySuggestion[] | null;
+}
+
+/** T10: `label` is a document heading, untrusted text: shown as plain text only. */
+export interface ClarifySuggestion {
+  label: string;
+  document_title: string;
+  question: string;
+}
+
+export interface MyFeedback {
+  rating: FeedbackRating;
+  reason: string | null;
+}
+
+/** BR-17 `GET /chat/active`: the user's answer still running (at most one). */
+export interface ActiveChatAnswer {
+  message_id: string;
+  session_id: string;
+  status: "PENDING" | "STREAMING";
+  created_at: string;
+}
+
+/** BR-17 `POST /chat/messages/{id}/cancel`. */
+export interface ChatCancelResult {
+  message_id: string;
+  session_id: string;
+  status: ChatMessageStatus;
+  error_code: string | null;
 }
 
 export interface ChatSessionSummary {
@@ -211,6 +251,19 @@ export interface FeedbackReportItem extends Feedback {
   /** BR-4 option (a): present only for an Admin caller. */
   user_full_name?: string;
   department_name?: string | null;
+}
+
+/** API_SPEC §9, `GET /feedback/summary`: no user, message, time or note. */
+export interface FeedbackSummaryItem {
+  department_id: string | null;
+  helpful: number;
+  not_helpful: number;
+}
+
+/** API_SPEC §7, `GET /documents/upload-limits`; 1 MB = 1,048,576 bytes. */
+export interface UploadLimits {
+  max_upload_size_mb: number;
+  file_types: { mime_type: string; extensions: string[] }[];
 }
 
 export interface AuditLogItem {
@@ -304,6 +357,9 @@ export interface StreamStartedPayload {
   provider?: string | null;
   model?: string | null;
   strategy: "buffer_after_validation";
+  /** BR-17: the answer (key for events and cancel) and the question. */
+  message_id?: string;
+  user_message_id?: string;
 }
 
 export interface MessageDeltaPayload {
@@ -326,6 +382,7 @@ export interface MessageCompletedPayload {
   grounding_status: GroundingStatus;
   retrieved_chunk_count: number;
   segments?: AnswerSegment[] | null;
+  suggestions?: ClarifySuggestion[] | null;
 }
 
 export interface StreamErrorPayload {
@@ -334,20 +391,37 @@ export interface StreamErrorPayload {
   retryable: boolean;
 }
 
+/** BR-17: sent with `?include_status=true` and always on `/chat/messages/{id}/events`. */
+export interface StreamStatusPayload {
+  message_id: string;
+  status: ChatMessageStatus;
+  error_code?: string | null;
+}
+
+/** BR-17: the stored message, alone, when the events expired or ended before the resume. */
+export interface StreamSnapshotPayload {
+  session_id: string;
+  message: ChatMessage;
+}
+
 export type StreamEventName =
   | "stream.started"
   | "heartbeat"
+  | "status"
   | "message.delta"
   | "citations.ready"
   | "message.completed"
   | "stream.error"
-  | "stream.cancelled";
+  | "stream.cancelled"
+  | "snapshot";
 
 export type StreamEvent =
   | { event: "stream.started"; id?: string; data: StreamStartedPayload }
   | { event: "heartbeat"; id?: string; data: Record<string, never> }
+  | { event: "status"; id?: string; data: StreamStatusPayload }
   | { event: "message.delta"; id?: string; data: MessageDeltaPayload }
   | { event: "citations.ready"; id?: string; data: CitationsReadyPayload }
   | { event: "message.completed"; id?: string; data: MessageCompletedPayload }
   | { event: "stream.error"; id?: string; data: StreamErrorPayload }
-  | { event: "stream.cancelled"; id?: string; data: StreamErrorPayload };
+  | { event: "stream.cancelled"; id?: string; data: StreamErrorPayload }
+  | { event: "snapshot"; id?: string; data: StreamSnapshotPayload };

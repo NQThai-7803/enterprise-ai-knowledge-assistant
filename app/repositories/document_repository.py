@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
@@ -8,6 +10,7 @@ from sqlalchemy.sql import ColumnElement
 
 from app.core.permissions import build_accessible_document_filter, choose_highest_permission
 from app.models import (
+    Department,
     Document,
     DocumentAccessScope,
     DocumentLifecycleStatus,
@@ -157,6 +160,20 @@ async def get_accessible_by_id(
     return await session.scalar(statement)
 
 
+async def accessible_titles_by_id(
+    session: AsyncSession, *, document_ids: set[UUID], current_user: User
+) -> dict[UUID, str]:
+    """T10: the current title of each document the user may read now; the others are left out."""
+    if not document_ids:
+        return {}
+    rows = await session.execute(
+        select(Document.id, Document.title).where(
+            Document.id.in_(document_ids), build_accessible_document_filter(current_user)
+        )
+    )
+    return {row.id: row.title for row in rows}
+
+
 async def get_by_id_including_deleted(
     session: AsyncSession,
     document_id: UUID,
@@ -240,6 +257,56 @@ async def labels_by_id(session: AsyncSession, document_ids: set[UUID]) -> dict[U
         )
     )
     return {key: value for key, value in rows.all()}
+
+
+@dataclass(frozen=True, slots=True)
+class VersionFacts:
+    """DEC-044: what a source needs to say about its version; never its text."""
+
+    code: str | None
+    version: str | None
+    title: str
+    department: str | None
+    effective_from: date | None
+    effective_to: date | None
+    lifecycle: str
+    supersedes_id: UUID | None
+
+
+async def version_facts_by_id(
+    session: AsyncSession, document_ids: set[UUID]
+) -> dict[UUID, VersionFacts]:
+    """The version facts of documents already retrieved for the user (so already permitted)."""
+    if not document_ids:
+        return {}
+    rows = await session.execute(
+        select(
+            Document.id,
+            Document.document_code,
+            Document.document_version,
+            Document.title,
+            Department.name,
+            Document.effective_from,
+            Document.effective_to,
+            Document.lifecycle_status,
+            Document.supersedes_document_id,
+        )
+        .outerjoin(Department, Department.id == Document.department_id)
+        .where(Document.id.in_(document_ids))
+    )
+    return {
+        row[0]: VersionFacts(
+            code=row[1],
+            version=row[2],
+            title=row[3],
+            department=row[4],
+            effective_from=row[5],
+            effective_to=row[6],
+            lifecycle=getattr(row[7], "value", str(row[7])),
+            supersedes_id=row[8],
+        )
+        for row in rows.all()
+    }
 
 
 async def permission_labels_by_id(

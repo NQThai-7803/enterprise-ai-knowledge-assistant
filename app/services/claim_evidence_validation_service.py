@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import operator
 import re
 import unicodedata
 from collections.abc import Iterator, Sequence
@@ -9,6 +10,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
+from app.citations.evidence import _source_candidates
 from app.citations.models import PromptSourceRegistry
 from app.core.config import get_settings
 from app.retrieval.evidence_quality import (
@@ -98,6 +100,13 @@ _NEGATION_CUES = (
     "khong tu dong",
 )
 _WITHIN_CUES = ("within", "trong vong", "trong")
+# Việc 9: words of the polarity cues; a word pair made only of them and fillers is no topic.
+_POLARITY_CUE_WORDS = frozenset(
+    word
+    for cues in (_MUST_CUES, _MUST_NOT_CUES, _ALLOWED_CUES, _NOT_ALLOWED_CUES)
+    for cue in cues
+    for word in cue.split()
+)
 _NOT_WITHIN_CUES = ("not within", "khong trong vong", "khong trong")
 
 _YES_NO_FOCUS_STOP_TERMS = frozenset(
@@ -1426,7 +1435,19 @@ def _validate_answer_against_evidence(
         analysis is not None
         and analysis.asks_for_time_range
         and len(_CLOCK_VALUE_RE.findall(folded_answer)) >= 2
-    ) and _numbers_are_contradicted(folded_answer, folded_evidence):
+    ) and _numbers_are_contradicted(
+        _without_question_premises(
+            question=question, answer=folded_answer, evidence=folded_evidence
+        )
+        if question and not is_yes_no and get_settings().rag_numbers_question_premise_enabled
+        else folded_answer,
+        folded_evidence,
+    ):
+        return ClaimEvidenceStatus.CONTRADICTED
+
+    if get_settings().rag_claim_numbers_in_evidence_enabled and _number_missing_from_evidence(
+        question=question, answer=folded_answer, evidence=folded_evidence
+    ):
         return ClaimEvidenceStatus.CONTRADICTED
 
     if _answer_claims_unspecified_but_source_has_value(
@@ -2596,10 +2617,12 @@ def _contains_folded_term(text: str, term: str) -> bool:
 def _polarity_is_contradicted(answer: str, evidence: str) -> bool:
     if _passive_action_polarity_is_contradicted(answer=answer, evidence=evidence):
         return True
-    if _VALIDATOR_V2.get():
+    if _VALIDATOR_V2.get() or _POLARITY_EVIDENCE_SENTENCE.get():
         # A cue elsewhere in a wide chunk ("khong the" about another step) says nothing about
         # the sentence the claim rests on.
         evidence = supporting_sentence(answer=answer, evidence=evidence) or evidence
+    elif get_settings().rag_polarity_topic_sentences_enabled:
+        evidence = _topic_sentences(answer=answer, evidence=evidence)
 
     evidence_must_not = _has_any(evidence, _MUST_NOT_CUES)
     answer_must_not = _has_any(answer, _MUST_NOT_CUES)
@@ -2626,6 +2649,23 @@ def _polarity_is_contradicted(answer: str, evidence: str) -> bool:
         answer_negative = _has_any(answer, _NEGATION_CUES)
         return evidence_negative != answer_negative
     return False
+
+
+def _content_word_pairs(text: str) -> set[tuple[str, str]]:
+    words = re.findall(r"\w+", text)
+    ignored = _GROUNDING_PAIR_FILLERS | _POLARITY_CUE_WORDS
+    return {(a, b) for a, b in zip(words, words[1:], strict=False) if not {a, b} <= ignored}
+
+
+def _topic_sentences(*, answer: str, evidence: str) -> str:
+    """Việc 9: the evidence sentences that share a content word pair with the claim, "" when
+    none does; a polarity cue in any other sentence is about another topic."""
+    pairs = _content_word_pairs(answer)
+    return "\n".join(
+        sentence
+        for sentence in _EVIDENCE_SEGMENT_BREAK.split(evidence)
+        if pairs & _content_word_pairs(sentence)
+    )
 
 
 def _attendance_policy_yes_no_status(
@@ -2819,17 +2859,23 @@ def canonical_number_unit_pairs(folded_text: str) -> tuple[tuple[str, str], ...]
     the word right after the number (or its scale word), "" when there is none; a period such
     as "/nam" or "moi nam" is not part of it, so both spellings compare equal.
     """
-    pairs = []
+    return tuple((value, unit) for value, unit, _ in _canonical_number_matches(folded_text))
+
+
+def _canonical_number_matches(folded_text: str) -> list[tuple[str, str, str]]:
+    """canonical_number_unit_pairs, each value also written without its scale word
+    ("28 trieu dong" -> ("28000000", "dong", "28"))."""
+    matches = []
     for match in _CANONICAL_NUMBER_UNIT_RE.finditer(folded_text):
         raw, scale, unit = match.group(1), match.group(2), match.group(3) or ""
         if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", raw):
-            value = Decimal(raw.replace(".", "").replace(",", ""))
+            unscaled = Decimal(raw.replace(".", "").replace(",", ""))
         else:
-            value = Decimal(raw.replace(",", "."))
-        value *= _SCALES.get(scale or "", 1)
+            unscaled = Decimal(raw.replace(",", "."))
+        value = unscaled * _SCALES.get(scale or "", 1)
         unit = "dong" if unit in _CURRENCY_UNITS else unit
-        pairs.append((format(value.normalize(), "f"), unit))
-    return tuple(pairs)
+        matches.append((format(value.normalize(), "f"), unit, format(unscaled.normalize(), "f")))
+    return matches
 
 
 # v2: "Thang 01 - 02 cua nam" holds no number of a unit "cua".
@@ -2840,7 +2886,53 @@ _NOT_A_UNIT = frozenset(
 )  # fmt: skip
 
 
+# RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED: the words that are a value's unit. Any other word
+# after a number ("N4 co ...", "2027 tai ...") is not its unit.
+_VALUE_UNITS = frozenset(
+    {"dong", "%", "ngay", "tuan", "thang", "nam", "gio", "phut", "giay", "lan", "nguoi", "kg",
+     "tan", "km", "lit"}
+)  # fmt: skip
+
+
+def _unitless_evidence_numbers_are_contradicted(answer: str, evidence: str) -> bool:
+    """RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED: a claim's number contradicts the evidence only
+    through a real unit (_VALUE_UNITS), and not when the evidence writes that value with no
+    unit. A table gives its unit once, in a header ("Don vi: trieu dong/thang"), and its cells
+    bare, so a cell "28" supports "28 trieu dong". A value the evidence gives only in another
+    unit ("12 thang" for "12 ngay"), or nowhere, still contradicts it."""
+
+    def matches(text: str) -> list[tuple[str, str, str]]:
+        return [
+            (value, unit if unit in _VALUE_UNITS else "", unscaled)
+            for value, unit, unscaled in _canonical_number_matches(text)
+        ]
+
+    answer_matches, evidence_matches = matches(answer), matches(evidence)
+    unitless = {value for value, unit, _ in evidence_matches if not unit}
+    evidence_with_unit = {(value, unit) for value, unit, _ in evidence_matches if unit}
+    with_unit = [match for match in answer_matches if match[1]]
+    # As before, contradicted when no value of the claim is supported; a bare one now is.
+    supported = any(
+        (value, unit) in evidence_with_unit or value in unitless or unscaled in unitless
+        for value, unit, unscaled in with_unit
+    )
+    if with_unit and evidence_with_unit and not supported:
+        return True
+    evidence_values = {value for value, _, _ in evidence_matches} | {
+        unscaled for _, _, unscaled in evidence_matches
+    }
+    # Every value given with a unit is missing, even where the source names no unit at all.
+    if with_unit and evidence_values.isdisjoint(
+        {value for value, _, _ in with_unit} | {unscaled for _, _, unscaled in with_unit}
+    ):
+        return True
+    values = {value for value, _, _ in answer_matches} | {u for _, _, u in answer_matches}
+    return bool(values and evidence_values and values.isdisjoint(evidence_values))
+
+
 def _canonical_numbers_are_contradicted(answer: str, evidence: str) -> bool:
+    if get_settings().rag_unitless_evidence_numbers_enabled:
+        return _unitless_evidence_numbers_are_contradicted(answer, evidence)
     answer_pairs = canonical_number_unit_pairs(answer)
     evidence_pairs = canonical_number_unit_pairs(evidence)
     if _VALIDATOR_V2.get():
@@ -2883,6 +2975,9 @@ _RELAXED_RULES: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "relaxed_rules", default=False
 )
 _VALIDATOR_V2: contextvars.ContextVar[bool] = contextvars.ContextVar("validator_v2", default=False)
+_POLARITY_EVIDENCE_SENTENCE: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "polarity_evidence_sentence", default=False
+)
 # s3: a whole question-list chunk counts by its answer segments too.
 _QUESTION_LIST_SEGMENTS: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "question_list_segments", default=False
@@ -2895,6 +2990,7 @@ def simple_validation(
     relaxed_rules: bool = False,
     question_list_segments: bool = False,
     validator_v2: bool = False,
+    polarity_evidence_sentence: bool = False,
 ) -> Iterator[None]:
     """Simple answer mode: normalized numbers, and a whole chunk that classifies as reference
     (document control, related documents, ...) counts as evidence by its answer segments.
@@ -2902,21 +2998,129 @@ def simple_validation(
     bereavement rules; the number, polarity and evidence checks stay. `question_list_segments`
     (s3) lets a question-list chunk count by its segments that are not questions.
     `validator_v2` (DEC-042) corrects the rules that rejected right drafts and checks every
-    amount, number of days and rate of a claim against its source."""
+    amount, number of days and rate of a claim against its source.
+    `polarity_evidence_sentence` (Việc 8, 2b) is v2's polarity scope alone."""
     tokens = (
         _REFERENCE_SEGMENTS.set(True),
         _RELAXED_RULES.set(relaxed_rules),
         _QUESTION_LIST_SEGMENTS.set(question_list_segments),
         _VALIDATOR_V2.set(validator_v2),
+        _POLARITY_EVIDENCE_SENTENCE.set(polarity_evidence_sentence),
     )
     try:
         with number_normalization():
             yield
     finally:
+        _POLARITY_EVIDENCE_SENTENCE.reset(tokens[4])
         _VALIDATOR_V2.reset(tokens[3])
         _QUESTION_LIST_SEGMENTS.reset(tokens[2])
         _RELAXED_RULES.reset(tokens[1])
         _REFERENCE_SEGMENTS.reset(tokens[0])
+
+
+_BOUND_RE = re.compile(
+    r"\b(tren|vuot|hon|tu|toi thieu|duoi|toi da|khong qua|den)\s+"
+    r"(\d+(?:,\d+)?)\s*(%|ngay|thang|nam|gio)"
+)
+_BOUND_MET = {
+    "tren": Decimal.__gt__,
+    "vuot": Decimal.__gt__,
+    "hon": Decimal.__gt__,
+    "tu": Decimal.__ge__,
+    "toi thieu": Decimal.__ge__,
+    "duoi": Decimal.__lt__,
+    "toi da": Decimal.__le__,
+    "khong qua": Decimal.__le__,
+    "den": Decimal.__le__,
+}
+_PREMISE_RE = re.compile(r"(?<![\d,.])(\d+(?:,\d+)?)\s*(%|ngay|thang|nam|gio)")
+
+
+def _without_question_premises(*, question: str, answer: str, evidence: str) -> str:
+    """Việc 9: the folded claim without each number (with its unit) it repeats from the
+    question that meets the condition the claim rests on. The evidence sentence that supports
+    the claim must state at least one bound of that unit ("tren", "vuot", "hon", "tu", "toi
+    thieu", "duoi", "toi da", "khong qua", "den"), and the number must meet every bound of that
+    unit in it: "15%" passes on "tren 10%", not on "toi da 10%", "tu 5% den 10%" or a bare
+    "10%". A number the claim does not repeat from the question, or one that meets no stated
+    bound, stays in the number check."""
+    folded_question = fold_text(question)
+    resting = fold_text(supporting_sentence(answer=answer, evidence=evidence) or "")
+    bounds = [
+        (_BOUND_MET[word], Decimal(value.replace(",", ".")), unit)
+        for word, value, unit in _BOUND_RE.findall(resting)
+    ]
+    for match in _PREMISE_RE.finditer(answer):
+        value, unit = match.groups()
+        if match.group(0) not in folded_question and f"{value}{unit}" not in folded_question:
+            continue
+        number = Decimal(value.replace(",", "."))
+        stated = [(met, bound) for met, bound, bound_unit in bounds if bound_unit == unit]
+        if stated and all(met(number, bound) for met, bound in stated):
+            answer = answer.replace(match.group(0), " ", 1)
+    return answer
+
+
+# L17: a bound a cited source states on a value ("toi da 5.000.000 dong"), any unit.
+_SOURCE_BOUND_RE = re.compile(
+    r"\b(tren|vuot|hon|tu|toi thieu|it nhat|duoi|toi da|khong qua|den)\s+"
+    r"(\d+(?:[.,]\d+)*)\s*(%|[^\W\d_]+)"
+)
+_SOURCE_BOUND_MET = {
+    "tren": operator.gt,
+    "vuot": operator.gt,
+    "hon": operator.gt,
+    "tu": operator.ge,
+    "toi thieu": operator.ge,
+    "it nhat": operator.ge,
+    "duoi": operator.lt,
+    "toi da": operator.le,
+    "khong qua": operator.le,
+    "den": operator.le,
+}
+_CITATION_LABEL_RE = re.compile(r"\[\s*(?:source_)?\d+\s*\]")
+# a list item's number ("1. ", "2) ") where a line or a sentence starts
+_LIST_NUMBER_RE = re.compile(r"(?:^|(?<=[\n.:;!?])\s*)\d{1,2}[.)](?=\s)")
+
+
+def _number_missing_from_evidence(*, question: str | None, answer: str, evidence: str) -> bool:
+    """L17 (RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED): True when a number of the folded answer is
+    in no cited source. _numbers_are_contradicted fails an answer only when none of its numbers
+    is there, so a right part let an invented one through, and it reads "8.000.000" and
+    "5.000.000" alike. Numbers are compared by value ("03" is 3), units aside; dates and clock
+    times are left to their own rules. A number the answer repeats from the question passes
+    unless it falls outside the bounds of its unit in every cited sentence about the question
+    (one sharing a word pair with it) that states such bounds: "toi da 5.000.000 dong" fails
+    9.000.000 dong; "den 20%" and "tren 20%" are two bands, and 25% is in the second; "it nhat
+    7 ngay" to book a ticket is no bound on the days of a trip."""
+    in_evidence = {number for number, _ in _subject_values(evidence)}
+    in_question = {number for number, _ in _subject_values(question)} if question else set()
+    words = re.findall(r"[^\W\d_]+", fold_text(question or ""))
+    pairs = {
+        f" {a} {b} "
+        for a, b in zip(words, words[1:], strict=False)
+        if not {a, b} <= _GROUNDING_PAIR_FILLERS
+    }
+    bands = [  # per sentence about the question: (met, bound, unit) of each bound it states
+        [(_SOURCE_BOUND_MET[word], _number_key(value), unit) for word, value, unit in found]
+        for sentence in re.split(r"(?<=[.!?;])\s+|\n+", evidence)
+        if (found := _SOURCE_BOUND_RE.findall(sentence))
+        and any(pair in f" {' '.join(re.findall(r'[^\W\d_]+', sentence))} " for pair in pairs)
+    ]
+    claim = _LIST_NUMBER_RE.sub(" ", _CITATION_LABEL_RE.sub(" ", _CLOCK_VALUE_RE.sub(" ", answer)))
+    for number, unit in _subject_values(claim):
+        if number in in_evidence:
+            continue
+        if number not in in_question:
+            return True
+        stated = [
+            kept
+            for band in bands
+            if (kept := [(met, b) for met, b, u in band if u == unit and b is not None])
+        ]
+        if stated and not any(all(met(number, b) for met, b in band) for band in stated):
+            return True
+    return False
 
 
 def _numbers_are_contradicted(answer: str, evidence: str) -> bool:
@@ -3217,7 +3421,7 @@ def _answer_has_grounded_signal(*, answer: str, evidence: str) -> bool:
         for term in re.findall(r"\w+", answer)
         if len(term) >= 4 and term not in {"khong", "duoc", "phai", "trong", "answer"}
     }
-    if _VALIDATOR_V2.get():
+    if _VALIDATOR_V2.get() or get_settings().rag_grounding_word_pairs_enabled:
         # v2: most Vietnamese syllables are under 4 letters ("gio cot loi"); two word pairs of
         # the answer found in the evidence are a grounded signal.
         words = re.findall(r"\w+", answer)
@@ -3239,6 +3443,33 @@ _GROUNDING_PAIR_FILLERS = frozenset(
     {"co", "khong", "duoc", "phai", "la", "va", "cua", "cho", "trong", "theo", "neu", "thi",
      "khi", "nhan", "vien", "cong", "ty"}
 )  # fmt: skip
+
+
+def claim_coverage(*, claim: str, source_text: str) -> float:
+    """T23: how much of a claim one passage of the source holds, 0 to 1: the mean share of the
+    claim's words and of its word pairs, fillers left out, in the best passage."""
+
+    def grams(text: str) -> tuple[set[str], set[str]]:
+        words = re.findall(r"\w+", fold_text(text))
+        pairs = {(a, b) for a, b in zip(words, words[1:], strict=False)}
+        return (
+            {word for word in words if len(word) > 1 and word not in _GROUNDING_PAIR_FILLERS},
+            {f"{a} {b}" for a, b in pairs if not {a, b} <= _GROUNDING_PAIR_FILLERS},
+        )
+
+    wanted = grams(claim)
+    if not all(wanted):
+        return 0.0
+    return max(
+        (
+            sum(len(want & held) / len(want) for want, held in zip(wanted, grams(c), strict=True))
+            / 2
+            for c in _source_candidates(source_text)
+        ),
+        default=0.0,
+    )
+
+
 # v2: the values a claim is checked for: amounts of money, numbers of days, rates.
 _CHECKED_VALUE_UNITS = frozenset({"dong", "ngay", "%"})
 

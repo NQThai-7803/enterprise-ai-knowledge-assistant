@@ -289,10 +289,13 @@ test("staff: logout while a token refresh runs, then a reload opens the sign-in 
 
     await page.getByRole("button", { name: "Đăng xuất" }).click();
     await expect(page.getByRole("heading", { name: "Đăng nhập" })).toBeVisible();
+    const refreshReachedPage = page.waitForEvent("requestfinished", (request) => request.url().includes("/api/v1/auth/refresh"));
     deliver();
-    // The chat request the logout aborted ends only once the refresh answer was handled: its toast is
-    // the signal that the client has decided whether to keep the new tokens.
-    await expect(page.getByText("Đã dừng câu trả lời")).toBeVisible();
+    // BR-17: the logout only stops reading the chat stream, silently, so no toast marks the end of the
+    // race any more. Once the refresh answer has reached the page, its handler (compare-and-set) runs
+    // within a few event-loop turns; a second is ample before looking at the stored keys.
+    await refreshReachedPage;
+    await page.waitForTimeout(1_000);
     // Names of the token keys still stored, never their values: a failure must not print a token.
     const storedAuthKeys = () =>
       page.evaluate(() =>

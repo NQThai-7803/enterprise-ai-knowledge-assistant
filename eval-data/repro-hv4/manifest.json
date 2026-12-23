@@ -1,0 +1,67 @@
+{
+ "documents": [
+  {
+   "code": "RH-TT-2027",
+   "version": "1.0",
+   "title": "Tờ trình dự thảo quy định phí gửi xe năm 2027",
+   "file": "RH-TT-2027.pdf",
+   "effective_from": "2026-11-01",
+   "lifecycle_status": "ACTIVE",
+   "visibility": "ORGANIZATION"
+  },
+  {
+   "code": "RH-QD-12",
+   "version": "1.0",
+   "title": "Quyết định số 12/2027 về phí gửi xe",
+   "file": "RH-QD-12.pdf",
+   "effective_from": "2027-03-01",
+   "lifecycle_status": "ACTIVE",
+   "visibility": "ORGANIZATION"
+  },
+  {
+   "code": "RH-KHU",
+   "version": "1.0",
+   "title": "Quy định phân khu an ninh tòa nhà",
+   "file": "RH-KHU.pdf",
+   "effective_from": "2026-01-01",
+   "lifecycle_status": "ACTIVE",
+   "visibility": "ORGANIZATION"
+  },
+  {
+   "code": "RH-NQ",
+   "version": "1.0",
+   "title": "Nội quy ra vào tòa nhà",
+   "file": "RH-NQ.pdf",
+   "effective_from": "2026-01-01",
+   "lifecycle_status": "ACTIVE",
+   "visibility": "ORGANIZATION"
+  },
+  {
+   "code": "RH-QC-ALPHA",
+   "version": "1.0",
+   "title": "Quy chế chi tiêu nội bộ năm 2026 của Công ty Alpha",
+   "file": "RH-QC-ALPHA.pdf",
+   "effective_from": "2026-01-01",
+   "lifecycle_status": "ACTIVE",
+   "visibility": "ORGANIZATION"
+  },
+  {
+   "code": "RH-QC-BETA",
+   "version": "1.0",
+   "title": "Quy chế chi tiêu nội bộ năm 2026 của Công ty Beta",
+   "file": "RH-QC-BETA.pdf",
+   "effective_from": "2026-01-01",
+   "lifecycle_status": "ACTIVE",
+   "visibility": "ORGANIZATION"
+  },
+  {
+   "code": "RH-MAU",
+   "version": "1.0",
+   "title": "Mẫu đăng ký hội viên hiệp hội doanh nghiệp",
+   "file": "RH-MAU.pdf",
+   "effective_from": "2026-01-01",
+   "lifecycle_status": "ACTIVE",
+   "visibility": "ORGANIZATION"
+  }
+ ]
+}

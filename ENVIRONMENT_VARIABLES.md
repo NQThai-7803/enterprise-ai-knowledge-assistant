@@ -49,6 +49,10 @@ CELERY_BROKER_URL=redis://localhost:6379/1
 CELERY_RESULT_BACKEND=redis://localhost:6379/2
 CELERY_TASK_DEFAULT_QUEUE=default
 CELERY_DOCUMENT_QUEUE=documents
+CELERY_CHAT_QUEUE=chat
+CHAT_WORKER_CONCURRENCY=1
+CHAT_GENERATION_TIMEOUT_SECONDS=300
+CHAT_EVENT_STREAM_TTL_SECONDS=3600
 CELERY_TASK_TRACK_STARTED=true
 CELERY_TASK_ACKS_LATE=true
 CELERY_TASK_REJECT_ON_WORKER_LOST=true
@@ -63,6 +67,12 @@ Celery rules:
 - Broker and result backend must be Redis URLs and should use different Redis databases.
 - Production deployments must not use `localhost` Redis URLs.
 - `CELERY_DOCUMENT_QUEUE` routes `documents.process_document` work.
+- BR-17 (2026-11-29, ADR 0006): answers of the streaming endpoint run on their own queue and worker.
+  - `CELERY_CHAT_QUEUE` (string, default `chat`) routes `chat.generate_answer`; the `chat-worker` compose service consumes only this queue.
+  - `CHAT_WORKER_CONCURRENCY` (compose only, default `1`): answers the chat worker runs at once. `1` suits a 4 GB GPU.
+  - `CHAT_GENERATION_TIMEOUT_SECONDS` (float, default `300`, at most 3600): how long one answer may run, from `STREAMING`; also how long it may wait in the queue. Past it the answer is `FAILED` (`CHAT_GENERATION_TIMEOUT` / `CHAT_GENERATION_EXPIRED`).
+  - `CHAT_EVENT_STREAM_TTL_SECONDS` (int, default `3600`): how long an answer's events stay in Redis after its end, for clients to resume; later they get a `snapshot`.
+  - `LLM_STREAM_HEARTBEAT_SECONDS` still sets the heartbeat interval. `LLM_STREAM_MAX_DURATION_SECONDS` no longer bounds the stream (the job's timeout does); it is only reported by the admin monitoring.
 - Task serialization is JSON only; pickle is not accepted.
 - Retry count is bounded by `CELERY_TASK_MAX_RETRIES`.
 - Redis result backend stores temporary task execution metadata, not business source of truth.
@@ -257,15 +267,36 @@ RAG_SIMPLE_QUESTION_LIST_SEGMENTS_ENABLED=true
 RAG_SIMPLE_SUBJECT_BINDING_ENABLED=false
 RAG_PROMPT_CHUNK_SELECTION=rrf
 RAG_VALIDATOR_V2_ENABLED=false
+RAG_ANSWER_PER_PART_ENABLED=false
+RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED=false
+RAG_POLARITY_TOPIC_SENTENCES_ENABLED=true
+RAG_NUMBERS_QUESTION_PREMISE_ENABLED=true
+RAG_QUESTION_PERSON_CUES_ENABLED=true
+RAG_GROUNDING_WORD_PAIRS_ENABLED=true
+RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED=true
+RAG_CLAIM_SOURCE_REBIND_ENABLED=true
+RAG_RESTORE_QUESTION_DIACRITICS_ENABLED=false
+RAG_FOLLOW_UP_STRICT_CUES_ENABLED=true
+RAG_CLARIFY_SUGGESTIONS_ENABLED=false
+RAG_SIMPLE_PROMPT_SOURCES=5
+RAG_SIMPLE_CHUNKS_PER_DOCUMENT=2
+RAG_SIMPLE_RERANK_ENABLED=false
+RAG_SIMPLE_RERANK_CANDIDATES=20
+RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED=false
+RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED=false
+RAG_CHUNK_CONTEXT_HEADER_ENABLED=false
 RAG_SIMPLE_CLAIM_CROSS_ENCODER_ENABLED=false
 RAG_SIMPLE_CLAIM_CROSS_ENCODER_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
 RAG_SIMPLE_CLAIM_CROSS_ENCODER_MIN_SCORE=-4.2
 RAG_NUMBER_NORMALIZATION_ENABLED=false
+RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED=true
+RAG_UNCITED_UNVERIFIED_ENABLED=true
 RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED=true
 RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED=false
 RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED=true
 RAG_RESTORE_SOURCE_DIACRITICS_ENABLED=true
 RAG_DEDUPE_CLAIM_ANSWERS_ENABLED=true
+RAG_VERSION_AWARE_ENABLED=true
 ```
 
 Retrieval variable rules:
@@ -276,6 +307,7 @@ Retrieval variable rules:
 - `MIN_RELEVANCE_SCORE` is a finite number in `[0.0, 1.0]`.
 - `MIN_RELEVANCE_SCORE` uses cosine similarity derived as `1 - cosine_distance`.
 - `RETRIEVAL_MAX_QUERY_CHARACTERS` is an integer greater than `0` and is reused by semantic, keyword, and hybrid retrieval.
+  - It is also the longest chat question (SEC06-F2): a longer one gets `422 VALIDATION_ERROR` (`content`, `TOO_LONG`), not a cut search. `CHAT_MESSAGE_MAX_CHARACTERS` (12000) still bounds stored messages.
 - `KEYWORD_RETRIEVAL_TOP_K` is an integer greater than `0`.
 - `KEYWORD_RETRIEVAL_MAX_TOP_K` is an integer greater than `0`.
 - `KEYWORD_RETRIEVAL_TOP_K` must be less than or equal to `KEYWORD_RETRIEVAL_MAX_TOP_K`.
@@ -292,7 +324,18 @@ Retrieval variable rules:
   - `exclude`: none of their chunks enters retrieval, the retrieval supplements or the citation lookup. It acts only on documents marked `DRAFT`. A document uploaded before DEC-033 stays `ACTIVE` until an admin marks it.
   - `off`: they rank and answer like `ACTIVE` documents. This is the rollback.
   - Document management and permissions are the same either way.
+- `EVAL_AS_OF_DATE` (date `YYYY-MM-DD`, default unset; added 2026-11-28, eval stacks only): the date retrieval ranks document versions by, instead of the database's current date (`app/retrieval/authority.py`).
+  - Unset or blank: the system date, as before. The demo and every stack started from `.env.example` leave it unset, and `deploy/demo/check_profile.py` reports it as a difference when set.
+  - Production refuses it at startup.
+  - `scripts/eval/compose.corpus-v3-eval.yaml` sets it to 2026-12-15 for corpus v3 unless the environment gives another date.
+  - `GET /health/ready` reports `retrieval_as_of_date` and `retrieval_as_of_source` (`EVAL_AS_OF_DATE` or `system`), and every eval run records them (`scripts/eval/reranker_check.py`).
+  - It does nothing for documents without effective dates, such as corpus V2 and the RBAC fixtures.
   - Design: `docs/design/document-authority.md`.
+- `RAG_VERSION_AWARE_ENABLED` (boolean, default `true` since DEC-050; `false` rolls back; DEC-047 version item, DEC-044, DEC-048, 2026-12-04). Simple path only:
+  - **Source block:** a source with an effective date, or one of two versions (it supersedes or is superseded), shows its code, version, department (only DEPARTMENT-scoped documents have one), dates, and status on the reference date (`retrieval_as_of`). Any other source has no such line: it would say nothing about a version and only moves the prompt (REL-106, DEC-048).
+  - **Two retrieved versions of one document:** only the one that applies stays. Only documents already retrieved for the user are compared.
+  - **An answer that cites a document not yet in force** ends with the paragraph "Lưu ý: <mã> chưa có hiệu lực, áp dụng từ <ngày> [n].", where [n] is that document's citation (DEC-048).
+  - **Eval:** `EVAL_VERSION_AWARE` in `scripts/eval/compose.uat-eval.yaml`, `true` by default; `false` measures the old behaviour.
 - `RAG_DETERMINISTIC_ROUTE_MODE` (`legacy`, `strict` or `off`; default `strict` since FIX 1, DEC-010; set `legacy` to roll back): the condition copier `_structured_condition_value_answer`, before and after the LLM. `strict` matches cues as whole words on text that keeps its diacritics and requires the chosen source span to share the question's topic. `off` removes this branch. The other deterministic branches are not affected.
 - `RAG_REPAIR_AFTER_LLM_REFUSAL_ENABLED` (boolean, default `false` since DEC-011; FIX 2 group 1): `true` restores the old behaviour. `false` stops the deterministic repair once the LLM has refused in the request. A repair after the validator rejects an LLM answer still runs.
 - `RAG_ANSWER_UNIT_GUARD_ENABLED` (boolean, default `true` since DEC-011; FIX 2 group 2): `false` restores the old behaviour. With `true`, "đồng ý" no longer makes a question a money question, and an answer to "bao nhiêu <unit>" must hold a number with that unit, on every route. An answer saying the documents do not specify the value is exempt.
@@ -317,8 +360,35 @@ Retrieval variable rules:
   - `RAG_SIMPLE_SUBJECT_BINDING_ENABLED` (boolean, s4, 2026-11-16): each value in a claim (a number with the word after it) must sit in a cited sentence or table row that names the subject the question asks about, when another sentence or row with a value of the same kind does; a table row also carries the numbered heading above it, and each part of a two-part question is judged on its own. The answer need not repeat the subject. A failing claim is dropped; none left ends at NO_ANSWER without a retry. Counters `simple_claim_unbound`, `simple_no_answer_claim_unbound`.
   - `RAG_PROMPT_CHUNK_SELECTION` (`rrf` | `per_document_3` | `lexical`, default `rrf`, DEC-042 direction 2, 2026-11-23): which retrieved chunks the simple path puts in its prompt (5, in hybrid order). `rrf` keeps at most 2 per document; `per_document_3` allows 3; `lexical` keeps at most 2 but gives a document's places to its chunks with the most word overlap with the question. Only permission- and DRAFT-filtered hits are chosen from.
   - `RAG_VALIDATOR_V2_ENABLED` (boolean, default `false`, DEC-042 direction 1, 2026-11-23): simple path only. Corrects the claim validator rules that rejected right drafts in the 2026-11-22 diagnosis (passive-action and cue polarity, the scope of "cho người khác", a fixed benefit row, short Vietnamese syllables as grounding, a function word read as a unit), and checks each amount of money, number of days and rate of a claim: it must be in the cited chunk (both written one way), else the claim is rejected. A value of another row of the same chunk is not caught (DEC-042).
+  - `RAG_ANSWER_PER_PART_ENABLED` (boolean, default `false`, Việc 8 proposal 1, 2026-12-07): a question that asks two or more things (its "và" clauses, its sentences ending in "?", or comma clauses that each ask) gets them listed after the question in both prompts, each to answer in its own sentence with its marker or to name as "Chưa xác minh được …: <part>". An absence sentence the validator keeps as a claim (it holds a number the question does not) counts as a claim, so the draft is retried for its marker instead of ending as `refusal_text`.
+  - `RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED` (boolean, default `false`, Việc 8 proposal 2b, 2026-12-07): the claim validator's polarity rule reads the cited sentence that supports the claim, not the whole chunk (the polarity piece of `RAG_VALIDATOR_V2_ENABLED` alone). Replayed on the recorded drafts, it also accepts a draft that states the value of another table row (`docs/eval/runs/viec8-accuracy.md`).
+  - `RAG_POLARITY_TOPIC_SENTENCES_ENABLED` (boolean, default `true` since DEC-058, 2026-12-13; Việc 9, 2026-12-10): the claim validator's polarity rule reads only the evidence sentences that share a content word pair with the claim (a pair made only of polarity cue words and fillers does not count), so a cue about another topic in a wide chunk does not contradict the claim. Replayed offline it releases 3 right drafts per machine and no wrong one (`docs/eval/runs/viec9-verification-replay.md`).
+  - `RAG_NUMBERS_QUESTION_PREMISE_ENABLED` (boolean, default `true` since DEC-058, 2026-12-13; Việc 9, 2026-12-10): for a question that is not yes/no, a number with its unit (%, ngày, tháng, năm, giờ) that the claim repeats from the question is left out of the number check only when the question's number meets the condition the document states. The bounds are read from the evidence sentence that supports the claim (the one sharing most words with it), with the words "trên", "vượt", "hơn", "từ", "tối thiểu", "dưới", "tối đa", "không quá", "đến"; the number must meet every bound of its unit there ("trên 10%" lets 15% pass). A sentence with no bound of that unit ("bằng 10%", a bare "10%"), a bound the number does not meet ("tối đa 10%" for 15%), or a bound in another row of the chunk keeps the number checked, so an answer that repeats a false premise of the question is still blocked. A yes/no question keeps every number checked.
+  - `RAG_QUESTION_PERSON_CUES_ENABLED` (boolean, default `true` since DEC-058, 2026-12-13; Việc 9, 2026-12-10): `analyze_question` decides whether a question asks for a person with "AI" in capitals read as the acronym (unless the whole question is in capitals) and punctuation read as a space, so a workflow cue right before "?" ("phê duyệt?") counts. Retrieval reads the analysis too, so this needs an end-to-end run before any default changes.
+  - `RAG_GROUNDING_WORD_PAIRS_ENABLED` (boolean, default `true` since DEC-058, 2026-12-13; Việc 9, 2026-12-10): the grounded-signal piece of `RAG_VALIDATOR_V2_ENABLED` alone: two word pairs of a claim found in its evidence support it, when the claim negates as its supporting sentence does.
+  - `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` (boolean, default `true` since rental 4, 2026-12-18; L17, 2026-12-13; DEC-059, DEC-065): the claim validator fails a claim when any number in it, compared by value with the unit ignored ("03" is 3), is in none of its cited sources. The number check alone fails a claim only when none of its numbers is there, so a supported part let an invented one through. List numbers ("1.", "2)"), citation labels, clock times and dates are not checked. A number the claim repeats from the question passes unless it falls outside the bounds of its unit ("tối đa", "không quá", "đến", "dưới", "trên", "vượt", "hơn", "từ", "tối thiểu", "ít nhất") in every cited sentence that states such bounds and shares a word pair with the question. All cited sentences are read, not only the supporting one. Two sentences are two bands: "đến 20%" and "trên 20%" both pass 25%. A failed claim blocks the whole answer: the claim retry runs, then the fixed no-answer.
+  - `RAG_CLAIM_SOURCE_REBIND_ENABLED` (boolean, default `true` since 2026-12-18, after the owner read the moved citations; `false` gives the earlier validator; T23, DEC-060): in the simple path, a claim whose cited sources hold less than half of it (words and word pairs of its best passage) is cited to the retrieved source that holds at least 0.2 more and passes the claim validator alone. Only the citation marker moves. It runs before the relevance check and the claim validator, with no LLM call. Counted as `simple_claim_rebound` in the answer branches. Measured offline only (`docs/eval/runs/t23-claim-source-rebind.md`).
+  - `RAG_RESTORE_QUESTION_DIACRITICS_ENABLED` (boolean, default `false`, T07, 2026-12-18; DEC-061): in the simple path, a Vietnamese question typed with no diacritics at all gets them back before it is answered. Each word takes the form that fits best between its neighbours in the chunks the bare question retrieved (permission-filtered) and in a short list of everyday phrases; only marks are added. Retrieval then runs again with that question, and the prompt and the validators read it. The stored question stays as typed. A question with any diacritic, or an English one, is not touched and costs nothing. No LLM call; one more retrieval for a question without diacritics. Counted as `simple_question_diacritics_restored` in the answer branches. Retrieval is measured (`docs/eval/runs/t07-no-diacritics.md`), the answers are not yet.
+  - `RAG_FOLLOW_UP_STRICT_CUES_ENABLED` (boolean, default `true` since 2026-12-18, after gate 2; `false` gives the earlier resolver; DEC-063): the follow-up resolver (`app/chat/follow_up_resolver.py`) compares words without their diacritics, so "hồ sơ", "hỗ trợ", "hệ thống", "làm thêm", "ít nhất" and "IT" looked like pronouns, and an unrelated question took the previous one's topic in their place. With the flag: "nó" and "họ" count only with their marks, and not at all in a question typed without diacritics; English pronouns count only in an English question; "When", "If", "Is it", "Are there" alone do not make a follow-up, and "Còn" must have its mark in a question that has diacritics; a question asked again resolves against the history before its first asking. Only questions that follow another in a session can change (`docs/design/session-context-analysis.md`).
+  - `RAG_CLARIFY_SUGGESTIONS_ENABLED` (boolean, default `false`, 2026-12-19; T10, DEC-064): when the simple path refuses and retrieval found sections, the ASSISTANT message gets `suggestions`: up to four sections (the first heading of a retrieved chunk, one per document and heading, at most 80 characters) the user may ask about instead, each with the question it sends. Only chunks the permission filter let through are used, and on reload each option's document is checked again. Fewer than two options: none. `grounding_status` stays `NO_ANSWER`; no extra search or LLM call (`docs/design/clarifying-questions.md`).
+  - Rental 3 (DEC-055, 2026-12-11): the four Việc 9 flags above are the final configuration for held-out v5, which set them explicitly. v5 ran on 2026-12-13 (DEC-057), and DEC-058 turned their defaults on. A stack that sets none of them, a cloud-eval `base` included, now runs with them; the four set to `false` give the earlier behaviour. Variants a, b and c below, `RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED` and `RAG_CHUNK_CONTEXT_HEADER_ENABLED` were measured and dropped, and stay off (`docs/ops/cloud-eval.md`, "Rental 3 result").
+  - Việc 10, the simple path's retrieval, measured on a rented GPU (`docs/ops/cloud-eval.md`, "Rental 3"); the defaults are today's behaviour:
+    - `RAG_SIMPLE_PROMPT_SOURCES` (integer 1-12, default `5`) and `RAG_SIMPLE_CHUNKS_PER_DOCUMENT` (integer 1-12, default `2`): the chunks the simple path puts in its prompt, in order, with at most that many from one document. `RAG_PROMPT_CHUNK_SELECTION=per_document_3` still allows at least 3. Variant (a) is 6 and 3.
+    - `RAG_SIMPLE_RERANK_ENABLED` (boolean, default `false`) and `RAG_SIMPLE_RERANK_CANDIDATES` (integer 1-100, default `20`): the first candidates, after the version filter, are put in the order of the configured reranker (`RERANKER_PROVIDER`, `RERANKER_MODEL`: model score plus lexical alignment) before packing; the rest follow as they were. A reranker that fails or times out leaves the retrieval order. A measurement: DEC-025 (no cross-encoder in the pipeline) is unchanged.
+    - `RAG_SIMPLE_RETRIEVE_PER_PART_ENABLED` (boolean, default `false`): a question with two or more information needs (`information_need_queries`) also retrieves each need alone, for the same user and so with the same permission filter; the lists are merged by rank (each list's first hit, then each one's second, each chunk once) before the version filter and packing. A need whose retrieval fails is left out.
+  - `RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED` (boolean, default `false`, generation layer, 2026-12-10, `docs/eval/runs/generation-layer-rental2.md`): an answer the simple path has accepted is checked, without the LLM, for four gaps (`app/chat/answer_completeness.py`): a question that only asks yes or no whose answer does not open with "Có"/"Không"; a number or time asked for and none given or named as unverified; a part named as unverified that a source shares at least two content words with; a value of the same kind (a time, a number with its unit, a bound such as "dưới 2") left out of the source sentence a stated value comes from. With a gap, the LLM writes one more draft, shown the first and told what may be missing. That draft goes through the same validation and replaces the first only if it passes, still states every number of the first, and adds only numbers a source writes; otherwise, or when the call fails, the first answer stays. At most one more LLM call per question. Branch counters `simple_completeness_retry` and `simple_completeness_used`. Not measured end to end yet.
+  - `RAG_CHUNK_CONTEXT_HEADER_ENABLED` (boolean, default `false`, phase C, 2026-12-10, read by the worker at ingestion): each chunk is embedded with a first line "<document code> | <title> | <section>" (`app/document_processing/chunk_headers.py`). The section is the chunk's first line when that is a heading ("Điều 12. …", "Chương II …", "4.3. …" with a capitalized name, at most 80 characters), else the last heading of an earlier chunk; a table row chunk takes its parent's. Only the vector changes: the stored chunk text, keyword search, prompts and citations are unchanged. It applies to documents processed after it is set, so a corpus is measured ingested again (`vm.sh headers`). Known limit: a short numbered list line that starts with a capital counts as a heading.
   - `RAG_SIMPLE_CLAIM_CROSS_ENCODER_ENABLED` (boolean, s5, 2026-11-16, DEC-027), `RAG_SIMPLE_CLAIM_CROSS_ENCODER_MODEL` (string) and `RAG_SIMPLE_CLAIM_CROSS_ENCODER_MIN_SCORE` (float, raw logit, default `-4.2`, calibrated on the dev sets 2026-11-16): the per-claim relevance check scores (question or part, cited sentence) with this cross-encoder instead of e5, and takes its threshold. The model is loaded on first use from `RERANKER_MODEL_CACHE_PATH` with the `RERANKER_DEVICE`, `RERANKER_BATCH_SIZE`, `RERANKER_MAX_LENGTH`, `RERANKER_TIMEOUT_SECONDS` and `RERANKER_LOCAL_FILES_ONLY` settings; a claim it cannot score is kept. The reranker itself stays without a cross-encoder (DEC-025).
 - `RAG_NUMBER_NORMALIZATION_ENABLED` (boolean, default `false`, stays off: 0 cases changed in its DEC-013 batch; FIX 3c F): the validator compares numbers once each is written one way: leading zeros dropped (`01` = `1`), thousands separators removed (`1.200.000` = `1200000`), a decimal comma read as a point, scale words applied (`1,2 triệu` = `1.200.000`, `300 nghìn`, `tỷ`, `million`), and `đ`/`đồng`/`VND`/`₫` treated as one unit. A period after the unit (`/năm`, `mỗi năm`) is not compared.
+- `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` (boolean, default `true` since 2026-12-03, DEC-045; added 2026-11-29, `docs/design/unitless-evidence-numbers.md`): the simple mode number check (its normalized comparison) as follows.
+  - A number's unit is only a real unit (money, %, days, weeks, months, years, hours, minutes, seconds, times, people, kg, tonnes, km, litres), not any word after it.
+  - A claim's value is supported when the source writes it with the same unit or with no unit, as in a table whose unit is in its header.
+  - It still contradicts when no value of the claim is supported, or when every value the claim gives with a unit is missing from the source.
+  - Eval: `EVAL_UNITLESS_NUMBERS` in `scripts/eval/compose.uat-eval.yaml`, `true` by default; `false` measures the old behaviour.
+- `RAG_UNCITED_UNVERIFIED_ENABLED` (boolean, default `true` since DEC-050; `false` rolls back; DEC-048 item 1, 2026-12-04, `docs/design/verified-label-and-attribution.md`):
+  - In the segments of an answer, a sentence without a citation is "unverified" instead of "verified". A sentence that names an unverified part stays "unverified" as before.
+  - Only the label changes: the answer text, its citations and its status do not. A sentence whose marker ends the next sentence ("A. B [1]") is labelled "unverified".
+  - Eval: `EVAL_UNCITED_UNVERIFIED` in `scripts/eval/compose.uat-eval.yaml`, `true` by default; `false` measures the old behaviour.
 - FIX 4 (i), the retry forced by the completeness checks (all boolean; measured in one batch per set, `docs/eval/runs/fix4-completeness.md`):
   - `RAG_COMPLETENESS_NUMBER_NORMALIZATION_ENABLED` (default `true` since the c1+c3 batch of 2026-11-14: with the retry flag on, it fixes FR2-E01 and changes nothing else): in the numeric-unit check a thousands-grouped number (`2.500 kg`) is one number when the sources hold that value, not `2` and `500`.
   - `RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED` (default `false`; adds a false answer on `false_refusal_dev_v1`, FR-A10): when the first answer passed citation and claim validation and was rejected only for its form (yes/no polarity, quantity number, numeric unit), and the retry fails, refuses or is still incomplete, the first answer is returned instead of NO_ANSWER. Content reasons (mismatched rows, missing names, placeholders) are not covered.
@@ -676,6 +746,7 @@ Production rules:
 - Production rejects wildcard trusted hosts and wildcard CORS origins with credentials.
 - `CORS_ALLOWED_ORIGINS` entries must be http(s) origins only, without path, query, fragment, or credentials.
 - `TRUSTED_HOSTS` entries are hostnames/IPs only; forwarded host headers are not trusted.
+- `MAX_REQUEST_BODY_BYTES` is the API's body limit for every request, but never below `MAX_UPLOAD_SIZE_MB` plus 1 MiB (BR-19, 2026-12-19): a multipart body is larger than its file, and a file of exactly the upload limit must reach the upload's own check. Nginx's `client_max_body_size` is 26m for the same reason.
 - LLM API key is required only when the selected enabled provider requires one. The local OpenAI-compatible provider may be used without a key.
 - `API_DOCS_ENABLED=false` disables `/docs`, `/redoc`, and `/openapi.json` while health and API routes stay available.
 
@@ -748,7 +819,7 @@ Production deployment uses `compose.prod.yaml` and should be configured from a p
 | `TRACING_HOOKS_ENABLED` | `true` | boolean | Captures valid `traceparent` into request context without exporting spans. |
 | `REQUEST_ID_HEADER` | `X-Request-ID` | HTTP token name | Response header used for request correlation. |
 | `TRACEPARENT_HEADER` | `traceparent` | HTTP token name | Header used for trace hook capture. |
-| `FORWARDED_ALLOW_IPS` | `*` in production compose | Uvicorn proxy setting | Safe only because production compose does not publish the API container port directly. |
+| `FORWARDED_ALLOW_IPS` | `*` in production compose | Uvicorn proxy setting | Safe only because production compose does not publish the API container port directly, and because the edge nginx overwrites `X-Forwarded-For` with `$remote_addr` (2026-12-03): with `*` uvicorn takes the left-most entry. Behind another proxy (a load balancer), list the proxies here instead and let nginx pass the real address on (`real_ip_header`). The login rate limit counts per this address and the account. |
 | `PROXY_HTTP_PORT` | `8080` | host port | Local host bind for production reverse proxy verification. |
 | `PROXY_SERVER_NAMES` | empty | space-separated host names | 2026-11-28, TC-SEC-08: names the production reverse proxy answers besides `localhost` and `127.0.0.1`; any other `Host` gets no answer (444). Each name must also be in `TRUSTED_HOSTS`. |
 | `GRAFANA_ADMIN_PASSWORD` | placeholder | non-empty operator secret | Required only when starting the `observability` profile. |

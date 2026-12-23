@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import time
 from dataclasses import dataclass
 from ipaddress import ip_address
@@ -99,11 +100,19 @@ async def enforce_rate_limit(
 
 
 def anonymous_identity(request: Request) -> str:
+    # The proxy's client, when uvicorn trusts the proxy (FORWARDED_ALLOW_IPS); else the peer.
     client_host = request.client.host if request.client is not None else "unknown"
     try:
         return f"ip:{ip_address(client_host)}"
     except ValueError:
         return "ip:unknown"
+
+
+def login_identity(request: Request, email: str) -> str:
+    """Logins count per client address AND account: behind one proxy, one person's wrong
+    passwords must not lock every user out. The email is hashed, never stored in Redis."""
+    digest = hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:16]
+    return f"{anonymous_identity(request)}|email:{digest}"
 
 
 def user_identity(user_id: UUID) -> str:

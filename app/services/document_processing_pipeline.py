@@ -13,15 +13,19 @@ from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.document_processing.chunk_headers import chunk_embedding_texts
 from app.document_processing.chunking.base import TextChunker
 from app.document_processing.chunking.factory import create_document_chunker
 from app.document_processing.chunking.models import ChunkingResult
+from app.document_processing.document_types import PDF_MIME_TYPE
 from app.document_processing.errors import (
     SAFE_CHUNKING_MESSAGES,
     SAFE_PDF_EXTRACTION_MESSAGES,
     ChunkingError,
     DocumentExtractionError,
+    DocumentExtractionFailureCode,
     PDFExtractionError,
+    PDFExtractionFailureCode,
 )
 from app.document_processing.extraction_router import create_extraction_router
 from app.embeddings.base import EmbeddingProvider
@@ -135,9 +139,26 @@ class DocumentProcessingMetadata:
     storage_key: str
     file_size: int
     mime_type: str
+    title: str = ""
+    document_code: str | None = None
 
 
 SessionProvider = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
+
+# BR-7 (API_SPEC §7): the extraction router renames a PDF's failures to its own internal codes.
+# Stored as `error_code`, a PDF keeps the public code the interface explains; every other code of
+# the router stays internal.
+PUBLIC_PDF_FAILURE_CODES = {
+    DocumentExtractionFailureCode.DOCUMENT_PDF_ENCRYPTED: PDFExtractionFailureCode.ENCRYPTED_PDF,
+    DocumentExtractionFailureCode.DOCUMENT_PDF_INVALID: PDFExtractionFailureCode.INVALID_PDF,
+    DocumentExtractionFailureCode.DOCUMENT_EXTRACTION_EMPTY: (
+        PDFExtractionFailureCode.PDF_NO_USABLE_TEXT
+    ),
+    DocumentExtractionFailureCode.DOCUMENT_OCR_PAGE_LIMIT_EXCEEDED: (
+        PDFExtractionFailureCode.PDF_PAGE_LIMIT_EXCEEDED
+    ),
+}
 
 
 class DocumentProcessingPipeline:
@@ -151,6 +172,7 @@ class DocumentProcessingPipeline:
         session_provider: SessionProvider,
         max_pdf_bytes: int,
         read_chunk_size_bytes: int,
+        context_headers: bool = False,
     ) -> None:
         if max_pdf_bytes <= 0:
             msg = "max_pdf_bytes must be greater than zero."
@@ -165,13 +187,15 @@ class DocumentProcessingPipeline:
         self.session_provider = session_provider
         self.max_pdf_bytes = max_pdf_bytes
         self.read_chunk_size_bytes = read_chunk_size_bytes
+        # RAG_CHUNK_CONTEXT_HEADER_ENABLED: embed each chunk under its document and section.
+        self.context_headers = context_headers
 
     async def process(self, document_id: UUID) -> DocumentProcessingResult:
         metadata = await self._load_processing_metadata(document_id)
         pdf_bytes = await self._load_pdf_bytes(metadata)
         extraction = await self._extract(metadata, pdf_bytes)
         chunking_result = self._chunk(extraction)
-        embedding_batch = self._embed(chunking_result)
+        embedding_batch = self._embed(chunking_result, metadata)
         rows = build_document_chunk_rows(chunking_result.chunks, embedding_batch.vectors)
         return await self._persist_chunks_and_ready(
             metadata,
@@ -212,6 +236,8 @@ class DocumentProcessingPipeline:
                 storage_key=document.storage_key,
                 file_size=document.file_size,
                 mime_type=document.mime_type,
+                title=document.title,
+                document_code=document.document_code,
             )
 
     async def _load_pdf_bytes(self, metadata: DocumentProcessingMetadata) -> bytes:
@@ -257,6 +283,12 @@ class DocumentProcessingPipeline:
                 return await result
             return result
         except DocumentExtractionError as exc:
+            public = PUBLIC_PDF_FAILURE_CODES.get(exc.code)
+            if metadata.mime_type == PDF_MIME_TYPE and public is not None:
+                raise PermanentDocumentProcessingError(
+                    code=public.value,
+                    safe_message=SAFE_PDF_EXTRACTION_MESSAGES[public],
+                ) from exc
             raise PermanentDocumentProcessingError(
                 code=exc.code.value,
                 safe_message=exc.safe_message,
@@ -276,11 +308,16 @@ class DocumentProcessingPipeline:
                 safe_message=SAFE_CHUNKING_MESSAGES[exc.code],
             ) from exc
 
-    def _embed(self, chunking_result: ChunkingResult):
-        try:
-            batch = self.embedding_provider.embed_passages(
-                tuple(chunk.text for chunk in chunking_result.chunks)
+    def _embed(self, chunking_result: ChunkingResult, metadata: DocumentProcessingMetadata):
+        texts = (
+            chunk_embedding_texts(
+                chunking_result.chunks, title=metadata.title, document_code=metadata.document_code
             )
+            if self.context_headers
+            else tuple(chunk.text for chunk in chunking_result.chunks)
+        )
+        try:
+            batch = self.embedding_provider.embed_passages(texts)
             validate_embedding_batch(
                 batch,
                 expected_count=chunking_result.chunk_count,
@@ -349,6 +386,7 @@ class DocumentProcessingPipeline:
                 )
                 document.status = DocumentStatus.READY
                 document.error_message = None
+                document.error_code = None
                 document.updated_at = datetime.now(UTC)
                 await session.flush()
                 await session.commit()
@@ -391,4 +429,5 @@ def create_document_processing_pipeline(
         session_provider=session_provider,
         max_pdf_bytes=resolved_settings.max_upload_size_mb * 1024 * 1024,
         read_chunk_size_bytes=resolved_settings.upload_chunk_size_bytes,
+        context_headers=resolved_settings.rag_chunk_context_header_enabled,
     )

@@ -18,6 +18,7 @@ from app.api.dependencies import (
     require_manager_or_admin,
 )
 from app.db.session import get_db_session
+from app.document_processing.document_types import SUPPORTED_DOCUMENT_TYPES
 from app.models import (
     Document,
     DocumentAccessScope,
@@ -41,6 +42,8 @@ from app.schemas.document import (
     DocumentPermissionUpdate,
     DocumentStatusResponse,
     DocumentUpdate,
+    DocumentUploadFileType,
+    DocumentUploadLimitsResponse,
     DocumentUploadResponse,
     document_view,
 )
@@ -129,6 +132,26 @@ async def upload_document(
             document,
             current_user_id=current_user.id,
             names=await _names(session, current_user, [document]),
+        ),
+        meta=None,
+    )
+
+
+@router.get("/upload-limits", response_model=DataResponse[DocumentUploadLimitsResponse])
+async def get_upload_limits(
+    _current_user: Annotated[User, Depends(require_manager_or_admin)],
+    upload_limits: Annotated[DocumentUploadLimits, Depends(get_document_upload_limits)],
+) -> DataResponse[DocumentUploadLimitsResponse]:
+    """BR-19: what POST /documents/upload enforces, so the page never shows its own copy."""
+    return DataResponse[DocumentUploadLimitsResponse](
+        data=DocumentUploadLimitsResponse(
+            max_upload_size_mb=upload_limits.max_upload_size_bytes // (1024 * 1024),
+            file_types=[
+                DocumentUploadFileType(
+                    mime_type=file_type.mime_type, extensions=list(file_type.extensions)
+                )
+                for file_type in SUPPORTED_DOCUMENT_TYPES.values()
+            ],
         ),
         meta=None,
     )

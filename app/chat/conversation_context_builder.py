@@ -108,6 +108,7 @@ class ConversationContextBuilder:
         resolved_question = resolve_conversation_question(
             current_question,
             messages=selected_messages,
+            strict_cues=self.settings.rag_follow_up_strict_cues_enabled,
         )
         retrieval_query = self._fit_retrieval_query(
             resolved_question=resolved_question,

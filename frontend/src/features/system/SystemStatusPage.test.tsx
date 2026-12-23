@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../../api/client";
 import type { AdminSystemResponse, AuthenticatedUser } from "../../api/types";
@@ -86,12 +86,18 @@ describe("SystemStatusPage", () => {
 
     expect(await screen.findByText("qwen3.5-text:4b")).toBeInTheDocument();
     expect(screen.getByText("Ollama")).toBeInTheDocument();
-    expect(screen.getByText("Mock Web Search")).toBeInTheDocument();
+    // Web search off: only "Tắt", the provider's name in the tooltip.
+    const webSearch = screen.getByText("Tìm kiếm web").closest("div")!;
+    expect(within(webSearch).getByRole("definition")).toHaveTextContent(/^Tắt$/);
+    expect(within(webSearch).getByText("Tắt")).toHaveAttribute("title", "Mock Web Search");
+    expect(screen.queryByText("Mock Web Search")).not.toBeInTheDocument();
     expect(screen.getByTitle("api: API process is running.")).toHaveTextContent("API");
     expect(screen.getByText("Enterprise AI Knowledge Assistant 0.1.0")).toBeInTheDocument();
     expect(screen.getByText("20261120_0013 / 20261120_0013")).toBeInTheDocument();
     // Handoff (8): Vietnamese labels, the raw codes only as tooltips.
-    expect(screen.getByText("Theo từ khóa (dự phòng)")).toHaveAttribute("title", "lexical_fallback");
+    // lexical_fallback is also the configured heuristic ranker (DEC-025): no "(dự phòng)".
+    expect(screen.getByText("Theo từ khóa")).toHaveAttribute("title", "lexical_fallback");
+    expect(screen.queryByText(/dự phòng/)).not.toBeInTheDocument();
     expect(screen.getByText("Sẵn sàng · 12")).toHaveAttribute("title", "READY");
     expect(screen.getByText("Vận hành")).toHaveAttribute("title", "production");
     expect(screen.queryByText("lexical_fallback")).not.toBeInTheDocument();

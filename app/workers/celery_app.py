@@ -10,13 +10,14 @@ celery_app = Celery(
     "enterprise_ai",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
-    include=["app.workers.document_tasks"],
+    include=["app.workers.document_tasks", "app.workers.chat_tasks"],
 )
 
 celery_app.conf.update(
     task_default_queue=settings.celery_task_default_queue,
     task_routes={
         "documents.process_document": {"queue": settings.celery_document_queue},
+        "chat.generate_answer": {"queue": settings.celery_chat_queue},
     },
     task_serializer="json",
     result_serializer="json",

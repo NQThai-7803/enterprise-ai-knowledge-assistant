@@ -20,6 +20,8 @@ export interface ToastInput {
   tone: ToastTone;
   title: string;
   message?: string;
+  /** A button under the message, e.g. one that opens the chat session an answer belongs to. */
+  action?: { label: string; onClick: () => void };
 }
 
 interface ToastItem extends ToastInput {
@@ -27,7 +29,8 @@ interface ToastItem extends ToastInput {
 }
 
 interface ToastContextValue {
-  pushToast: (toast: ToastInput) => void;
+  /** Returns the toast's id, for dismissToast. */
+  pushToast: (toast: ToastInput) => string;
   dismissToast: (id: string) => void;
   /** Drops every toast, e.g. when the signed-in user changes. */
   clearToasts: () => void;
@@ -36,6 +39,8 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 const TOAST_DURATION_MS = 5000;
+// A toast with a button stays longer, so there is time to reach it.
+const ACTION_TOAST_DURATION_MS = 10_000;
 
 type ToastAction =
   | { type: "push"; toast: ToastItem }
@@ -80,7 +85,9 @@ export function ToastProvider({
 
       window.setTimeout(() => {
         dismissToast(id);
-      }, TOAST_DURATION_MS);
+      }, toast.action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS);
+
+      return id;
     },
     [dismissToast],
   );
@@ -98,8 +105,9 @@ export function ToastProvider({
     <ToastContext.Provider value={value}>
       {children}
 
+      {/* Bottom left: clear of page titles and of the chat composer's send button. Opaque, so nothing shows through. */}
       <div
-        className="pointer-events-none fixed left-1/2 top-4 z-50 flex w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-3"
+        className="pointer-events-none fixed bottom-4 left-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3"
         aria-live="polite"
         aria-relevant="additions"
       >
@@ -111,7 +119,7 @@ export function ToastProvider({
             <article
               key={toast.id}
               className={clsx(
-                "pop pointer-events-auto relative overflow-hidden rounded-token border p-4 text-sm shadow-panel",
+                "pop pointer-events-auto relative overflow-hidden rounded-token border bg-surface p-4 text-sm shadow-panel",
                 config.container,
               )}
             >
@@ -137,19 +145,25 @@ export function ToastProvider({
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p
-                    className={clsx(
-                      "font-semibold",
-                      config.titleColor,
-                    )}
-                  >
-                    {toast.title}
-                  </p>
+                  <p className="font-semibold text-ink">{toast.title}</p>
 
                   {toast.message ? (
                     <p className="mt-1 leading-5 text-muted">
                       {toast.message}
                     </p>
+                  ) : null}
+
+                  {toast.action ? (
+                    <button
+                      type="button"
+                      className="mt-2 text-[13px] font-medium text-accent underline-offset-2 transition hover:text-accent-strong hover:underline"
+                      onClick={() => {
+                        toast.action?.onClick();
+                        dismissToast(toast.id);
+                      }}
+                    >
+                      {toast.action.label}
+                    </button>
                   ) : null}
                 </div>
 
@@ -173,35 +187,31 @@ export function ToastProvider({
 const toneConfig = {
   success: {
     icon: CheckCircle2,
-    container: "border-success/35 bg-success/10",
+    container: "border-success/40",
     accent: "bg-success",
     iconContainer: "bg-success/15",
     iconColor: "text-success",
-    titleColor: "text-success",
   },
   info: {
     icon: Info,
-    container: "border-accent/35 bg-accent/10",
+    container: "border-accent/40",
     accent: "bg-accent",
     iconContainer: "bg-accent/15",
     iconColor: "text-accent",
-    titleColor: "text-accent",
   },
   warning: {
     icon: TriangleAlert,
-    container: "border-warning/35 bg-warning/10",
+    container: "border-warning/40",
     accent: "bg-warning",
     iconContainer: "bg-warning/15",
     iconColor: "text-warning",
-    titleColor: "text-warning",
   },
   error: {
     icon: CircleAlert,
-    container: "border-danger/35 bg-danger/10",
+    container: "border-danger/40",
     accent: "bg-danger",
     iconContainer: "bg-danger/15",
     iconColor: "text-danger",
-    titleColor: "text-danger",
   },
 } satisfies Record<
   ToastTone,
@@ -211,7 +221,6 @@ const toneConfig = {
     accent: string;
     iconContainer: string;
     iconColor: string;
-    titleColor: string;
   }
 >;
 

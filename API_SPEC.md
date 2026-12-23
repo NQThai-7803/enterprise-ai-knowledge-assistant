@@ -455,6 +455,28 @@ Names (BR-4, option a; `RBAC.md` "BR-4 names in responses"):
 
 Duplicate detection is scoped to the same uploader and checksum where `is_deleted = false`.
 
+### GET `/documents/upload-limits`
+
+BR-19 (T05). The limits `POST /documents/upload` enforces, for the upload page to check a file before it is sent. Requires Admin or Manager, like the upload itself; Staff receives `403 FORBIDDEN`.
+
+```json
+{
+  "data": {
+    "max_upload_size_mb": 25,
+    "file_types": [
+      { "mime_type": "application/pdf", "extensions": [".pdf"] },
+      { "mime_type": "image/png", "extensions": [".png"] },
+      { "mime_type": "image/jpeg", "extensions": [".jpg", ".jpeg"] }
+    ]
+  },
+  "meta": null
+}
+```
+
+- `max_upload_size_mb` is `MAX_UPLOAD_SIZE_MB`; 1 MB = 1,048,576 bytes. A larger file gets `413`.
+- `file_types` is what the server accepts; any other type gets `415`. The upload page offers PDF only (owner), so it keeps the entries it supports and does not offer the rest.
+- The values change only with the server's configuration: cache them for the session.
+
 ### GET `/documents`
 
 Implemented in TASK-010. Requires any active authenticated User.
@@ -480,7 +502,19 @@ Implemented in TASK-010. Requires view access. Missing or inaccessible Documents
 
 ### GET `/documents/{document_id}/status`
 
-Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, and `updated_at`. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
+Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, `error_code`, and `updated_at`. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
+
+`error_code` (BR-7, 2026-12-19) is `null` unless `status` is `FAILED`, and also `null` for documents that failed before then. Match on the code, not on `error_message`, whose words may change. The codes a user can act on:
+
+| `error_code` | Cause |
+|---|---|
+| `ENCRYPTED_PDF` | the PDF has a password |
+| `INVALID_PDF` | the file is damaged or not a real PDF |
+| `PDF_NO_USABLE_TEXT` | no text could be read: a blank PDF, or a scan that OCR could not read |
+| `PDF_PAGE_LIMIT_EXCEEDED` | more pages than the limit |
+| `DOCUMENT_FILE_UNAVAILABLE` | the stored file is missing or its size changed |
+
+Others are internal (`PDF_PAGE_EXTRACTION_FAILED`, `PDF_EXTRACTION_FAILED`, the `DOCUMENT_OCR_*`, `DOCUMENT_IMAGE_*`, `DOCUMENT_PDF_*` and `DOCUMENT_EXTRACT*` codes of the extraction router, chunking and `EMBEDDING_*` codes, `DOCUMENT_PROCESSING_FAILED`, `DOCUMENT_PROCESSING_TRANSIENT_FAILED`): show a general failure and offer a retry.
 
 ### GET `/documents/{document_id}/download`
 
@@ -590,6 +624,9 @@ Behavior:
 - History returns USER and ASSISTANT messages only, ordered by `created_at ASC, id ASC`.
 - SYSTEM messages are hidden.
 - Assistant messages include `citations` for the current page, loaded in a batch query.
+- Every message has `status` and `error_code` (BR-17, see "BR-17 message status"): an answer still `PENDING` or `STREAMING` is listed with empty `content`, and its question has the same status.
+- T10 (`RAG_CLARIFY_SUGGESTIONS_ENABLED`, default off): a `NO_ANSWER` ASSISTANT message may have `suggestions`: `[{ "label": string, "document_title": string, "question": string }]`, 2 to 4 sections of the retrieved, permitted chunks the user may ask about instead; `null` otherwise. Pressing one sends its `question` as a normal message. On reload, an option whose document the viewer may no longer read is dropped, the document's current title is shown, and fewer than two left means `null`. `label` is document text (a heading, at most 80 characters): show it as plain text. The same field, with the same shape, is in the SSE `message.completed` event and in the `snapshot` event of `GET /chat/messages/{id}/events`; the snapshot checks each option's document again, as the history does.
+- BR-18: every ASSISTANT message has `my_feedback`, the viewer's own rating: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null }`, or `null` when they gave none. Another user's rating is never returned. USER messages and the answers of `POST .../messages` have `null`.
 - Every message has `grounding_status` (BR-3): `ANSWERED` or `NO_ANSWER` on an ASSISTANT message, as returned when it was sent; `null` on USER messages and on ASSISTANT messages stored before migration `20261120_0013`. The `assistant_message` of `POST .../messages` carries the same field; the stream's `message.completed` already has `grounding_status` at the top level. Example:
 
   ```json
@@ -637,6 +674,7 @@ Request:
 
 Rules:
 
+- **Length (SEC06-F2, 2026-11-29):** `content` may hold up to `CHAT_MESSAGE_MAX_CHARACTERS` (12000), but a question longer than `RETRIEVAL_MAX_QUERY_CHARACTERS` (4000), the most the document search reads, gets `422 VALIDATION_ERROR` with `details: [{"field": "content", "code": "TOO_LONG", "message": ...}]` before anything is stored. The stream endpoint answers the same way.
 - Only `content` is accepted from the client.
 - Clients cannot set role, `user_id`, body `session_id`, model, temperature, max tokens, system prompt, Document IDs, retrieval mode, citations, or sources.
 - Missing and non-owned sessions both return `404 CHAT_SESSION_NOT_FOUND`.
@@ -702,6 +740,24 @@ No-answer response:
 Inline answer markers are public numeric markers `[1]`, `[2]`, and match `citation_order`. The API does not expose citations as a top-level `sources` array.
 
 ### POST `/chat/sessions/{session_id}/messages/stream`
+
+**BR-17 (2026-11-29, ADR 0006, DEC-043): the answer runs as a background job, apart from this
+connection.** The endpoint stores the question and an empty answer as `PENDING`, commits, queues
+the job on the Celery `chat` queue and streams the answer's events from its Redis Stream. A client
+that disconnects only stops reading: the job still finishes and stores the answer, and the client
+resumes with `GET /chat/messages/{message_id}/events`. What changed for a client:
+
+- Errors found before the job starts are JSON error responses, not SSE events: `404
+  CHAT_SESSION_NOT_FOUND`, `409 CHAT_GENERATION_IN_PROGRESS` (one running answer per user),
+  `422`, `429`.
+- `stream.started` also carries `message_id` (the answer) and `user_message_id` (the question).
+- Each event's SSE `id` is its Redis Stream entry id (`<milliseconds>-<sequence>`, increasing).
+  `heartbeat` has no `id`.
+- `?include_status=true` adds the `status` events (below). Without it the stream holds only the
+  events listed in this section, as before.
+- A failed or cancelled answer leaves the pair stored with `status` `FAILED` / `CANCELLED` and an
+  empty answer content; a disconnect no longer cancels anything.
+- The rest of this section (event payloads, the buffer-after-validation rule) is unchanged.
 
 TASK-027 adds a backward-compatible SSE transport for chat answers. The existing `POST /chat/sessions/{session_id}/messages` endpoint keeps its JSON request, JSON response, status code, and error contract.
 
@@ -771,7 +827,7 @@ TASK-027 deliberately emits the validated final answer as one delta. It does not
 
 `citations.ready` contains only the same safe citation payload shape used by the non-streaming Chat API. It is omitted when there are no citations.
 
-`message.completed` contains the final `message_id`, `session_id`, `content`, `citations`, selected `provider`, selected `model`, optional token `usage`, `grounding_status`, and `retrieved_chunk_count`.
+`message.completed` contains the final `message_id`, `session_id`, `content`, `citations`, selected `provider`, selected `model`, optional token `usage`, `grounding_status`, `retrieved_chunk_count`, `segments`, and `suggestions` (T10, see the chat history).
 
 `stream.error` contains only safe client-facing fields:
 
@@ -785,11 +841,76 @@ TASK-027 deliberately emits the validated final answer as one delta. It does not
 
 The stream never sends API keys, provider headers, raw provider events, raw provider response bodies, prompts, retrieved context, chunk text, citation source registries, SQL details, stack traces, or internal exceptions.
 
-Persistence behavior matches the grounded Chat service: the USER message, ASSISTANT message, citations, and audit events are committed atomically only after retrieval, generation, grounding, citation validation, and final persistence succeed. Provider failure, grounding failure, citation failure, timeout, or disconnect persists no partial ASSISTANT message.
+Persistence (BR-17): the USER message and an empty ASSISTANT message are committed as `PENDING` before the stream starts. The job writes the answer content, `grounding_status`, `segments`, citations and audit events onto that ASSISTANT row in one transaction, only after retrieval, generation, grounding and citation validation succeed. On a provider, grounding or citation failure, a timeout or a cancel, no partial answer content is stored: the pair is `FAILED` or `CANCELLED`.
 
-Client disconnect is the TASK-027 stop-generation mechanism. The serving instance cancels active provider work where the underlying coroutine is cancellable and closes the HTTP stream. A cross-instance cancel endpoint is not included.
+Stopping an answer is `POST /chat/messages/{message_id}/cancel`. A disconnect does not stop it.
 
-Reverse proxies must disable buffering for SSE, avoid caching, and use a read timeout longer than `LLM_STREAM_MAX_DURATION_SECONDS` plus deployment margin.
+Reverse proxies must disable buffering for SSE (this endpoint and `GET /chat/messages/{message_id}/events`), avoid caching, and use a read timeout longer than `LLM_STREAM_HEARTBEAT_SECONDS` plus margin: the server sends a heartbeat at that interval while it waits.
+
+### BR-17 message status
+
+Every message has `status` and `error_code` (migration `20261129_0015`):
+
+| `status` | Meaning |
+|---|---|
+| `PENDING` | stored, waiting for the chat worker |
+| `STREAMING` | the worker is generating and validating the answer |
+| `COMPLETED` | finished; every message stored before BR-17 and every `POST .../messages` answer |
+| `FAILED` | the job failed; `error_code` says why (below) |
+| `CANCELLED` | cancelled by its owner |
+
+- A question and its answer always have the same status.
+- An answer's `content` is empty until it is `COMPLETED`: the answer is only published once it is validated, so there is no partial content to show.
+- `error_code` on a `FAILED` answer is a safe code: `CHAT_GENERATION_TIMEOUT` (ran longer than `CHAT_GENERATION_TIMEOUT_SECONDS`), `CHAT_GENERATION_EXPIRED` (still queued after that long), `CHAT_GENERATION_INTERRUPTED` (its worker stopped while it ran), `CHAT_USER_INACTIVE` (the account was locked before it started), `CHAT_GENERATION_ENQUEUE_FAILED`, `CHAT_GENERATION_FAILED`, or a chat/LLM/citation code of `API_ERROR_CODES.md`.
+- Only `COMPLETED` pairs are conversation memory for later questions.
+- The worker reads the owner and the owner's permissions from the database when the job starts. A role, department or grant change made before that applies; the job never takes a permission scope from the request. Logging out or a revoked refresh token does not stop a job.
+
+### BR-17 events
+
+The stream of `POST .../messages/stream` and of `GET /chat/messages/{message_id}/events` is, in order:
+
+```text
+stream.started -> status(PENDING) -> status(STREAMING) -> heartbeat*
+  -> message.delta -> citations.ready? -> status(COMPLETED) -> message.completed
+  |  status(FAILED) -> stream.error
+  |  status(CANCELLED) -> stream.cancelled
+```
+
+- `status`: `{ "message_id": "uuid", "status": "PENDING" | "STREAMING" | "COMPLETED" | "FAILED" | "CANCELLED", "error_code"?: "..." }`. The last `status` comes right before the terminal event, so the terminal event is always the last one.
+- `snapshot` (only from `GET .../events`): `{ "session_id": "uuid", "message": <the message as in GET /chat/sessions/{id}, with status, content, segments, citations and suggestions> }`, sent alone when the events have expired (`CHAT_EVENT_STREAM_TTL_SECONDS` after the end) or when the client asks after the terminal event. The stream closes after it.
+- `stream.cancelled`: `{ "code": "CHAT_GENERATION_CANCELLED", "message": "...", "retryable": false }`.
+- Payloads of `stream.started`, `message.delta`, `citations.ready`, `message.completed` and `stream.error` are those described above (with `segments`, `break_after` and `evidence_spans`).
+
+### GET `/chat/messages/{message_id}/events`
+
+SSE. Resumes the answer's events after `Last-Event-ID` (header) or `?after=` (query; the header wins), both a Redis Stream id `<milliseconds>-<sequence>`. Without either it starts from the first event. Always includes `status` events.
+
+- Owner only: another user, Admin included, and an unknown id get `404 CHAT_MESSAGE_NOT_FOUND`.
+- The answer is identified by the `message_id` of `stream.started`.
+- Events after the given id are sent once each, in order, up to the terminal event. The stream closes after it.
+- Expired events give one `snapshot` from the database.
+- Headers as for `POST .../messages/stream`.
+
+### GET `/chat/active`
+
+The current user's answers that are `PENDING` or `STREAMING` (at most one), for a badge and to resume:
+
+```json
+{ "data": [ { "message_id": "uuid", "session_id": "uuid", "status": "STREAMING",
+              "created_at": "2026-11-29T08:00:00Z" } ], "meta": null }
+```
+
+Answers that went stale (still queued after `CHAT_GENERATION_TIMEOUT_SECONDS`, or running a minute past it) are failed first and not listed.
+
+### POST `/chat/messages/{message_id}/cancel`
+
+Cancels a running answer. Idempotent.
+
+- `200` with `{ "data": { "message_id", "session_id", "status", "error_code" } }`.
+  - A `PENDING` or `STREAMING` answer becomes `CANCELLED` with its question. It is audited (`CHAT_GENERATION_CANCELLED`, actor = the owner), and `status` + `stream.cancelled` are added to its events.
+  - The worker stops at the pipeline's next safe point: nothing is written before its last step, which checks the status again under a row lock.
+  - An answer that already ended returns its status unchanged and records nothing.
+- Owner only: `404 CHAT_MESSAGE_NOT_FOUND` for anyone else.
 
 TASK-026 multi-LLM behavior:
 
@@ -826,6 +947,7 @@ Rules:
 - `evidence_text` is optional for backward compatibility; historical citations may omit it.
 - Blank evidence is not persisted.
 - `excerpt` remains the broader server-generated context snapshot.
+- `page_number` is the page that holds the evidence (T23). It is the chunk's first page when no page of the chunk holds enough of it, or when the document was processed before revision `20261218_0016`.
 - BR-14, display only (the chunk text itself is unchanged):
   - in `excerpt` and `evidence_text`, Symbol/Wingdings Private Use Area characters (U+F000-U+F0FF) are shown as `•`;
   - an `excerpt` taken from a chunk that opens inside a word (the previous chunk's token overlap) starts at the next word, after `…`.
@@ -867,6 +989,7 @@ Rules:
 
 - `rating` must be `HELPFUL` or `NOT_HELPFUL`.
 - `reason` is optional, trimmed, and blank values become `null`.
+- BR-18: a request **without** the `reason` key keeps the stored note when `rating` is unchanged, so pressing the same rating again loses nothing. With another `rating` and no `reason` key, the note becomes `null`. `"reason": null` always clears it.
 - `reason` must not exceed `FEEDBACK_REASON_MAX_CHARACTERS` and the database hard maximum of `1000` characters.
 - Client cannot send `message_id`, `user_id`, feedback id, timestamps, role, Department, or arbitrary metadata in the body.
 - The target query filters `chat_messages.id`, `chat_messages.role = ASSISTANT`, and `chat_sessions.user_id = current_user.id` in PostgreSQL.
@@ -897,7 +1020,7 @@ The upsert response does not expose `user_id`, message content, question text, c
 
 ### GET `/feedback`
 
-Returns a paginated management report for Admin and Manager users.
+Returns a paginated management report. Requires Admin; Manager and Staff receive `403 FEEDBACK_REPORT_FORBIDDEN` (T06: a Manager reads `GET /feedback/summary`).
 
 Query parameters:
 
@@ -906,15 +1029,13 @@ Query parameters:
 - `rating`, optional `HELPFUL` or `NOT_HELPFUL`.
 - `date_from`, optional timezone-aware datetime.
 - `date_to`, optional timezone-aware datetime.
-- `department_id`, optional Admin filter; Manager scope is still restricted to the Manager current Department.
-- `user_id`, optional Admin filter; Manager scope is still restricted to the Manager current Department.
+- `department_id`, optional.
+- `user_id`, optional.
 
 Behavior:
 
 - Admin sees all feedback after filters.
-- Manager sees only feedback submitted by Users whose current `users.department_id` matches the Manager current Department.
-- Manager with no Department receives `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE`.
-- Staff receives `403 FEEDBACK_REPORT_FORBIDDEN` and no partial own rows.
+- Manager and Staff receive `403 FEEDBACK_REPORT_FORBIDDEN` and no partial own rows.
 - Scope and filters are applied in PostgreSQL before `LIMIT/OFFSET` and before `total` is computed.
 - Date filters use `feedback.updated_at`; invalid ranges return `422 FEEDBACK_DATE_RANGE_INVALID`.
 - Sorting is stable: `updated_at DESC, id DESC`.
@@ -932,7 +1053,9 @@ Response:
       "rating": "HELPFUL",
       "reason": null,
       "created_at": "2026-07-20T00:00:00Z",
-      "updated_at": "2026-07-20T00:00:00Z"
+      "updated_at": "2026-07-20T00:00:00Z",
+      "user_full_name": "Nguyễn Văn A",
+      "department_name": "Nhân sự"
     }
   ],
   "meta": {
@@ -946,7 +1069,23 @@ Response:
 
 The report does not return Assistant answers, User questions, session titles, Chat history, SYSTEM messages, retrieval query, token usage, prompts, citation excerpts, Document titles, storage keys, or permission metadata.
 
-Names (BR-4, option a): an Admin caller's items also carry `user_full_name` (the submitter) and `department_name` (`null` without a Department). A Manager's items have neither key.
+`user_full_name` is the submitter (BR-4, option a); `department_name` is `null` without a Department.
+
+### GET `/feedback/summary`
+
+T06. Counts only, per Department of the submitter (current `users.department_id`). No query parameters.
+
+```json
+{
+  "data": [{ "department_id": "uuid", "helpful": 12, "not_helpful": 3 }],
+  "meta": null
+}
+```
+
+- Manager: one item, the Manager's own Department, or `[]` when it has no feedback. `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE` without a Department.
+- Admin: one item per Department with feedback; `department_id` is `null` for Users without one.
+- Staff: `403 FEEDBACK_REPORT_FORBIDDEN`.
+- It never returns a User or message id, a time, or a note. There is no date filter on purpose: counts of a short period would show when a single person rated.
 
 ## 10. Audit logs
 
@@ -957,7 +1096,7 @@ The stable `event_type` values (`app/audit/events.py`, `AuditEventType`). The fi
 | `event_type` | Written when | `target_type` |
 |---|---|---|
 | `AUTH_LOGIN_SUCCEEDED` | a login succeeds | `USER` |
-| `AUTH_LOGIN_FAILED` | a login fails (outcome `FAILURE`, `error_code` set) | none |
+| `AUTH_LOGIN_FAILED` | a login fails (outcome `FAILURE`, `error_code` set) | `USER` when the account exists (DEC-050), none for an unknown address |
 | `USER_CREATED` | an Admin creates a User | `USER` |
 | `USER_UPDATED` | a User's profile fields change | `USER` |
 | `USER_STATUS_CHANGED` | a User is deactivated or reactivated (metadata `status_before`, `status_after`) | `USER` |
@@ -970,6 +1109,8 @@ The stable `event_type` values (`app/audit/events.py`, `AuditEventType`). The fi
 | `CHAT_SESSION_CREATED` / `CHAT_SESSION_DELETED` | chat session changes | `CHAT_SESSION` |
 | `CHAT_QUESTION_SUBMITTED` | a question is stored | `CHAT_MESSAGE` |
 | `CHAT_ANSWER_GENERATED` / `CHAT_NO_ANSWER_GENERATED` | an answer is stored, `ANSWERED` / `NO_ANSWER` | `CHAT_MESSAGE` |
+| `CHAT_GENERATION_CANCELLED` | BR-17: the owner cancels a running answer (actor = the owner) | `CHAT_MESSAGE` |
+| `CHAT_GENERATION_FAILED` | BR-17: a background answer ends `FAILED` (outcome `FAILURE`, `error_code` set, actor = the answer's owner) | `CHAT_MESSAGE` |
 | `FEEDBACK_UPSERTED` | feedback is set or changed | `FEEDBACK` |
 
 Audit items never include the client IP address or raw headers.
@@ -1066,6 +1207,8 @@ The endpoint is Admin-only (`403 AUDIT_REPORT_FORBIDDEN` otherwise), and the ser
 Readiness checks database connectivity.
 
 `GET /health/ready` also returns `reranker_mode`: `cross_encoder`, `lexical_fallback` or `disabled`. It says what ranks candidates at that moment; the eval runners read it.
+
+It also returns `retrieval_as_of_date` (`YYYY-MM-DD`) and `retrieval_as_of_source` (`EVAL_AS_OF_DATE` or `system`, 2026-11-28): the date retrieval ranks document versions by. The source is `system` unless an eval stack sets `EVAL_AS_OF_DATE`.
 
 ## TASK-025 hardening errors
 

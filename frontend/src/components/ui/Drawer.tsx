@@ -62,7 +62,7 @@ export function Drawer({
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-          <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+          <div className="app-scrollbar relative min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
         </div>
       ) : null}
     </dialog>

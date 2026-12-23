@@ -31,6 +31,7 @@ class DocumentChunkCreate:
     chunk_kind: str = "TEXT"  # DEC-034
     search_text: str | None = None
     parent_index: int | None = None  # chunk_index of the parent TEXT chunk
+    page_offsets: tuple[int, ...] | None = None  # T23
 
     def __post_init__(self) -> None:
         page_numbers = tuple(self.page_numbers)
@@ -148,6 +149,7 @@ class DocumentChunkRepository:
                 chunk_kind=chunk.chunk_kind,
                 search_text=chunk.search_text,
                 parent_chunk_id=None if chunk.parent_index is None else ids[chunk.parent_index],
+                page_offsets=None if chunk.page_offsets is None else list(chunk.page_offsets),
             )
             for chunk in chunk_payload
         ]

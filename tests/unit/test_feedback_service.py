@@ -43,6 +43,7 @@ class FakeRepository:
         self.upsert_calls: list[tuple[uuid.UUID, uuid.UUID, FeedbackRating, str | None]] = []
         self.count_user: User | None = None
         self.list_user: User | None = None
+        self.department_count_user: User | None = None
 
     async def get_owned_assistant_message_id(
         self,
@@ -62,6 +63,7 @@ class FakeRepository:
         user_id: uuid.UUID,
         rating: FeedbackRating,
         reason: str | None,
+        keep_reason: bool = False,
     ) -> FeedbackRow:
         self.upsert_calls.append((message_id, user_id, rating, reason))
         now = datetime.now(UTC)
@@ -78,6 +80,10 @@ class FakeRepository:
     async def count_report(self, session: object, *, current_user: User, filters: object) -> int:
         self.count_user = current_user
         return 1
+
+    async def count_by_department(self, session: object, *, current_user: User) -> tuple[()]:
+        self.department_count_user = current_user
+        return ()
 
     async def list_report(
         self,
@@ -197,17 +203,18 @@ def test_report_admin_uses_global_scope() -> None:
     run_async(scenario())
 
 
-def test_report_manager_uses_department_scope() -> None:
+def test_manager_gets_counts_not_rows() -> None:
     async def scenario() -> None:
         repository = FakeRepository()
         service = FeedbackService(FakeSession(), settings=make_settings(), repository=repository)
-        department_id = uuid.uuid4()
-        manager = make_user(role=UserRole.MANAGER, department_id=department_id)
+        manager = make_user(role=UserRole.MANAGER, department_id=uuid.uuid4())
 
-        await service.list_feedback_report(current_user=manager, page=1, page_size=None)
+        with pytest.raises(FeedbackReportForbiddenError):
+            await service.list_feedback_report(current_user=manager, page=1, page_size=None)
+        assert repository.count_user is repository.list_user is None
 
-        assert repository.count_user is manager
-        assert repository.list_user is manager
+        await service.department_counts(current_user=manager)
+        assert repository.department_count_user is manager
 
     run_async(scenario())
 
@@ -224,6 +231,8 @@ def test_report_staff_is_forbidden() -> None:
                 page=1,
                 page_size=None,
             )
+        with pytest.raises(FeedbackReportForbiddenError):
+            await service.department_counts(current_user=make_user(role=UserRole.STAFF))
 
     run_async(scenario())
 
@@ -235,10 +244,8 @@ def test_manager_without_department_is_forbidden() -> None:
         )
 
         with pytest.raises(FeedbackReportScopeUnavailableError):
-            await service.list_feedback_report(
+            await service.department_counts(
                 current_user=make_user(role=UserRole.MANAGER, department_id=None),
-                page=1,
-                page_size=None,
             )
 
     run_async(scenario())

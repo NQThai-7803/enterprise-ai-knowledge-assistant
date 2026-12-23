@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from numbers import Integral
 from uuid import UUID
 
@@ -20,11 +20,13 @@ from app.models import User
 from app.repositories import (
     chat_message_repository,
     chat_session_repository,
+    document_repository,
+    feedback_repository,
     message_citation_repository,
 )
 from app.repositories.chat_message_repository import VisibleChatMessageRow
 from app.repositories.chat_session_repository import ChatSessionListRow
-from app.schemas.chat import ChatSessionCreate
+from app.schemas.chat import ChatSessionCreate, suggestion_document_ids
 from app.schemas.common import PaginationMeta, build_pagination_meta, calculate_offset
 from app.services.audit_service import AuditContext, AuditService
 
@@ -35,6 +37,8 @@ class ChatSessionDetailData:
     messages: tuple[VisibleChatMessageRow, ...]
     citations_by_message_id: dict[UUID, tuple[object, ...]]
     message_pagination: PaginationMeta
+    feedback_by_message_id: dict[UUID, tuple[object, str | None]] = field(default_factory=dict)
+    readable_titles: dict[UUID, str] = field(default_factory=dict)  # T10 suggestions
 
 
 class ChatSessionService:
@@ -46,12 +50,14 @@ class ChatSessionService:
         session_repository=chat_session_repository,
         message_repository=chat_message_repository,
         citation_repository=message_citation_repository,
+        feedback_repository=feedback_repository,
     ) -> None:
         self.session = session
         self.settings = settings or get_settings()
         self.session_repository = session_repository
         self.message_repository = message_repository
         self.citation_repository = citation_repository
+        self.feedback_repository = feedback_repository
 
     async def create_session(
         self,
@@ -164,9 +170,21 @@ class ChatSessionService:
         citations_by_message_id: dict[UUID, list[object]] = {}
         for citation in citation_rows:
             citations_by_message_id.setdefault(citation.message_id, []).append(citation)
+        feedback_by_message_id = await self.feedback_repository.list_own_by_message_ids(
+            self.session,
+            user_id=current_user.id,
+            message_ids=tuple(m.id for m in messages if m.role.value == "ASSISTANT"),
+        )
+        readable_titles = await document_repository.accessible_titles_by_id(
+            self.session,
+            document_ids=suggestion_document_ids(*(m.suggestions for m in messages)),
+            current_user=current_user,
+        )
         return ChatSessionDetailData(
             chat_session=chat_session,
             messages=messages,
+            feedback_by_message_id=feedback_by_message_id,
+            readable_titles=readable_titles,
             citations_by_message_id={
                 message_id: tuple(citations)
                 for message_id, citations in citations_by_message_id.items()

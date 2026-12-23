@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -17,6 +18,7 @@ from app.core.exceptions import (
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
+    hash_password,
     hash_refresh_token,
     utc_now,
     verify_password,
@@ -32,6 +34,18 @@ class AuthTokenPair:
     refresh_token: str
     expires_in: int
     user: User
+
+
+_UNKNOWN_EMAIL_PASSWORD_HASH: str | None = None
+
+
+def unknown_email_password_hash() -> str:
+    """A hash made like every stored one (same algorithm and parameters) of a random secret: a
+    login with an unknown email verifies against it, as a wrong password does against the user's."""
+    global _UNKNOWN_EMAIL_PASSWORD_HASH
+    if _UNKNOWN_EMAIL_PASSWORD_HASH is None:
+        _UNKNOWN_EMAIL_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
+    return _UNKNOWN_EMAIL_PASSWORD_HASH
 
 
 class AuthService:
@@ -58,6 +72,8 @@ class AuthService:
         await self.session.commit()
 
         if user is None:
+            # Same work as a wrong password, so the response time does not tell which emails exist.
+            await run_in_threadpool(verify_password, password, unknown_email_password_hash())
             await self._record_login_failure(
                 audit_context=audit_context,
                 error_code="INVALID_CREDENTIALS",
@@ -73,6 +89,7 @@ class AuthService:
             await self._record_login_failure(
                 audit_context=audit_context,
                 error_code="INVALID_CREDENTIALS",
+                user_id=user.id,
             )
             raise InvalidCredentialsError()
 
@@ -80,6 +97,7 @@ class AuthService:
             await self._record_login_failure(
                 audit_context=audit_context,
                 error_code="ACCOUNT_INACTIVE",
+                user_id=user.id,
             )
             raise UserInactiveError()
 
@@ -192,12 +210,15 @@ class AuthService:
         *,
         audit_context: AuditContext | None,
         error_code: str,
+        user_id: UUID | None = None,
     ) -> None:
+        # The account tried, when it exists, so failed logins count per account (DEC-050); an
+        # unknown address is never stored: it could be a password typed in the wrong field.
         await AuditService(self.session, settings=self.settings).record_failure_best_effort(
             actor_user_id=None,
             event_type=AuditEventType.AUTH_LOGIN_FAILED,
-            target_type=None,
-            target_id=None,
+            target_type=AuditTargetType.USER if user_id else None,
+            target_id=user_id,
             context=audit_context,
             error_code=error_code,
             metadata={},

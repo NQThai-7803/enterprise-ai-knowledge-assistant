@@ -1,6 +1,7 @@
 # Yêu cầu backend từ phiên UI
 
 File này chỉ phiên UI ghi. Phiên backend trả lời bằng PR/commit cập nhật `API_SPEC.md`.
+Từ 19/12/2026 (owner): phiên backend không sửa bất kỳ tệp nào trong `docs/ui/**`, kể cả khi gỡ xung đột. PR backend ghi "Đóng BR-x" cùng contract trong mô tả PR và `API_SPEC.md`; khi PR đó merge, phiên UI tự đánh dấu BR-x ở đây.
 Phiên UI chỉ dùng trường/endpoint mới SAU KHI nó có trên `main` và đã merge `main` vào `feat/ui-redesign`.
 
 Ưu tiên: **Bắt buộc** (chặn một tính năng đã có trong thiết kế), **Nên có** (làm UI đúng thiết kế hơn), **Tùy chọn** (nâng cấp, UI vẫn chạy được nếu không có).
@@ -88,8 +89,12 @@ Tình trạng 17/11/2026: BR-1 → BR-9 đều ở trạng thái CHỜ OWNER CHU
 - Cần gì từ backend: Trường `stage` (ví dụ `extracting` | `chunking` | `embedding`) khi `status = PROCESSING`.
 - Hiện API_SPEC nói gì: §7 `GET /documents/{id}/status`: "Returns `id`, `status`, sanitized `error_message`, and `updated_at`."
 - Có làm đổi hành vi/API hiện tại không: Không.
-- UI tạm thời đang xử lý thế nào: Dòng thời gian 3 bước suy từ `status` (Đã tải lên → Đang xử lý → Sẵn sàng hoặc Lỗi kèm `error_message`), không hiện phần trăm hay tên thư viện như artboard.
-- Trạng thái: CHỜ OWNER CHUYỂN
+- UI tạm thời đang xử lý thế nào: Dòng thời gian 3 bước suy từ `status` (Đã tải lên → Đang trích xuất và tạo embedding → Sẵn sàng), không hiện phần trăm hay tên thư viện như artboard.
+- Bổ sung sau pilot (18/12/2026):
+  - Owner muốn tách "Đang trích xuất" và "Đang tạo embedding". Cần `stage` ở trên thì UI mới tách được.
+  - Khi `status = FAILED`, cần thêm `error_code` (ví dụ `DOCUMENT_PDF_ENCRYPTED`, đã có sẵn trong `app/document_processing/errors.py`). Hiện chỉ có `error_message` tiếng Anh, nên UI phải nhận ra nguyên nhân qua câu chữ; đổi câu chữ là UI chỉ còn báo lỗi chung.
+- Trạng thái: `error_code` **xong**: backend #151, giao diện theo mã #155. #171 sửa lỗi worker đổi mã PDF sang mã nội bộ của bộ trích xuất (ví dụ `DOCUMENT_PDF_ENCRYPTED`); từ #171, `error_code` khớp `API_SPEC.md` §7 (`ENCRYPTED_PDF`, `INVALID_PDF`, `PDF_NO_USABLE_TEXT`, `PDF_PAGE_LIMIT_EXCEEDED`). Tài liệu đã lỗi trước khi triển khai #171 vẫn giữ mã cũ và hiện câu lỗi chung; tải lại tệp để thấy câu đúng. `stage` chưa làm, nên trang tài liệu vẫn gộp trích xuất và tạo embedding thành một bước.
+- Trạng thái backend: phần `error_code` đã xong (#151). Mã của PDF có mật khẩu là `ENCRYPTED_PDF` (không phải `DOCUMENT_PDF_ENCRYPTED`); bảng mã ở `API_SPEC.md` §7. Phần `stage` chưa làm.
 
 ### BR-8: Ví dụ JSON cho các endpoint giám sát Admin
 - Ưu tiên: Tùy chọn
@@ -110,6 +115,16 @@ Tình trạng 17/11/2026: BR-1 → BR-9 đều ở trạng thái CHỜ OWNER CHU
 - Trạng thái: CHỜ OWNER CHUYỂN
 
 ---
+
+### BR-19: Giới hạn dung lượng tải lên
+- Ưu tiên: Nên có
+- Màn hình / file frontend: DocumentUpload (`lib/config.ts`, `maxUploadSizeMb`).
+- Cần gì từ backend:
+  - Một endpoint cho người dùng đã đăng nhập trả về giới hạn đang dùng (`max_upload_size_mb`). Hiện UI ghi cứng 25; đổi cấu hình backend là UI báo sai.
+  - `MAX_REQUEST_BODY_BYTES` và `client_max_body_size` của nginx nên lớn hơn giới hạn tệp (ví dụ thêm 1 MB). Cả ba đang cùng là 25 MB, trong khi phần thân multipart luôn lớn hơn tệp một chút, nên tệp sát 25 MB vẫn bị 413.
+- Có làm đổi hành vi/API hiện tại không: Chỉ thêm.
+- UI tạm thời đang xử lý thế nào: Kiểm tra trước khi gửi bằng hằng số 25 MB; 413 nêu rõ giới hạn.
+- Trạng thái: **xong.** Ý thứ nhất: endpoint giới hạn (#136), giao diện dùng từ #150. Ý thứ hai: giới hạn thân yêu cầu (#147), tệp đúng bằng giới hạn tải lên được.
 
 ## Đã nhận từ backend
 
@@ -758,3 +773,70 @@ Owner dán nguyên khối này sang phiên backend:
   - ký tự Symbol trong trích dẫn cũ;
   - không tìm thấy;
   - schema.
+
+---
+
+## Yêu cầu từ góp ý pilot (18/12/2026)
+
+### BR-18: Đánh giá của chính người dùng trong lịch sử chat
+
+- **Trạng thái:** **xong.** Backend trả `my_feedback` và giữ ghi chú khi bấm lại cùng đánh giá (#146); giao diện hiện lại nút đã chọn và ghi chú đã lưu (#152).
+- **Trạng thái backend:** đã xong (#146), đúng yêu cầu trên. Đổi `rating` mà không có khoá `reason` thì ghi chú thành `null`. Spec: `API_SPEC.md`.
+- **Mức:** Nên có.
+- **Hiện trạng:** `GET /chat/sessions/{id}` không cho biết người dùng đã đánh giá câu trả lời nào.
+  UI chỉ nhớ các đánh giá vừa bấm trong tab; sau khi tải lại trang, cả hai nút trở về chưa chọn.
+  - Người dùng không biết mình đã đánh giá hay chưa.
+  - Bấm lại cùng nút sau khi tải lại trang sẽ gửi `PUT /messages/{id}/feedback` không có `reason`,
+    và backend ghi `reason = null`, tức là xoá góp ý đã viết trước đó.
+- **Yêu cầu:**
+  - thêm vào mỗi message ASSISTANT trường `my_feedback`: `{ "rating": "HELPFUL" | "NOT_HELPFUL", "reason": string | null } | null`,
+    chỉ của người dùng hiện tại;
+  - `PUT` không có khoá `reason` thì giữ `reason` cũ nếu `rating` không đổi; `"reason": null` mới xoá.
+- **Ghi chú:** không cần endpoint mới. Không đổi báo cáo `GET /feedback`.
+
+### TRẢ LỜI CHO PHIÊN UI — BR-19 (giới hạn tải lên)
+
+- **Trạng thái:** xong phần API (T05). Chỉ thêm endpoint.
+- **Endpoint:** `GET /api/v1/documents/upload-limits`. Spec: `API_SPEC.md` §7.
+- **Ai gọi được:** Admin và Manager, đúng những người tải lên được. Staff nhận `403 FORBIDDEN`; chưa đăng nhập nhận `401`.
+- **Trả về:** `data.max_upload_size_mb` (số nguyên, hiện là 25; 1 MB = 1.048.576 byte) và `data.file_types`, mỗi phần tử có `mime_type` và `extensions`.
+- **Loại tệp:** backend nhận PDF, PNG và JPEG, nên danh sách có cả ba. Giao diện chỉ mời chọn PDF (owner): chỉ lấy phần tử `application/pdf`, không hiện hai loại kia.
+- **Dùng thế nào:** gọi một lần khi mở trang tải lên, thay hằng số `maxUploadSizeMb` trong `lib/config.ts`. Khi chưa có kết quả hoặc gọi lỗi thì vẫn cho gửi: server tự kiểm tra và trả `413` hoặc `415`.
+- **Chưa làm:** ý thứ hai của BR-19. `MAX_REQUEST_BODY_BYTES` và `client_max_body_size` của nginx vẫn là 25 MB, nên tệp sát giới hạn (chênh khoảng 1 KB) vẫn bị `413`.
+- **Trạng thái backend (ý thứ hai):** đã xong (#147). Tệp đúng `max_upload_size_mb` tải lên được; lớn hơn thì nhận `413 DOCUMENT_FILE_TOO_LARGE`.
+- **Phía UI (PR 4): xong.** Trang tải lên gọi endpoint này một lần mỗi phiên, rồi hiện và kiểm tra theo `max_upload_size_mb`. Khi chưa có kết quả hoặc gọi lỗi thì dùng 25 MB trong `lib/config.ts`. Không đọc `file_types`, vì trang chỉ mời chọn PDF.
+
+### GỬI PHIÊN UI — T06 (trang Phản hồi cho Trưởng phòng)
+
+- **Trạng thái:** xong phần API. **Có đổi hành vi**, nên giao diện phải sửa trước bản demo T13.
+- **Đổi:** `GET /api/v1/feedback` chỉ còn cho Admin. Manager nhận `403 FEEDBACK_REPORT_FORBIDDEN`. Với Admin, API trả như cũ.
+- **Mới:** `GET /api/v1/feedback/summary`, không có tham số. Spec: `API_SPEC.md` §9.
+  - Manager: `data` có một phần tử `{ department_id, helpful, not_helpful }` là phòng ban của mình, hoặc `[]` khi phòng chưa có phản hồi (hiện 0 / 0).
+  - Manager chưa có phòng ban: `403 FEEDBACK_REPORT_SCOPE_UNAVAILABLE`.
+- **Cần ở giao diện:** vai Manager gọi `/feedback/summary` và chỉ hiện hai số đếm. Bỏ bảng, bộ lọc đánh giá và phân trang cho vai này. Tên phòng ban lấy từ `GET /auth/me` (`department_name`).
+- **Không có lọc theo ngày:** cố ý, vì số đếm của một khoảng ngắn cho biết một người đã đánh giá lúc nào.
+- **Phía UI (PR 4): xong.** Manager chỉ thấy tên phòng ban và hai số đếm; `[]` hiện 0 và 0; trình duyệt của Manager không gọi `GET /feedback`. Admin giữ nguyên báo cáo.
+
+### TRẢ LỜI CHO PHIÊN UI — nút Dừng và ghi chú cho 👎 (kiểm, không đổi code)
+
+**1. Dừng khi đang truy hồi: dùng được.** `POST /chat/messages/{id}/cancel` nhận câu ở cả hai trạng thái `PENDING` (chưa chạy) và `STREAMING`, tức là từ lúc có `id` đến khi có kết quả, gồm cả giai đoạn truy hồi.
+
+| Lúc bấm Dừng | API trả | Thời gian API | Tiến trình nền |
+|---|---|---|---|
+| Còn chờ, chưa chạy | `CANCELLED` | không đo | không chạy câu này |
+| Đang truy hồi | `CANCELLED` | 94 ms | dừng sau 0,11 s, không gọi LLM, không lưu nội dung |
+
+- Đo bằng test tạm với truy hồi bị giữ lại, trên PostgreSQL và Redis thật, một lần. Không giữ test này trong repo.
+- **Chậm nhất:** tiến trình nền xem trạng thái mỗi 1 giây và dừng ở điểm chờ kế tiếp. Giao diện không phải đợi: API đổi trạng thái ngay.
+- **Nút mờ là do giao diện chờ `id`,** không do API. `id` có trong `stream.started`, phát ngay sau khi câu được nhận, trước khi truy hồi. #133 đã xử lý đúng: bấm sớm thì giữ lại và gửi khi có `id`.
+
+**2. Ghi chú cho 👎: nhận được.** `PUT /messages/{id}/feedback` có trường `reason`, tối đa 1.000 ký tự, cho cả 👍 và 👎. Một lần `PUT` không có `reason` sẽ **xoá** ghi chú cũ, nên khi đổi đánh giá hãy gửi lại ghi chú nếu muốn giữ.
+
+**3. Cần sửa ở #133:** câu "Quản trị viên và quản lý phòng ban của bạn đọc được góp ý này" sẽ sai sau T06 (#137). Từ đó chỉ Quản trị viên đọc được ghi chú; Trưởng phòng chỉ thấy số đếm.
+
+**Phía UI (#133):**
+
+- Dừng khi đang truy hồi: **xong**. Nút Dừng bấm được suốt quá trình trả lời; bấm trước khi có `id` thì giao diện giữ lại và gửi `cancel` ngay khi có `id`.
+- Ghi chú cho 👎, tối đa 1.000 ký tự: **xong**. Ô góp ý (nay là "Câu trả lời chưa hữu ích ở điểm nào?", PR 8) nhận tối đa 1.000 ký tự và gửi qua `reason`.
+- Người đọc ghi chú: sau T06 (#137), chỉ Admin đọc được ghi chú, còn Trưởng phòng chỉ thấy số đếm. Ô góp ý giờ ghi "Chỉ quản trị viên đọc được góp ý này": **xong** ở #150.
+- Đổi đánh giá làm mất ghi chú cũ, và đánh giá không hiện lại sau khi tải trang: **xong** (BR-18, #146 và #152). Đổi đánh giá vẫn xoá ghi chú cũ, đúng ý BR-18, và giao diện khớp với điều đó.

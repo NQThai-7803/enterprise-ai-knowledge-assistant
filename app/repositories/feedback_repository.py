@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,6 +51,13 @@ class FeedbackReportRow:
     updated_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class FeedbackDepartmentCount:
+    department_id: UUID | None
+    helpful: int
+    not_helpful: int
+
+
 async def get_owned_assistant_message_id(
     session: AsyncSession,
     *,
@@ -70,6 +77,20 @@ async def get_owned_assistant_message_id(
     return await session.scalar(stmt)
 
 
+async def list_own_by_message_ids(
+    session: AsyncSession, *, user_id: UUID, message_ids: tuple[UUID, ...]
+) -> dict[UUID, tuple[FeedbackRating, str | None]]:
+    """BR-18: this user's own rating and note per message; nobody else's."""
+    if not message_ids:
+        return {}
+    rows = await session.execute(
+        select(Feedback.message_id, Feedback.rating, Feedback.reason).where(
+            Feedback.user_id == user_id, Feedback.message_id.in_(message_ids)
+        )
+    )
+    return {row.message_id: (row.rating, row.reason) for row in rows}
+
+
 async def upsert_owned_message_feedback(
     session: AsyncSession,
     *,
@@ -77,7 +98,10 @@ async def upsert_owned_message_feedback(
     user_id: UUID,
     rating: FeedbackRating,
     reason: str | None,
+    keep_reason: bool = False,
 ) -> FeedbackRow:
+    """keep_reason (BR-18: the request had no reason key): the stored note stays when the
+    rating is the same; a new rating without a note has none."""
     stmt = (
         insert(Feedback)
         .values(
@@ -90,7 +114,9 @@ async def upsert_owned_message_feedback(
             constraint="uq_feedback_message_user",
             set_={
                 "rating": rating,
-                "reason": reason,
+                "reason": case((Feedback.rating == rating, Feedback.reason), else_=None)
+                if keep_reason
+                else reason,
                 "updated_at": func.now(),
             },
         )
@@ -167,6 +193,27 @@ async def count_report(
         filters=filters,
     )
     return int(await session.scalar(stmt) or 0)
+
+
+async def count_by_department(
+    session: AsyncSession, *, current_user: User
+) -> tuple[FeedbackDepartmentCount, ...]:
+    stmt = _apply_report_scope_and_filters(
+        select(
+            User.department_id,
+            func.count().filter(Feedback.rating == FeedbackRating.HELPFUL).label("helpful"),
+            func.count().filter(Feedback.rating == FeedbackRating.NOT_HELPFUL).label("not_helpful"),
+        ).select_from(Feedback),
+        current_user=current_user,
+        filters=FeedbackReportFilters(),
+    )
+    rows = await session.execute(stmt.group_by(User.department_id).order_by(User.department_id))
+    return tuple(
+        FeedbackDepartmentCount(
+            department_id=row.department_id, helpful=row.helpful, not_helpful=row.not_helpful
+        )
+        for row in rows
+    )
 
 
 def _apply_report_scope_and_filters(

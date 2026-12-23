@@ -36,13 +36,17 @@ def call(method, path, token=None, payload=None, body=None, content_type=None, t
     elif body is not None:
         data = body
         headers["Content-Type"] = content_type
-    try:
-        with urlopen(
-            Request(BASE + path, data=data, headers=headers, method=method), timeout=timeout
-        ) as r:
-            return r.status, json.loads(r.read().decode())
-    except HTTPError as exc:
-        return exc.code, json.loads(exc.read().decode() or "{}")
+    for attempt in (1, 2):
+        try:
+            with urlopen(
+                Request(BASE + path, data=data, headers=headers, method=method), timeout=timeout
+            ) as r:
+                return r.status, json.loads(r.read().decode())
+        except HTTPError as exc:
+            if exc.code == 429 and attempt == 1:  # a demo's rate limit (FN-F1): wait it out once
+                time.sleep(min(int(exc.headers.get("Retry-After") or 60), 330) + 1)
+                continue
+            return exc.code, json.loads(exc.read().decode() or "{}")
 
 
 def login(email, password):

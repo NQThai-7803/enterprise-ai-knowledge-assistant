@@ -31,6 +31,7 @@ from app.core.middleware import (
     RequestObservabilityMiddleware,
     RequestSizeLimitMiddleware,
     SecurityHeadersMiddleware,
+    request_body_limit,
 )
 from app.db.session import dispose_database_engine
 from app.llm.manager import LLMProviderManager
@@ -74,7 +75,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.started_at = datetime.now(UTC)
     application.add_middleware(
         RequestSizeLimitMiddleware,
-        max_body_bytes=settings.max_request_body_bytes,
+        max_body_bytes=request_body_limit(
+            max_request_body_bytes=settings.max_request_body_bytes,
+            max_upload_size_mb=settings.max_upload_size_mb,
+        ),
     )
     application.add_middleware(
         CORSMiddleware,

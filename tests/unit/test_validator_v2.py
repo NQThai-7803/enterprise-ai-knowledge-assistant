@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import pytest
 
+from app.core.config import Settings
+from app.services import claim_evidence_validation_service as validation
 from app.services.claim_evidence_validation_service import (
     ClaimEvidenceStatus,
     _validate_answer_against_evidence,
@@ -85,15 +87,29 @@ def test_v2_passes_the_right_claim_and_rejects_the_wrong_one(
 
 @pytest.mark.parametrize(("rule", "question", "evidence", "right", "wrong"), CASES)
 def test_without_the_flag_the_old_rule_still_decides(
-    rule: str, question: str, evidence: str, right: str, wrong: str
+    rule: str, question: str, evidence: str, right: str, wrong: str, monkeypatch
 ) -> None:
+    # The old rule alone: unitless numbers (on by default, DEC-045) fix the function-word case too,
+    # and so do the Việc 9 pieces of v2 (on by default, DEC-058).
+    settings = Settings(
+        _env_file=None,
+        rag_unitless_evidence_numbers_enabled=False,
+        rag_polarity_topic_sentences_enabled=False,
+        rag_grounding_word_pairs_enabled=False,
+    )
+    monkeypatch.setattr(validation, "get_settings", lambda: settings)
     # the misfire the flag corrects
     assert status(question, right, evidence, v2=False) != SUPPORTED, rule
 
 
-def test_v2_also_rejects_a_reversal_the_old_cue_check_let_through() -> None:
-    # Old: "khong the" in both the chunk and the claim read as agreement, wherever it stood.
+def test_v2_also_rejects_a_reversal_the_old_cue_check_let_through(monkeypatch) -> None:
     _, question, evidence, _, wrong = CASES[1]
+    on = Settings(_env_file=None, rag_polarity_topic_sentences_enabled=True)
+    monkeypatch.setattr(validation, "get_settings", lambda: on)
+    assert status(question, wrong, evidence, v2=False) != SUPPORTED  # DEC-058's topic sentences
+    # Old: "khong the" in both the chunk and the claim read as agreement, wherever it stood.
+    old = Settings(_env_file=None, rag_polarity_topic_sentences_enabled=False)
+    monkeypatch.setattr(validation, "get_settings", lambda: old)
     assert status(question, wrong, evidence, v2=False) == SUPPORTED
     assert status(question, wrong, evidence, v2=True) != SUPPORTED
 

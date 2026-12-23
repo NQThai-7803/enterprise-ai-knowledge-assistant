@@ -92,6 +92,10 @@ def test_reverse_proxy_config_supports_sse_limits_and_security_headers() -> None
     assert "proxy_buffering off" in config
     assert "proxy_request_buffering off" in config
     assert "X-Forwarded-Proto" in config
+    # uvicorn trusts every peer here (FORWARDED_ALLOW_IPS=*) and takes the left-most entry, so the
+    # edge must overwrite X-Forwarded-For: a client then cannot pick its rate-limit identity.
+    assert config.count("proxy_set_header X-Forwarded-For $remote_addr;") == 2
+    assert "$proxy_add_x_forwarded_for" not in config
     assert "X-Request-ID" in config
     assert "X-Content-Type-Options" in config
     assert "location = /metrics" in config

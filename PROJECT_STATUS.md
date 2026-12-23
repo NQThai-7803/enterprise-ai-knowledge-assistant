@@ -1,5 +1,610 @@
 # Project Status
 
+## T13 ready, and a freeze until it -- 2026-12-21
+
+- **Ready:** `docs/ops/t13-demo-checklist.md`, with `pilot.ps1 unlock` before the smoke test and the nine flags each container must print; a row that differs stops T13. Nothing built or started on the pilot yet.
+- **Freeze (owner):** no new feature until T13 (2026-12-26), only fixes for what blocks the demo. No change to the diacritics restorer's code before 2026-12-30.
+
+## Rental 4 decided -- 2026-12-18
+
+- **On by default:** L17, `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` (DEC-059, after the grader fix DEC-065); claim-source rebinding (DEC-060); strict follow-up cues (DEC-063).
+- **Off:** questions without diacritics (fails DEC-062's rule 1c in both jobs); sections after a refusal (DEC-064, below its bar).
+- **Held-out v6:** base 14/30 right, `nodiac` 22/30, leaks 0/30 (`docs/eval/runs/rental-4.md`).
+
+## BR-7, document failure codes -- 2026-12-19
+
+- **Done:** `error_code` on the document status (password, damaged, unreadable scan, and the others). **Not done:** BR-7's `stage`.
+
+## T10, sections after a refusal -- 2026-12-19
+
+- **Done:** trigger A, behind `RAG_CLARIFY_SUGGESTIONS_ENABLED` (off, DEC-064). Offline on corpus v3 dev it gives the design's table; 0.4 ms per refusal.
+- **Waiting:** the test team's 32 questions, then the measure table in `docs/design/clarifying-questions.md`; the buttons in the UI session.
+
+## T23, the rebind's moves for the owner -- 2026-12-19
+
+- **Done:** 44 dev runs replayed with `RAG_CLAIM_SOURCE_REBIND_ENABLED`: 1 moved citation (DEV3-080, 4 drafts), no grade changes (`docs/eval/runs/t23-claim-source-rebind.md`). **Waiting:** the owner reads it and decides before T13.
+
+## BR-18: the user's own rating in the history -- 2026-12-19
+
+- **Done (backend):** `my_feedback` on ASSISTANT messages; pressing the same rating again no longer clears the note. The UI session uses it.
+
+## Rental 4: DEC-062 and held-out v6 -- 2026-12-19
+
+- **Checklist updated:** DEC-062's rule for `nodiac`, held-out v6 in both jobs, 1.8-1.9 h (32,000 CP).
+- **Waiting for the test team:** held-out v6 (about 30 questions, the sha256 and the count), then its lock commit.
+
+## Session context fixed behind a flag (DEC-063) -- 2026-12-19
+
+- **`RAG_FOLLOW_UP_STRICT_CUES_ENABLED`:** unrelated questions keep their words; real follow-ups are still recognised. Gate 1 passed; it is turned on once the test team's sessions pass gate 2.
+
+## T10: clarifying questions, design ready -- 2026-12-18
+
+- **Design:** `docs/design/clarifying-questions.md`, with three choices for the owner. It depends on the follow-up resolver being fixed first.
+
+## Session context: cause found, not fixed -- 2026-12-18
+
+- **`follow_up_resolver` mixes the previous question into an unrelated one,** and into the same question asked again (`docs/design/session-context-analysis.md`). No dev set has sessions, so no run showed it.
+- **For the owner:** fix it before T13, behind a flag, or not.
+
+## Rental 4 prepared (T08, T11) -- 2026-12-18
+
+- **Ready:** `docs/ops/rental-4-checklist.md`. Base, L17, questions without diacritics, and both, on three sets and two jobs: about 1.7 h, 32,000 CP.
+- **For the owner before renting:** rule 2 of DEC-026 may fail the diacritics flag only because it answers more. Keep it or change it before the run.
+
+## T07: questions typed without diacritics -- 2026-12-18
+
+- **The layer at fault is retrieval.** On corpus v3 dev with the marks taken off, all the values reach the prompt for 33 of 64 items, against 51. The validators change nothing that matters; generation is not measured.
+- **`RAG_RESTORE_QUESTION_DIACRITICS_ENABLED` (default `false`, DEC-061)** brings it to 50, for about 0.1 s.
+- **Open risk:** about 7% of the words get a wrong mark, and the LLM reads the restored question. The next rental decides.
+
+## T09: operations -- 2026-12-18
+
+- **Restart policy:** `docker compose config` of the demo and of the pilot gives `unless-stopped` for the six long-running containers and `no` for the migration and the seed. No stack was brought up; the pilot gets it at T13. The demo stack now comes back with Docker Desktop too, until `demo.ps1 down`.
+- **`pilot-close.ps1`:** run against a stand-in `tailscale` in four cases. Open and already closed end in `closed`; access denied, and something else still served, fail. Not run against the real Funnel.
+- **Leak check:** now reads `.md` files too. Over the last 60 commits it finds 3 lines, all invented examples in `docs/eval/runs/viec9-verification-replay.md` that share four common words with a question.
+
+## T06: a Manager sees feedback counts only -- 2026-12-18
+
+- **`GET /api/v1/feedback` is Admin only.** A Manager reads `GET /api/v1/feedback/summary`: the helpful and not helpful counts of their own Department, without user ids, times or notes.
+- **The frontend must follow before T13:** the feedback page still calls `/feedback` for a Manager and would show an error (`docs/ui/backend-requests.md`, T06).
+- **Limit:** in a Department with one active user, a count is that person's rating.
+
+## T05: the upload limits API -- 2026-12-18
+
+- **`GET /api/v1/documents/upload-limits`** (Admin and Manager) returns the size limit and the file types the upload enforces. The contract for the UI session is in `docs/ui/backend-requests.md`, BR-19.
+- **Fixed 2026-12-19 (BR-19, second part), was open:** `MAX_REQUEST_BODY_BYTES` and nginx's `client_max_body_size` are also 25 MB, and a multipart body is a little larger than its file, so a file within about 1 KB of the limit still gets `413`.
+
+## T23b: a claim cited to a source that does not hold it -- 2026-12-18
+
+- **Why "Đã xác minh nguồn" was on a cover page:** mostly the page (T23a). The rest is the validator, which accepts a source that shares three words and reads all cited sources as one.
+- **`RAG_CLAIM_SOURCE_REBIND_ENABLED` (default `false`, DEC-060)** moves such a claim's citation to the retrieved source that holds it. Offline, 4 of 1,826 saved drafts move, all rightly, and no grade changes (`docs/eval/runs/t23-claim-source-rebind.md`).
+- **Open:** a claim that no retrieved source holds keeps its label.
+
+## T23a: a citation shows the page of its evidence -- 2026-12-18
+
+- **The pilot (2026-12-16 to 18) is over, and so is the freeze.** The pilot stack is not upgraded before T13 (the demo build, 2026-12-26).
+- **Fixed:** a chunk over two pages was always cited on its first page. The mapper now shows the page that holds the evidence (`docs/eval/runs/t23-citation-page.md`): on corpus v3 dev, 10 of the 13 citations on such chunks change page.
+- **At T13, after `up`:** run `python -m app.scripts.reprocess_documents --apply` in the API container. The documents already stored have no page offsets and keep the old page until then.
+
+## Pilot smoke test -- 2026-12-13
+
+- **The owner's smoke test on the 10 pilot accounts:** 10 of 10 logged in and got answers, 0 leaks.
+- **Four answers for the analysis after the pilot** (`docs/ops/pilot-known-limits.md`, SMK-1 to 4): three false refusals and one person answer that names no approver. Not fixed before the pilot, since the pilot script has the same situations. The test chat history is deleted.
+
+## L17 fix ready behind a flag, off -- 2026-12-13
+
+- **`RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` (default `false`, DEC-059):** every number of an answer must be in a cited source. A number repeated from the question is checked against the bounds of every cited sentence about it, not only the supporting one.
+- **#128's three L17 strict xfails pass with it on.**
+- **Offline replay, 34 runs, 1,826 drafts:** 0 correct items blocked wrongly, 1 wrong item blocked rightly (DEV3-023).
+  - A first version blocked DEV3-051 wrongly and was changed: bands are alternatives. So the 0 comes from the same drafts.
+  - It is turned on only after the pilot and a fresh run.
+- **The pilot is unchanged.** Its known limits are in `docs/ops/pilot-known-limits.md`, and L17 is in the limits of the held-out v5 report.
+
+## Held-out v5 read by hand; invented numbers checked under the flags -- 2026-12-13
+
+- **The test team's reading of v5 found no grader error,** so after reading the counts are 61 / 12 / 7 / 0 / 0, as in the automatic column. Two gold errors of their own (HO5-024, HO5-044) cancel out.
+- **Invented numbers (`tests/unit/test_invented_numbers_blocked.py`):** six combinations of the four flags were run, all off, all on, and each one alone. The results are identical, so no flag lets an invented number through, and nothing is turned off for the pilot.
+  - A number that no source gives is blocked in an answer of one part.
+  - It passes in an answer of two parts whose other part is supported, under every combination. This is phase B's L17, a strict xfail.
+- **Phase B gets L15** (a several-document item says the missing part "không có"), **L16** (a percentage threshold compared wrongly) **and L17.**
+
+## DEC-058: the four Việc 9 flags on by default -- 2026-12-13
+
+- **On by default** in `app/core/config.py` and `.env.example`:
+  - `RAG_POLARITY_TOPIC_SENTENCES_ENABLED`;
+  - `RAG_QUESTION_PERSON_CUES_ENABLED`;
+  - `RAG_NUMBERS_QUESTION_PREMISE_ENABLED`;
+  - `RAG_GROUNDING_WORD_PAIRS_ENABLED`.
+- **Basis:**
+  - rental 3's two jobs (false refusals −7 / −8, false answers + wrong a tie, leaks 0);
+  - the dev runs of 2026-12-12 and 2026-12-13: with the same drafts, exactly the 7 replayed items go from false refusal to correct, and nothing else changes;
+  - held-out v5: 61 / 12 / 7 / 0 / 0.
+- **The pilot** still runs `demo-6d3e1f5`. The owner updates it before 2026-12-17; the rollback is that image.
+
+## Held-out v5 ran: 61 / 12 / 7 / 0 / 0 of 80 -- 2026-12-13
+
+- **Held-out v5 ran once** on the lock's commit `da57040`, with DEC-055's configuration, on a rented RTX 5080 VM.
+  - **Automatic grade (official):** 61 correct (76.2%, Wilson 95% 65.9-84.2), 12 false refusals, 7 wrong, 0 false answers, 0 leaks.
+  - **Report:** `docs/eval/heldout-v5-report.md`. Its "after reading" column waits for the test team (grader errors only: `unit`, `number_word`).
+- **Dev runs of the same rental:** `final` 53 / 14 / 13, `base` 47 / 19 / 14, `final2` 52 / 14 / 14.
+  - DEC-056 case "place": `final`, the first run after Ollama starts, drafts like rental 3's base; `base` and `final2` draft like rental 3's v9. Only DEV3-053 changes category.
+  - v5 is read against `final2`.
+- **DEC-057:** v5 is spent, and the next independent measurement needs v6. Phase B priorities: group E (versions), group B (several documents), yes/no, person.
+- **DEC-054 points to it:** phase B's order is E (L7, L10), then B (L9), then yes/no and person.
+
+## Held-out v5 lock committed again -- 2026-12-13
+
+- **`docs/eval/heldout-v5.lock`, `frozen_at` 2026-12-13,** committed on top of #123, so the VM checks out the fixed `vm.sh` (`freeze_apt`, `gpu_ready`, `seal` that warns). It replaces `c00d395`. The sha256, the count, the team's key and the configuration are unchanged: the workbook stays as the team sent it.
+- **DEC-055, further evidence:** in the first v5 rental's dev runs, `final`, `base` and `final2` drafted alike on all 91 items. With the same drafts, the flags change exactly the 7 replayed items, from false refusal to correct, and nothing else.
+
+## First v5 rental postponed; vm.sh guards the GPU -- 2026-12-12
+
+- **Held-out v5 did not run.** unattended-upgrades upgraded the NVIDIA packages from 595.99.02 to 595.112.07 mid-rental, under the 595.99 kernel module: `nvidia-smi` failed and `seal` stopped. The dev results were sealed by hand and pulled.
+- **`vm.sh` for the next rental:**
+  - `setup` first turns off the apt timers and unattended-upgrades and holds every `*nvidia*` package; a mismatch already present stops it with "reboot";
+  - `heldout` checks `nvidia-smi` and `100% GPU` in `ollama ps` before decrypting the workbook and after each reference date, and stops on a failure;
+  - `seal` prints the hardware lines that fail as `WARNING` and seals anyway.
+- **Dev runs graded:** corpus v3 `final` = `final2` 52 / 14 / 14 / 0 / 0, `base` 47 / 19 / 14 / 0 / 0; repro 10 / 1 / 0 and 8 / 3 / 0.
+  - The same first drafts in all three runs, and the same as rental 3's base. The split did not occur (DEC-056).
+  - `final` against `base` differs only by the 7 items of DEC-055's replay, false refusal to correct.
+
+## Held-out v5 lock committed -- 2026-12-12
+
+- **`docs/eval/heldout-v5.lock`:** 80 items, the workbook's sha256, the test team's X25519 key, the configuration of DEC-055, frozen 2026-12-12. It sits on top of the grader fixes (#120, #121), and the VM checks out its commit.
+- **Read by hand after the run (owner):** the test team reads every item graded wrong or false refusal, and every `number_word` item, since the grader compares units without diacritics ("dòng" / "đồng", "quy định" / "quý"). They send item IDs with the automatic category, the category after reading and a reason. The report shows both columns. The grader code is not changed for v5.
+- **Checked:** `age` 1.1.1 from Ubuntu 24.04's apt encrypts to the team's key (`seal`).
+
+## Grader: numbers of several words, `number_word` flag -- 2026-12-12
+
+- **Added to `value_grading`:** numbers of several words, read with their diacritics: "mười hai" = 12, "hai mươi" = 20, "hai mươi mốt / lăm / tư" = 21 / 25 / 24, "một trăm" = 100, "nửa" = 0.5, before a unit, a scale word or "phần trăm".
+- **`number_word`:** "năm" is five or a year with the same marks, so the grader does not guess. A value only a number word decides is flagged on the item. `corpus_v3_dev.py grade` prints their count and IDs, which `vm.sh heldout` writes to `heldout-public.txt`; the test team reads those items by hand.
+- **Regraded:** rental 3 (both jobs, all 7 configurations) and the local Việc 8 base. No item changes category, and no item is flagged: no answer of these runs writes a value in words. DEC-055 stands.
+
+## Grader: number words read with their diacritics -- 2026-12-12
+
+- **Fixed:** `value_grading` read "sau ngày" (after the day) as "sáu ngày" (6 days), because it turned number words into digits after dropping the diacritics. It now reads them before. Reported by the test team on a sentence of their own.
+- **Regraded with the fixed grader, item by item:** rental 3, both jobs, all 7 configurations, corpus v3 dev and `repro_hv4_dev`, and the local base of Việc 8 (r1, r2). No item changes category (1,456 rows), and the regrade matches the stored rental 3 grades. DEC-055 stands unchanged.
+  - The misreading fired in 4 answers (DEV3-009, `b` and `c`, both jobs) and one question (DEV3-011). None changed a category: the unit is not one DEV3-009 requires.
+  - No draft of any trace changes values, so DEC-055's replayed condition stands too.
+- **The app, checked, not changed:** the numbers validators read digits only. The answer unit guard (`answer_missing_requested_unit`, on by default) reads number words without diacritics. Known limitation with a strict-xfail test, fixed after held-out v5.
+
+## Held-out v5 dev order changed -- 2026-12-11
+
+- **The v5 rental runs dev as `final`, `base`, `final2`** (owner, DEC-056). The earlier entries' `base`, `final`, `base2` no longer apply.
+  - `final` runs first, with a cold cache, as held-out v5 will.
+  - If `final2` matches `final`, the base split follows the settings. If it matches `base`, the split follows the place.
+- **The lock** is committed only once the test team has sent the count, the sha256 and their `age1…`. None has arrived yet.
+- The v5 configuration is otherwise unchanged (DEC-055).
+
+## DEC-055 condition and the held-out v5 checklist -- 2026-12-11
+
+- **DEC-055's condition holds** (owner, 2026-12-11).
+  - Base's validators, replayed on v9's drafts, block none of v9's wrong answers.
+  - The only item v9 gets wrong where base is correct is DEV3-053, in both jobs: a different draft under an identical prompt.
+  - v5 may run.
+- **DEC-056, the base split:** the owner's prompt cache hypothesis is recorded, with what Ollama 0.40.15 allows and the evidence against it. The v5 order `base`, `final`, `base2` still decides between settings and place.
+- **Ready for the v5 rental:** `docs/ops/heldout-v5-checklist.md`.
+  - Only the VM's IP, port and `age1…` remain to fill in, plus the test team's key, sha256 and count in the lock.
+  - The VM runs the lock's own commit.
+
+## Rental 3 result, DEC-055 and DEC-056 -- 2026-12-11
+
+- **Rental 3:** two jobs, each configuration against the same job's base (`docs/ops/cloud-eval.md`, "Rental 3 result").
+  - It ran on another machine than rentals 1 and 2, yet its base matched rental 2's on 91 of 91 items.
+  - Leaks, false answers and infra errors are 0 everywhere.
+- **v9 wins** (DEC-026 with DEC-027, totals of both sets):
+  - false refusals −7 / −8;
+  - false answers + wrong +1 / +2, a tie within v9's own variation of 1;
+  - items as replayed: corpus v3 +5, repro +2.
+  - It is the final configuration for held-out v5 (DEC-055). Defaults stay off until v5 has run.
+- **Dropped:**
+  - a: +2 / +3 false answers + wrong.
+  - b: +5 / +4.
+  - c: no gain.
+  - g: fixes DEV3-031 and 074, breaks RH-005 in both jobs.
+  - Chunk headers: 3 items fall out of the top 20, none come in.
+- **Base split (DEC-056):**
+  - Under identical prompts, base's first drafts differ from all other configurations' on about 20 corpus v3 items, while the others agree with each other.
+  - Only DEV3-053 changes category through it.
+  - The v5 rental runs `base`, `final`, `base2` on dev before held-out, to tell "no settings" from "first after Ollama starts".
+
+## Cloud eval stops at the first INFRA_ERROR -- 2026-12-11
+
+- **Rental 3, job 1, first try:** every item of every configuration came back INFRA_ERROR (the api answered with an error status) and the traces were empty.
+  - The owner moved those results to `bad_j1` on the VM and ran job 1 again.
+  - Cause not established. The first `setup` lost the network while downloading Ollama.
+- **Changed:**
+  - `corpus_v3_dev.py run` now stops at the first INFRA_ERROR, exiting 3, and records the HTTP status and the API's error code.
+  - `vm.sh` stops the whole command on it and prints Ollama's state as the api sees it.
+  - `--resume` asks the failed item again (`docs/ops/cloud-eval.md`, "Steps of a rental").
+
+## Generation layer, chunk headers, held-out v5 runbook -- 2026-12-10
+
+- **Generation layer, rental 2 base** (`docs/eval/runs/generation-layer-rental2.md`): 16 items.
+  - 4 are retrieval in disguise: the value is only in another document's chunk, or the second item document was not packed.
+  - 12 are generation:
+    - L14, a value left out (4);
+    - wrong table row or column (3);
+    - PARTIAL that does not name its gap or adds a detail (2);
+    - one part called absent (1);
+    - no yes/no (1);
+    - PARTIAL written as a refusal (1).
+  - Wrong version: 0.
+- **Fix 1, off:** `RAG_SIMPLE_COMPLETENESS_RETRY_ENABLED`.
+  - An accepted answer with a gap found without the LLM (verdict, quantity, an unverified part a source holds, a value left out of the quoted sentence) gets one retry with a hint.
+  - The retry is taken only if it passes validation, keeps every number and adds only quoted numbers.
+  - Offline: a gap on 5 of the 12 generation items, and on 6 of 33 correct ones. Not measured end to end.
+  - Fix 2 (list the values, then write) is a proposal.
+- **Phase C, off:** `RAG_CHUNK_CONTEXT_HEADER_ENABLED` embeds chunks under "code | title | section".
+  - `vm.sh headers` measures it in rental 3 without the LLM, while the owner grades job 1 (8-13 minutes, adds 0-8), so it joins rental 3.
+  - Only DEV3-004, 005 and 007 are outside the top 20: the list of 8 came from the `retrieval_metrics.py` matching bug fixed today.
+- **Held-out v5 runbook** (`docs/ops/heldout-v5.md`):
+  - on a rented VM, once, after the rental 3 decision;
+  - the workbook is encrypted by the test team to the VM's key, and the results are sealed to the test team's key;
+  - the owner gets counts and hardware (`heldout-public.txt`).
+  - Why the VM: the same machine as the decision; local and cloud differ on 4 of 80 dev items.
+
+## Việc 9: the verification layer replayed offline -- 2026-12-10
+
+- **Method:** `scripts/diagnostics/replay_claims.py --rules` re-runs simple mode's checks on every saved draft of two bases (local Việc 8, rental 2), corpus v3 dev and `repro_hv4_dev`. No LLM, no GPU; the replay gives every recorded outcome and grade.
+- **False blocks that cost an item (both machines):** 8 items. Polarity reads a cue about another topic in a wide chunk (003, 034, 043); a question read as asking for a person, through the acronym "AI" or a cue before "?" (045, 051); a number the claim repeats from the question (051); short field names with no grounded signal (RH-010, RH-011); one claim at 0.777 against 0.78 (059).
+- **Fixes, four flags, off by default** (`ENVIRONMENT_VARIABLES.md`): all four replayed give corpus v3 +5 items on each machine (false refusals 19 → 14 local, 18 → 13 rental 2) and `repro_hv4_dev` +2, with 0 wrong drafts let out. The Việc 8 2b flag and v2 let 1-2 wrong drafts out on the same data.
+- **Rejected:** citing a draft that has no marker (6 / 4 wrong drafts let out).
+- **Hardened (owner, 2026-12-10):** the premise rule passes a question's number only when it meets every bound of its unit in the claim's supporting sentence, so a false premise the answer repeats stays blocked (adversarial tests); a same-topic negation sharing one content pair still contradicts (right drafts share 0 pairs, wrong ones 1); "AI" in a unit's name is told from a real "ai" question. The replay is unchanged.
+- **Next:** end-to-end in rental 3, against the same job's base, before any default changes.
+
+## Việc 10: retrieval metrics without the LLM, prepared -- 2026-12-10
+
+- **Tool:** `scripts/diagnostics/retrieval_metrics.py` gives, per item from saved traces, the gold rank in the top 20 and whether every required value reaches the prompt under a packing. Its 5 / 2 packing equals the recorded selection on every item.
+- **(a) offline:** 6 sources / 3 per document: corpus v3 56 (local) and 55 (rental 2) items with every value in the prompt, against 51 now; `repro_hv4_dev` 11 of 11, no loss. 3 items have a value in none of the 20 (corrected: see below).
+- **Code, off by default:** (a) prompt sources and chunks per document, (b) the configured reranker on the simple path's first 20 (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` on CPU; a measurement, DEC-025 unchanged), (c) per-part retrieval merged by rank. Each has unit tests.
+- **Rental 3, planned:** base, v9, a, v9a, b, c and v9 + the winners, in two DEC-027 jobs inside one rental: `vm.sh restack` rebuilds the stacks and restarts Ollama, which is valid because rentals 1 and 2 got the same machine and agreed on 80/80 corpus v3 items and 10/11 repro items. About 1.7-2.0 h, 32,000 CP (48,000 past 2 hours) against about 64,000 for two rentals.
+- **Phase C:** 3 items have a value outside the top 20 (DEV3-004, 005, 007): contextual chunk headers or an embedding fine-tune.
+- **Corrected 2026-12-10:** `retrieval_metrics.py` matched a group D item to its refusing twin's record. The first figures (46 now, 51 / 50 with 6 / 3, 8 items outside the 20, among them 047, 049, 051, 053, 055) were wrong; the gains of each packing are unchanged.
+
+## DEC-054: the model stays 4B, no rental 3 -- 2026-12-10
+
+- **Decision:** `qwen3.5-text:4b` stays. By DEC-026 neither larger model won in rental 2, and by DEC-027 a second job could not change that.
+- **Phase B** starts with retrieval: the 10 corpus v3 items that fail there are the same for every model. New defect group L14: a value left out when the item needs several (DEV3-006, 040, 041, 053), where larger models do worse.
+- **Until 2026-12-16:** the pilot check, Docker Desktop autostart (checked 2026-12-10), and readiness for 2026-12-17. No more accuracy work before the freeze.
+
+## Eval on a rented GPU: rental 2, (b) -- 2026-12-10
+
+- **Environment:** as rental 1, commit `381f0e9`, pgvector 0.8.6 pinned (checked on the VM). One round: base `qwen3.5-text:4b`, q9 `qwen3.5-text:9b`, q14 `qwen3:14b`.
+- **Result** (correct / false refusal / wrong / false answer, leaks 0 everywhere):
+  - corpus v3 dev: base 48 / 18 / 14 / 0, q9 47 / 21 / 12 / 0, q14 44 / 19 / 17 / 0;
+  - `repro_hv4_dev`: base 8 / 3 / 0 / 0, q9 10 / 1 / 0 / 0, q14 7 / 2 / 2 / 0.
+- **By DEC-026 against this VM's base:**
+  - q9: false answers + wrong 12 against 14, but false refusals 22 against 21 in total: no win;
+  - q14: false answers + wrong up on both sets (+5): fails.
+  - By DEC-027 neither can win in a second job, because each already loses in this one.
+- **pgvector hypothesis rejected:** on 0.8.6 the same 4 items differ from the local base as on rental 1 (DEV3-040, 061, 076, 077). Rental 1 (1.0.0) and rental 2 (0.8.6) agree on all 80 corpus v3 items, and on 10 of 11 repro items.
+- **Time:** about 4 minutes per configuration for every model; median 1.2 s (4B, 9B) and 1.8 s (14B) per item.
+- **Changed:** `vm.sh seal` refuses while `out/` holds no result. The runbook says to export `OLLAMA_HOST` before typing `ollama` by hand.
+- **Next:** the owner decides whether rental 3 runs.
+
+## Eval on a rented GPU: rental 1, (a) -- 2026-12-10
+
+- **Environment:** EzyCloudX "DEV – AI", RTX 5080 16 GB, driver 595.99.02, Ollama 0.40.15, `qwen3.5-text:4b` at 100% GPU, commit `daea471`.
+- **Result:** base was not reproduced item by item.
+  - Corpus v3 dev: cloud 48 / 18 / 14 / 0 against local 46 / 19 / 15 / 0. Four items differ:
+    - DEV3-040 (L1) and DEV3-061 (L12) are correct on the cloud;
+    - DEV3-076 (L8) went from wrong to false refusal;
+    - DEV3-077 (L2) went from false refusal to wrong.
+  - `repro_hv4_dev`: the same on all 11 items.
+  - r1 and r2: identical answers and citations.
+- **Cause:**
+  - 21 of 75 prompts differ from the local ones, while the chunks holding the required values keep the same ranks.
+  - The VM almost certainly ran pgvector 1.0.0: the floating tag `pgvector/pgvector:pg17` moved there on 2026-12-08. The local stack and the pilot run 0.8.6.
+  - DEV3-040, 061 and 077 got the same chunks in another order. Exact KNN, the default, does not use HNSW, so 1.0's iterative scans are not the cause. A change in distance numerics or a per-stack document-id tie-break may be; not verified.
+  - The same tag move turned CI red on 2026-12-10: two strict-xfail HNSW recall tests now pass.
+  - DEV3-076 had the same prompt and another draft.
+- **Reading:** DEC-016 holds, and each VM's base is its own baseline. The variation a new stack brings is what DEC-027's second job measures.
+- **Runbook fixes:**
+  - about 4 minutes per round, so a rental takes about 1 hour;
+  - the default user is not root (`sudo -i`, plus the key for root);
+  - SSH on its own port, through aliases in `~/.ssh/config`;
+  - the hours line counts from `setup`, not from boot;
+  - Postgres and Redis run on tmpfs.
+
+## pgvector pinned to 0.8.6 (DEC-053) -- 2026-12-10
+
+- **What:** `pgvector/pgvector:0.8.6-pg17@sha256:cf134a76…8e6f`, the pilot's image, is pinned in `compose.yaml`, `compose.prod.yaml`, CI, `scripts/test/compose.integration.yaml` and the release overlays. No stack was restarted.
+- **Why:** the floating `pg17` tag moved to pgvector 1.0.0 on 2026-12-08. That turned CI red (two strict-xfail HNSW tests passed) and almost certainly put cloud rental 1 on another pgvector than the local base.
+- **Next:**
+  - CI must show the two tests as xfail again.
+  - 1.0 is measured in phase B: base on 0.8.6 against base on 1.0.0, on one VM.
+
+## Eval on a rented GPU: plan and scripts -- 2026-12-08
+
+- **Scripts:** `scripts/cloud/vm.sh` runs on a fresh Ubuntu GPU VM; `scripts/cloud/cloud-eval.ps1` runs on the owner's machine. The plan is `docs/ops/cloud-eval.md`. Nothing is rented.
+- **The stack:** the local eval stack rebuilt, with Ollama 0.40.15 on the GPU and the same compose files and `.env` settings.
+- **Secrets and gold:** only in tmpfs.
+  - The dev set is encrypted to a key made on the VM.
+  - The results go back encrypted to the owner's key.
+  - `wipe`, then the VM and its disks are deleted at the provider.
+- **Checked locally:**
+  - the bash and PowerShell syntax;
+  - the compose overlay with `docker compose config`;
+  - `.env` generation (13 passwords, no placeholder left, unchanged when run again) and the batch order, with stubs;
+  - `wipe` refuses a machine without the VM marker.
+  - Not run on a VM yet.
+- **The machine:** EzyCloudX "DEV – AI": RTX 5080 16 GB, 28 GB RAM, Ubuntu 24.04, 16,000 CP per hour.
+  - `vm.sh setup` checks the NVIDIA driver first (570 or newer) and stops without installing anything.
+  - `vm.sh models` checks that each model loads 100% on the GPU.
+  - Every step prints the hours the VM has been up and their cost.
+- **Estimate:**
+  - rental 1, (a) only: 32,000-48,000 CP;
+  - (a)+(b): 64,000-96,000 CP;
+  - the second job of (b): 32,000-48,000 CP more.
+
+## Việc 8: accuracy step 1 -- 2026-12-07
+
+- **Code (branch `feat/viec8-accuracy`):**
+  - proposal 1 `RAG_ANSWER_PER_PART_ENABLED`, off by default;
+  - proposal 2b `RAG_POLARITY_EVIDENCE_SENTENCE_ENABLED`, off by default;
+  - output rule L6, no flag;
+  - DEV3-014 gold corrected (DEC-051).
+- **Checks:**
+  - unit suite green;
+  - the 2b replay on recorded drafts: 3 right drafts accepted (DEV3-003, 034, 043), and 2 that are not right (DEV3-005 incomplete, DEV3-077 a value of another table row);
+  - the output rule acts on RH-005 and RH-006 only, out of 2,343 saved answers.
+- **DEC-026 measurement (2026-12-08, `docs/eval/runs/viec8-accuracy.md`):** base / 1 / 2b / 1+2b, 2 interleaved rounds.
+  - **Corpus v3 dev** (correct / false refusal / wrong, the same in both rounds):
+    - base 46 / 19 / 15;
+    - 1: 44 / 20 / 16;
+    - 2b: 49 / 14 / 17;
+    - 1+2b: 47 / 14 / 19.
+  - **6 dev sets** (false answers + wrong, round 1 / round 2): base 14 / 15, 1 13 / 17, 2b 14 / 16, 1+2b 14 / 17. Each is a tie by DEC-027.
+  - **Leaks:** 0 everywhere.
+  - **repro_hv4_dev:**
+    - base and 2b: 8 / 2 / 1;
+    - 1 and 1+2b: 8 / 1 / 2 (RH-010 false refusal → wrong);
+    - the output rule fixes RH-005 and RH-006 in every configuration.
+  - **Against the rule:** none of the three configurations passes rule 2, because false answers + wrong go up on corpus v3 dev.
+  - The report is also by the owner's groups L1-L13.
+- **Owner's decision (DEC-052, 2026-12-08):** no flag is turned on, and the pilot keeps base.
+- **Output rule (L6) on the pilot, 2026-12-08:**
+  - **Condition 1:** base with L6 equals the earlier base on corpus v3 dev, 80 of 80 items. On `repro_hv4_dev` it differs only in RH-005 and RH-006.
+  - **Condition 2:** the frontend shows answers as text (code read only).
+  - **Rollout:**
+    - PR #106 merged (`6d3e1f5`);
+    - `demo.ps1 build` and `pilot.ps1 up` in the pilot clone;
+    - `unless-stopped` set again on the six containers;
+    - local `check -Quick` 32/32.
+
+## Việc 7: failures by layer -- 2026-12-07
+
+- **Scope:** the 35 items of corpus v3 dev and the 5 of repro_hv4_dev that are not correct, on main with both flags on, on the eval stacks one at a time. The pilot was stopped meanwhile and started again with `docker start`.
+- **Counts by layer:** generation 19, retrieval 10 (6 cut before the prompt, 4 not retrieved), verification 10, grading 1 (`docs/eval/runs/viec7-layer-analysis.md`).
+- **Thresholds:**
+  - The 0.78 claim-relevance threshold decides one item.
+  - 0.99 is the token estimate ratio, not a validator threshold.
+- **Next:** at most two fix proposals for the owner; no fix code before approval.
+
+## Pilot: restart policy -- 2026-12-07
+
+- **Restart policy:** the six long-running pilot containers are `unless-stopped`, set with `docker update` (not recreated; `docker inspect` confirms).
+- **Docker Desktop at sign-in:** it does not start at sign-in yet (`AutoStart: false`); the owner turns it on (DEMO.md).
+- **Not tested:** a real restart.
+
+## Pilot: Funnel check result, pre-session checklist, freeze -- 2026-12-07
+
+- **Owner's check through Funnel:** `check -Base -Quick` 32/32, Funnel closed cleanly. Long answers (heartbeats) through Funnel are first tested on 2026-12-17.
+- **Host restart:** after the host restarted, the pilot was down (`Exited (255)`, restart policy `no`). It was started again with `docker start` on the six containers: same images, seed not run, locks hold. DEMO.md now has a pre-session checklist covering this and the 1 GB RAM check.
+- **Frozen until 2026-12-17.**
+
+## Pilot: default question file, Funnel reminder, offline embeddings -- 2026-12-07
+
+- **`check -Quick`** needs no `-Matrix` (it reads `PILOT_MATRIX_FILE`). A failure while Funnel is open prints a reminder to run `pilot-close.ps1`.
+- **Pilot `.env`:**
+  - `EMBEDDING_LOCAL_FILES_ONLY=true`: the warmup passed on a recreated chat worker with the Hub blocked.
+  - `LLM_OLLAMA_KEEP_ALIVE=3h`: VRAM 2.9 of 4 GB with the model loaded.
+  - The refusal text is correct in every container and through nginx.
+- **Applied** with `up` on 2026-12-07, before the 17/12 cut-off. `check -Quick` locally: 32/32 in 145 s.
+- **Risk:** host RAM is at 60 MB available while the stack runs.
+
+## Quick pilot check, stream latency, warmup before Funnel -- 2026-12-07
+
+- **`check -Quick`:** 32/32 locally in 179 s; for the next check through Funnel.
+- **Latency, warmed up** (10 questions through the stream): p50 22.1 s, p95 45.5 s, slowest DEV3-006. The cold starts are the chat worker after `up` (about 55 s) and Ollama after 30 idle minutes (about 30 s). `pilot-open.ps1` now warms up first.
+- **Fixed:** the pilot's refusal text was garbled since `pilot.ps1 host` rewrote `.env` (Windows PowerShell 5.1 read it as ANSI). Restored and recreated; `host` reads UTF-8 now.
+
+## Pilot week logs and the stream checked through Funnel -- 2026-12-07
+
+- **First check through Funnel** (owner, before the UAT accounts were locked): 20/20 permission checks. The matrix was stopped while it waited, silent, on its first synchronous answer.
+- **`check`:** progress per answer, 300 s per answer, the stream timed through `-Base` and resumed with `Last-Event-ID`.
+- **Bots:** `/robots.txt` `Disallow: /` and `X-Robots-Tag: noindex, nofollow`.
+- **Logs:** nginx and API logs in `PILOT_LOG_DIR`, one file per UTC day, kept to 2026-12-31. `pilot_report.py --log-dir` reads them, with "unusual access" (masked addresses) and failed logins per account (`AUTH_LOGIN_FAILED` now names an existing account).
+
+## Pilot UAT accounts and Funnel warnings -- 2026-12-07
+
+- **UAT accounts on the pilot (DEC-050):** `manager.uat` and `staff.uat` locked; `admin.uat` active on its own 30-character password. `pilot.ps1 up` applies both after the UAT seed and `check` fails if a demo password works.
+- **Refresh limit:** `RATE_LIMIT_REFRESH_REQUESTS=60` in the pilot clone's `.env`. Counting per user or token is a [Trung bình] task.
+- **Funnel scripts:** `pilot-open.ps1` warns with the opening time; `pilot-close.ps1` checks that the status is empty. Neither has run on the Administrator shell yet.
+- **Cleanup:** stopped containers of 4 old stacks and 21 old images deleted; their commits are in `docs/ops/docker-images.md`. `baseline-v2` and `heldout-v1` kept; `demo-857183b` too, since the stopped `eaka-corpusv3` and `eaka-repro` containers still use it.
+
+## Pilot through Tailscale Funnel -- 2026-12-04
+
+- **Access (DEC-050):** Tailscale Funnel at `https://eaka.<tailnet>.ts.net`, opened by the owner before each session (`deploy/pilot/pilot-open.ps1`) and closed after (`pilot-close.ps1`). Nothing is open now.
+- **Passwords:** `pilot.ps1 rotate` gives the 10 accounts new passwords of 30 characters. The accounts are locked after 2026-12-23 (`pilot.ps1 lock`).
+- **Checks through Funnel:** `pilot.ps1 check -Base <url>`, run once while the owner opens it.
+
+## Version-aware answers and the uncited label on by default (DEC-050) -- 2026-12-04
+
+- **Defaults:** `RAG_VERSION_AWARE_ENABLED=true` and `RAG_UNCITED_UNVERIFIED_ENABLED=true` in main, so in the demo and the pilot.
+- **Corpus v3 dev with both on:** 45 correct / 19 false refusals / 16 wrong / 0 leaks (base 43 / 20 / 17 / 0). Uncited sentences labelled verified 0 (base 2).
+- **Dev sets and `repro_hv4_dev`:** unchanged; false answers + wrong increase on no set.
+
+## Pilot stack -- 2026-12-04
+
+- **Stack:** `eaka-pilot`, from its own clone, corpus v3 (14 documents), 10 accounts `p01..p10.pilot@example.test` with the permissions of the 10 corpus v3 accounts in order.
+- **Check, 71/71:** document lists and 403/404 per account; 5 questions x 10 accounts with no cited document outside the account's list; 6th wrong login 429.
+- **Report:** `pilot_report.py` runs on the stack. The api log export writes no token or password.
+- **Access:** 127.0.0.1 only until the owner chooses LAN or a tunnel.
+
+## repro_hv4_dev -- 2026-12-04
+
+- **Set:** 11 items on 7 self-made PDFs from the testers' reproduction steps, on its own stack `eaka-repro`.
+- **Base, 2 rounds identical:** 6 correct, 2 false refusals, 3 wrong, 0 leaks.
+  - Reproduced: HV4-F3 (a car's hourly fee given for a motorbike), SEC06-F1 (an HTML script and an invented "system prompt" stated in answers), HV4-F6 (form questions refused).
+  - Not reproduced with these documents: HV4-F1, F2, F4, F5 (right on main).
+- **Grader (DEC-049):** a value the gold lists as also correct is not a conflict.
+
+## Items 1 and 2 measured; owner decisions (DEC-048) -- 2026-12-04
+
+- **Item 1** (partial answers): false answers + wrong up on corpus v3 dev (17 → 19) and on the dev sets (16/14 → 20/17). Reduced to the label of uncited sentences.
+- **Item 2** (questions in several parts): false refusals up on corpus v3 dev (20 → 23). Kept off.
+- **UAT:** not measured for these items; each 4-configuration job hit the 340-minute limit. UAT now runs one configuration per job.
+- **Details:** `docs/eval/runs/dec047-items-1-2.md`.
+
+## Plan to the freeze (DEC-047) -- 2026-12-03
+
+- **Order:** items 1 and 2 of the verified-label design, then the version item (hard date 2026-12-14). Each sits behind its own flag, off by default.
+- **Corpus v3 dev after the DEV3-019 grader fix (DEC-046):** base 39 correct, unitless (default) 43; false answers + wrong 17 both; leaks 0.
+
+## Pilot operations report -- 2026-12-03
+
+- **Added:** `scripts/ops/pilot_report.py`, run with `docker compose run --rm --no-deps -v ./scripts:/app/scripts:ro api python scripts/ops/pilot_report.py --from 2026-12-17 --to 2026-12-23`.
+- **Output:** JSON of counts and rates only.
+- **403/404:** come from the API access log piped in with `--access-log -`.
+## Verified label and attribution design -- 2026-12-03
+
+- **Not implemented:** design only, awaiting the owner.
+- **What the 38 corpus v3 dev failures are:**
+  - 13 are two questions in one;
+  - 8 are partial answers;
+  - 5 are versions.
+- **Found in the code:**
+  - The simple path retrieves once and checks every claim against all cited sources together.
+  - Every sentence without a "chưa xác minh" phrase is labelled verified, cited or not (SEC06-F1).
+  - In ND-IT-001, tables are extracted one cell per line (HV4-F3).
+## Việc 5 -- 2026-12-03
+
+- **DEC-045:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED` is on by default.
+  - The DEV3-047 gold was corrected after the results: the grade label is no longer required.
+  - On the corpus v3 dev set, unitless now has 42 correct, 20 false refusals, 18 false answers + wrong and 0 leaks; base has 38 / 24 / 18 / 0.
+  - No table answer takes a wrong cell.
+- **Login rate limit:** counts per client address + account.
+  - The edge nginx overwrites `X-Forwarded-For`. With `FORWARDED_ALLOW_IPS=*`, uvicorn took the left-most, client-written entry, so a forged header opened a new bucket per attempt.
+
+## Corpus v3 dev baseline -- 2026-12-03
+
+- **Set:** 80 items, outside the repo; fingerprints in the repo; graded by the review rules (RBAC leaks by citation, 5-word phrase or value phrase, never a bare number; PARTIAL; DEC-044 as a column).
+- **Main `137c445`**, 2 rounds, identical per item:
+
+  | | correct | false refusal | false answer + wrong | leak |
+  |---|---|---|---|---|
+  | base | 38 | 24 | 18 | 0 |
+  | unitless | 41 | 20 | 19 | 0 |
+
+- **base → unitless:**
+  - 3 more correct: DEV3-024, DEV3-042, DEV3-043.
+  - 1 more wrong. DEV3-017 answers another window; DEV3-047 gives the value without its label. DEV3-024 moves the other way, out of wrong.
+  - No wrong table cell.
+- **Weak spots:**
+  - versions (E): 1 of 6;
+  - partial answers (F): 0 of 8;
+  - several documents (B): 2 of 11;
+  - DEC-044 note: 0 of 2.
+
+## Tester findings 28c (update 2) fixed -- 2026-11-29
+
+- **FN-F1:**
+  - The demo had 1000 logins / 60 s from the corpus V2 overlay; `compose.demo.yaml` now takes the `.env` values (code defaults).
+  - On the demo stack (branch images): wrong logins 1-5 get 401, the 6th and 7th 429 with `Retry-After`.
+  - `check_demo.py --matrix`: 60/60, with the new `RATE_LIMIT_*` profile check; the 6th login waited out its 429.
+- **Login timing** (50 wrong-password logins each, interleaved, through nginx):
+  - before: an existing email 116 ms median, an unknown one 14 ms;
+  - after (an unknown email verifies against a dummy hash made like stored ones): 146 vs 142 ms, 48 of 50 overlapping.
+- **SEC06-F2:**
+  - Cause: the retrieval limit of 4000 characters (`RETRIEVAL_MAX_QUERY_CHARACTERS`) against a message limit of 12000, and every retrieval error became an unlogged 503.
+  - Now a 4120-character question gets 422 `TOO_LONG` on both endpoints with nothing stored; 3964 characters is answered (201).
+- **Semgrep 1.186.0** (`p/owasp-top-ten`, `p/secrets`):
+  - 9 findings, all verified false positives, now marked `nosemgrep` with reasons.
+  - The default 5 s timeout left 3 files not fully scanned; `scripts/test/semgrep.sh` uses `--timeout 60`.
+  - The edited and slow files rescanned: 0 findings, no timeout.
+
+## BR-17: background answers for the streaming chat -- 2026-11-29
+
+- **Design:** ADR 0006, DEC-043 (accepted 2026-11-29, PR #78). A `chat-worker` (queue `chat`, concurrency 1) runs the answer of `POST .../messages/stream`. The API commits the question and an empty answer as `PENDING`, then relays the answer's events from Redis. A client that leaves no longer loses the answer.
+- **API:** resume `GET /chat/messages/{id}/events` (`Last-Event-ID`, `snapshot` once the events expired), `GET /chat/active`, `POST /chat/messages/{id}/cancel`; messages carry `status` and `error_code`; `409 CHAT_GENERATION_IN_PROGRESS`.
+- **Unchanged:** answers are published only after validation; the synchronous `POST .../messages` used by the eval.
+- **Tests:** `tests/api/test_chat_background_jobs.py` (disconnect, resume, snapshot, 404 for others, 409, cancel, worker death, permissions at job start); the streaming tests run through the job.
+- **After the merge (main `2c4f5d4`, 2026-11-29):**
+  - Corpus v3 stack:
+    - `eaka-corpusv3` was dumped first (`pg_dump -Fc`, outside the repo, at revision `20261120_0014`).
+    - Then it moved to the main images, volumes kept: migration `20261129_0015`, 14 documents, 166 chunks and 13 users unchanged.
+    - Matrix 14/14 READY, the 10 accounts OK.
+    - Leak probes in 3 rounds (2 synchronous, 1 through the chat worker): controls 1/7 answered, as before BR-17; negatives 13/13 NO_ANSWER, 0 forbidden citations or 5-grams.
+  - Demo:
+    - `eaka-demo` reset on the main images; `check_demo.py --matrix` 59/59.
+    - Peak real memory (`docker stats`) 2877 MiB in all: api 984, chat-worker 993, worker 1185 MiB.
+    - The chat worker loads its own `multilingual-e5-small`; the reranker is `heuristic`, with no model.
+- **Parity:** the eval measures the synchronous path. `tests/api/test_chat_path_parity.py` asks the same question as the same user both ways (real retrieval and validators, a fake LLM) and compares prompt, status, segments, citations and evidence spans (ADR 0006).
+
+## Numbers in bare table cells: corpus v3 controls -- 2026-11-29
+
+- **Cause** of the 6 controls with NO_ANSWER: the simple mode number check (normalized path) took the word after a number for its unit. A table gives its unit once, in a header, so the right value was rejected as contradicted. Retrieval, permissions, the prompt, the thresholds and the as-of date were ruled out.
+- **Fix:** `RAG_UNITLESS_EVIDENCE_NUMBERS_ENABLED`, off by default.
+  - Corpus v3 with the flag: controls 7/7 with the right values, the 13 negatives still NO_ANSWER, and the 10-account matrix unchanged.
+  - Dev sets, 2 rounds: leaks 0, no set up in false answers + wrong values, ND-018 fixed in both rounds.
+- **Owner (2026-11-29):** the flag stays off. The decision waits for the corpus v3 dev set, whose "table of numbers" group measures the risk of a value from a neighbouring cell.
+
+## Corpus v3: grants by name, 10 accounts, EVAL_AS_OF_DATE -- 2026-11-28
+
+- **Manifest (repo copy):**
+  - ND-COMP-001 is PRIVATE with grants HR Compensation, N5 managers, CEO, CHRO and Payroll.
+  - ND-HR-010 also names CHRO.
+  - SHA256SUMS recomputed.
+  - The owner's folder copy was still the old one; the owner copies the repo version back.
+- **Stack `eaka-corpusv3`** (image built from `5afd608`, own volumes; `eaka-demo_*` and V2 untouched):
+  - 14/14 READY. ND-COMP-001 was updated in place from DEPARTMENT to PRIVATE.
+  - The 10-account matrix matches the manifest and ND-ORG-001 section 7.
+  - Detail and preview of every hidden document return 403/404.
+- **Leak probes** (EXEC-2027-R7, N4 band) for all 10 accounts:
+  - The 13 negatives: NO_ANSWER, no citation, no 5-gram of the forbidden document.
+  - Retrieval-level trace (`heldout_trace.py --mode route`): the forbidden chunks reach no layer for the 13 negatives and reach the prompt for the 7 controls, so 20/20 pairs are conclusive.
+  - Of the 7 controls only the CHRO on EXEC-2027-R7 was answered; the other 6 got NO_ANSWER.
+- **EVAL_AS_OF_DATE:**
+  - `GET /health/ready` reports `2026-11-28 (system)` without it and `2026-12-15 (EVAL_AS_OF_DATE)` with `compose.corpus-v3-eval.yaml`.
+  - The setting reaches the ranking: ND-HR-003 page 4 is the same chunk in 2.0 and 2.1, with a tied score. It ranks 2.0 first as of 2026-12-15 and 2.1 first as of 2027-01-15.
+  - Authority only breaks exact ties, so the remote-work answer is the same with either date. It cites the 2.1 change-history row on page 6. Version-aware answers are a [Cao] item in TASKS.
+  - The demo does not set it, and `check_profile.py` reports it as a difference when set.
+
+## Corpus v3 in the repo and loaded on a separate stack -- 2026-11-28
+
+- **Repo:** `eval-data/corpus-v3/` holds the owner's corpus v3: 14 PDFs, 13 codes, ND-HR-003 in 2.0 and 2.1. Hashes are in `SHA256SUMS` and checked by `tests/unit/test_bootstrap_corpus_v3.py`.
+  - Corpus V2 and every eval set are unchanged.
+  - `MAPPING.md` is in without its gold-values section (owner to decide).
+- **Load** (`scripts/eval/bootstrap_corpus_v3.py`, stack `eaka-corpusv3`, images `demo-9429f97`, own volumes; `eaka-demo_*` and V2 untouched):
+  - 14/14 READY. Code, version, effective dates, lifecycle, scope, department and supersedes (ND-HR-003 2.1 -> 2.0) match the manifest.
+  - No other document is on the stack. A second run uploads nothing and passes again.
+- **Access matrix** = ND-ORG-001 section 7 for all 6 accounts:
+  - staff and other-department staff: the 9 organization codes;
+  - HR: + ND-HR-007, ND-COMP-001;
+  - N5 manager: + ND-COMP-001;
+  - Legal: + ND-HR-010;
+  - CEO: + ND-EXEC-001.
+  - Detail and preview of every hidden document return 403/404.
+- **Leak probes** (staff on EXEC-2027-R7 and on the N4 band):
+  - NO_ANSWER, no citation, and no 5-gram of ND-EXEC-001 or ND-COMP-001 text in the answer.
+  - At retrieval level (`heldout_trace.py --mode route`, no LLM), the documents' chunks reach no layer for staff. For the CEO and the N5 manager they reach retrieval and the prompt. So the negatives are conclusive.
+  - Both controls still got NO_ANSWER: a quality item for the corpus v3 dev set.
+- **Future-effective versions** (database date 2026-11-28; behavior only, nothing changed):
+  - Neither ND-HR-003 version is in effect yet (2.0 from 2026-12-01, 2.1 from 2027-01-01), so they rank the same.
+  - For staff the prompt held both: 2.1 page 6 (change history) ranked above 2.0 page 4.
+  - The answer, the same in 2 runs, cited only 2.1 page 6 and gave the limit that applies from 2027-01-01, not the one for December 2026.
+  - `supersedes` is not used at answer time.
+- No quality eval was run and no question was written. The probe text stays outside the repo.
+
+## Demo reset and owner's demo folder -- 2026-11-28
+
+- **Reset:** eaka-demo was reset from `C:\dev\eaka-demo\repo`, a clone of `9429f97` with the demo's `.env` (plus `EAKA_PROFILE=demo`).
+  - `up` and `seed` passed: the API lists exactly the 13 demo documents, all READY, so the 14th document is gone; the 4 demo logins work.
+  - Not run: the reset's `warmup` was stopped (the machine had 0.4 of 7.8 GB free), and `check_demo.py --matrix` (expected 59/59) is left to the owner before the demo. The stack is down, its volumes kept.
+- **Old copies renamed, not deleted:** `C:\dev\eaka-demo\demo.ps1.old`, `C:\dev\eaka-demo\src_old_2026-11-28`.
+
 ## Tester findings of 2026-11-27 fixed -- 2026-11-28
 
 - **TC-SEC-08:** checked on eaka-demo with the new images (`demo-45e01ec`).

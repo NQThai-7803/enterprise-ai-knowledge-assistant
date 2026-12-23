@@ -302,6 +302,36 @@ def test_failure_clears_or_sets_sanitized_error_message(
 
             assert document.status == DocumentStatus.FAILED
             assert document.error_message == "safe message with spacing"
+            assert document.error_code is None
+
+    run_async(scenario())
+
+
+def test_failure_stores_its_code_and_a_new_claim_clears_it(
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+) -> None:
+    """BR-7: the interface tells a password-protected PDF from a scan by the code."""
+
+    async def scenario() -> None:
+        async with async_session_factory_for_tests() as session:
+            uploader = await create_user(session)
+            document = await create_document(
+                session, uploader=uploader, status=DocumentStatus.PROCESSING
+            )
+            service = DocumentProcessingStatusService(session)
+
+            await service.mark_document_failed(
+                document.id, "Password-protected PDF files are not supported.", "ENCRYPTED_PDF"
+            )
+            await session.refresh(document)
+            assert (document.status, document.error_code) == (
+                DocumentStatus.FAILED,
+                "ENCRYPTED_PDF",
+            )
+
+            await service.claim_document_for_processing(document.id)
+            await session.refresh(document)
+            assert (document.status, document.error_code) == (DocumentStatus.PROCESSING, None)
 
     run_async(scenario())
 
