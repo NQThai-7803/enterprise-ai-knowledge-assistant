@@ -1,0 +1,82 @@
+name: KTPM - Kiem thu hop trang
+
+# Workflow của nhóm 01 (môn Kiểm thử phần mềm): chạy unit test hộp trắng
+# của can_view_document và can_edit_document, đo độ phủ câu lệnh và nhánh.
+on:
+  push:
+    paths:
+      - "tests/unit/kiem_thu_hop_trang/**"
+      - "app/core/permissions.py"
+      - ".github/workflows/ktpm-hop-trang.yml"
+  pull_request:
+    paths:
+      - "tests/unit/kiem_thu_hop_trang/**"
+      - "app/core/permissions.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ktpm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hop-trang:
+    name: Unit test hop trang (pytest + coverage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install dependencies (PyTorch CPU)
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e ".[dev]"
+
+      - name: Lint test code (Ruff)
+        run: |
+          set -euo pipefail
+          python -m ruff check tests/unit/kiem_thu_hop_trang
+          python -m ruff format --check tests/unit/kiem_thu_hop_trang
+
+      - name: Run white-box tests with branch coverage
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          env -u APP_ENV -u LLM_BASE_URL -u SECRET_KEY \
+            python -m coverage run --branch -m pytest tests/unit/kiem_thu_hop_trang -v \
+            --junitxml=reports/ktpm-hop-trang.xml
+          python -m coverage report -m --include=app/core/permissions.py
+          python -m coverage html --include=app/core/permissions.py -d reports/htmlcov
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Kiem thu hop trang - app/core/permissions.py"
+            echo '```'
+            python -m coverage report -m --include=app/core/permissions.py || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ktpm-hop-trang-reports
+          path: reports/
