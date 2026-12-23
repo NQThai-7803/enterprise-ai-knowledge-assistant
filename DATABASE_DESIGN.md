@@ -538,7 +538,8 @@ Chat rules:
 - `suggestions` (`JSONB`, nullable, migration `20261219_0017`, T10): on a NO_ANSWER assistant row written with `RAG_CLARIFY_SUGGESTIONS_ENABLED`, the 2-4 sections offered instead, each `{label, question, document_id, document_title}`; `NULL` otherwise. Read paths show an option only when its `document_id` passes the viewer's document permission filter at read time. Downgrade drops the column.
 - `grounding_status` (`VARCHAR(16)`, nullable, migration `20261120_0013`, BR-3): `ANSWERED` or `NO_ANSWER` on ASSISTANT rows written since that revision; `NULL` on USER rows and on older rows (no backfill). Check constraint `ck_chat_messages_grounding_status_known`. Downgrade drops the constraint and the column.
 - SYSTEM messages are internal and hidden from public Chat history.
-- USER and ASSISTANT answer pairs are persisted atomically after retrieval and LLM generation complete.
+- `POST /chat/sessions/{id}/messages` (synchronous): the USER and ASSISTANT rows, the citations and the audit events are written in one transaction after retrieval and generation complete, both rows with `status` `COMPLETED`. When generation or that transaction fails, neither row is stored.
+- `POST /chat/sessions/{id}/messages/stream` (used by the UI; BR-17, ADR 0006): the API first commits the USER row and an empty ASSISTANT row, both `PENDING`, then queues the Celery job `chat.generate_answer`. The job moves the pair to `STREAMING`, then writes the answer, the citations and `COMPLETED` onto those rows in one transaction, only while the ASSISTANT row is still `STREAMING`. Otherwise the pair ends as `FAILED` (`error_code` on the ASSISTANT row) or, when the owner stops it, `CANCELLED`.
 
 ## TASK-020 `message_citations`
 
