@@ -1,0 +1,88 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="Hinh_3_3_Ngu_canh" name="Hình 3.3 Ngữ cảnh">
+    <mxGraphModel dx="2177" dy="877" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="800" pageHeight="600" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="eaka" parent="1" style="fontFamily=Arial;html=1;fontSize=18;whiteSpace=wrap;rounded=1;arcSize=8;strokeWidth=2;fillColor=#f5f5f5;fontStyle=1;fontColor=#333333;strokeColor=#666666;" value="Hệ thống&lt;br&gt;EAKA" vertex="1">
+          <mxGeometry height="560" width="140" x="330" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="ad" parent="1" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=14;whiteSpace=wrap;strokeColor=#000000;fillColor=#FFFFFF;shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;outlineConnect=0;strokeWidth=1.5;fontStyle=1;" value="Admin" vertex="1">
+          <mxGeometry height="80" width="44" x="40" y="75" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1" edge="1" parent="1" source="ad" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=1.0;exitY=0.25;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.13393;entryDx=0;entryDy=0;entryPerimeter=0;" target="eaka" value="Người dùng, phòng ban, tài liệu&lt;br&gt;và quyền, câu hỏi, đánh giá câu trả lời">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-20" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge2" edge="1" parent="1" source="eaka" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=0.0;exitY=0.23036;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.925;entryDx=0;entryDy=0;entryPerimeter=0;" target="ad" value="Audit log, trạng thái hệ thống,&lt;br&gt;phản hồi, câu trả lời có trích dẫn">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-20" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ma" parent="1" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=14;whiteSpace=wrap;strokeColor=#000000;fillColor=#FFFFFF;shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;outlineConnect=0;strokeWidth=1.5;fontStyle=1;" value="Manager" vertex="1">
+          <mxGeometry height="80" width="44" x="40" y="260" as="geometry" />
+        </mxCell>
+        <mxCell id="edge3" edge="1" parent="1" source="ma" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=1.0;exitY=0.25;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.46429;entryDx=0;entryDy=0;entryPerimeter=0;" target="eaka" value="Tài liệu, câu hỏi,&lt;br&gt;đánh giá câu trả lời">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-20" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge4" edge="1" parent="1" source="eaka" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=0.0;exitY=0.56071;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.925;entryDx=0;entryDy=0;entryPerimeter=0;" target="ma" value="Câu trả lời có trích dẫn,&lt;br&gt;số đếm phản hồi của phòng">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-20" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="st" parent="1" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=14;whiteSpace=wrap;strokeColor=#000000;fillColor=#FFFFFF;shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;outlineConnect=0;strokeWidth=1.5;fontStyle=1;" value="Staff" vertex="1">
+          <mxGeometry height="80" width="44" x="40" y="445" as="geometry" />
+        </mxCell>
+        <mxCell id="edge5" edge="1" parent="1" source="st" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=1.0;exitY=0.25;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.79464;entryDx=0;entryDy=0;entryPerimeter=0;" target="eaka" value="Câu hỏi,&lt;br&gt;đánh giá câu trả lời">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-20" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge6" edge="1" parent="1" source="eaka" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=0.0;exitY=0.89107;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.925;entryDx=0;entryDy=0;entryPerimeter=0;" target="st" value="Câu trả lời có trích dẫn">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-11" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ol" parent="1" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=14;whiteSpace=wrap;strokeColor=#000000;fillColor=#FFFFFF;fontStyle=1;" value="Ollama&lt;br&gt;(máy chủ LLM)" vertex="1">
+          <mxGeometry height="90" width="150" x="630" y="155" as="geometry" />
+        </mxCell>
+        <mxCell id="edge7" edge="1" parent="1" source="eaka" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=1.0;exitY=0.28571;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.27778;entryDx=0;entryDy=0;entryPerimeter=0;" target="ol" value="Prompt kèm&lt;br&gt;các đoạn nguồn">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-20" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge8" edge="1" parent="1" source="ol" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=0.0;exitY=0.77778;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.36607;entryDx=0;entryDy=0;entryPerimeter=0;" target="eaka" value="Văn bản trả lời">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-11" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="web" parent="1" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=14;whiteSpace=wrap;strokeColor=#000000;fillColor=#FFFFFF;fontStyle=1;dashed=1;" value="Dịch vụ&lt;br&gt;tìm kiếm web" vertex="1">
+          <mxGeometry height="90" width="150" x="630" y="355" as="geometry" />
+        </mxCell>
+        <mxCell id="edge9" edge="1" parent="1" source="eaka" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=1.0;exitY=0.64286;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.0;entryY=0.27778;entryDx=0;entryDy=0;entryPerimeter=0;dashed=1;" target="web" value="Truy vấn">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-11" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge10" edge="1" parent="1" source="web" style="fontFamily=Arial;fontColor=#000000;html=1;fontSize=13;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#333333;endArrow=block;endFill=1;endSize=7;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=8;exitX=0.0;exitY=0.77778;exitDx=0;exitDy=0;exitPerimeter=0;entryX=1.0;entryY=0.72321;entryDx=0;entryDy=0;entryPerimeter=0;dashed=1;" target="eaka" value="Kết quả web">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-11" as="offset" />
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
