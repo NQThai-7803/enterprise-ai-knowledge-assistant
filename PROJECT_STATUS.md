@@ -1,9 +1,15 @@
 # Project Status
 
+## Main reopened, the demo pinned (DEC-066) -- 2026-12-25
+
+- **Demo:** the stack `eaka-pilot` runs `100148f` (images `demo-100148f`, checked with `docker ps` on 2026-12-25), migration head `20261219_0018`. The tag `demo-2026-12-30` marks that commit. It stays frozen through 2026-12-30 (rehearsal 2026-12-28, defence 2026-12-30); a fix for what blocks the defence branches from the tag.
+- **`main`:** open again for phase B, in this order: stuck documents and two paths without tests; questions about a document with two versions (DEC-057's first priority); questions typed without diacritics. An answer-changing change sits behind a flag, default `false`.
+- **Measurement:** on the laptop, no more rented GPUs, one stack at a time and only after the owner agrees. No dev stack, eval or GPU from 22:00 on 2026-12-27 to the end of 2026-12-30.
+
 ## T13 ready, and a freeze until it -- 2026-12-21
 
 - **Ready:** `docs/ops/t13-demo-checklist.md`, with `pilot.ps1 unlock` before the smoke test and the nine flags each container must print; a row that differs stops T13. Nothing built or started on the pilot yet.
-- **Freeze (owner):** no new feature until T13 (2026-12-26), only fixes for what blocks the demo. No change to the diacritics restorer's code before 2026-12-30.
+- **Freeze (owner):** no new feature until T13 (2026-12-26), only fixes for what blocks the demo. No change to the diacritics restorer's code before 2026-12-30. **Ended on `main` on 2026-12-25 (DEC-066);** the demo stays frozen through 2026-12-30.
 
 ## Rental 4 decided -- 2026-12-18
 

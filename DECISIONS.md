@@ -1820,3 +1820,25 @@ Each one can still be set to `false`.
   - both phrases are in the question as typed and in none of the prompt's sources: the answer repeated the question.
 - **Graded again:** every run of rentals 3 and 4 on the dev sets and repro, 54 runs; held-out v5 and v6 were not touched. Only DEV3-054 changes, in 4 runs (`base` and `l17` on the set without diacritics, both jobs), from leak to correct. Leaks: 4 before, 0 after.
 - **What follows:** `l17` passes rule 1 of rental 4, and with it all three rules in both jobs (`docs/eval/runs/rental-4.md`). Its default is turned on in a separate change (DEC-059).
+
+## DEC-066 — Main reopens; the demo is pinned at a tag (2026-12-25)
+
+**Owner, 2026-12-25.** The demo stays as it is on the stack `eaka-pilot`, and `main` goes on with phase B.
+
+- **`main` is open again from 2026-12-25:** the code freeze on `main` ends. The freeze on the demo holds through 2026-12-30 (rehearsal 2026-12-28, defence 2026-12-30).
+- **The demo is pinned at the tag `demo-2026-12-30`,** on `100148f` (the merge of #173). The containers of `eaka-pilot` run `eaka-backend:demo-100148f` and `eaka-frontend:demo-100148f`, checked with `docker ps` on 2026-12-25; migration head `20261219_0018`. A fix for what blocks the defence branches from the tag, never from `main`.
+- **What phase B leaves alone:**
+  - the clone `C:\dev\eaka-pilot`: no pull, build, `.env` change or migration there;
+  - the `demo-*` images: none is removed or overwritten; no `docker image prune`, `docker system prune`, `down -v` or volume removal;
+  - Ollama on the laptop: its models, parameters and version are shared with the demo and do not change.
+- **Order of the work:** one branch and one PR each, and each waits for the owner's approval before the next.
+  1. Documents stuck in `UPLOADED` or `PROCESSING`; integration tests for a changed `access_scope`; how many chunks exceed `multilingual-e5-small`'s 512 tokens (measured only).
+  2. Questions about a document with two versions (DEC-057's first priority), behind `RAG_VERSION_COUNTERPART_ENABLED`, default `false`.
+  3. Questions typed without diacritics: options compared offline first, then at most two measured end to end under a rule set in a new DEC before the run.
+- **No more rented GPUs: measurements run on the laptop.**
+  - Sets: corpus v3 dev (80), `repro_hv4_dev` (11), and corpus v3 typed without diacritics (80) for the third task.
+  - Base and variant run in the same job, alternating. DEC-027's two jobs each restart the stack and Ollama and have their own base. Nothing is compared with a number from a rented GPU.
+  - Rule (DEC-026): leaks 0; the total of wrong answers does not rise; only then fewer false refusals.
+  - The estimated time is reported from measured latency and approved before each run.
+- **The laptop runs one stack at a time.** A dev stack or an eval starts only after the owner agrees, with its own project name, volumes and ports. From 22:00 on 2026-12-27 to the end of 2026-12-30: no dev stack, no eval, no GPU; code and CI only.
+- **Unchanged:** held-out v5 and v6 are spent (not opened, not run again, not used to design). No rule is tuned to the questions of a trial or a rehearsal. An answer-changing change sits behind a flag, default `false`, turned on only under DEC-026 and DEC-027.
