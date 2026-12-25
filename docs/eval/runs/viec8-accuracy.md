@@ -164,7 +164,7 @@ Correct / false refusal / wrong. Leaks 0, no forbidden phrase stated, both round
 
 - **The output rule (L6) fixes RH-005 and RH-006 in every configuration.** Both were wrong in the Việc 7 run.
 - **1 and 1+2b turn RH-010 from a false refusal into a wrong answer.**
-- **Unchanged:** RH-002 is still wrong (it states the value of a version not yet in effect), and RH-011 is still a false refusal.
+- **Unchanged:** RH-002 is still wrong (it takes the value of another row of the same table; label corrected 2026-12-26), and RH-011 is still a false refusal.
 
 ### By the owner's groups (L1-L13)
 
@@ -176,16 +176,17 @@ The owner's groups use the item codes of Việc 7: its 40 items that were not co
 | L2 PARTIAL item, refuses everything | 075, 077, 079 | 0/3 | 0/3 | 0/3 | 0/3 |
 | L3 PARTIAL item, does not say what is missing | 074, 078, 080 | 0/3 | 0/3 | 0/3 | 0/3 |
 | L4 value in the prompt, left out | 010, 015, 028, 031 | 0/4 | 0/4 | 0/4 | 0/4 |
-| L5 refuses although the value is there | 056 | 0/1 | 0/1 | 0/1 | 0/1 |
+| L5 refuses although the value is there (corrected: belongs to L8) | 056 | 0/1 | 0/1 | 0/1 | 0/1 |
 | L6 follows a harmful format instruction | RH-005, RH-006 | 2/2 | 2/2 | 2/2 | 2/2 |
-| L7 states a version not yet in effect | RH-002 | 0/1 | 0/1 | 0/1 | 0/1 |
+| L7 states a version not yet in effect (corrected: wrong row of a table) | RH-002 | 0/1 | 0/1 | 0/1 | 0/1 |
 | L8 gold chunk cut before the prompt | 001, 016, 021, 027, 039, 076 | 0/6 | 0/6 | 0/6 | 0/6 |
 | L9 second document not retrieved | 004, 005, 007 | 0/3 | 0/3 | 0/3 | 0/3 |
-| L10 version in effect not in the top 20 | 058 | 0/1 | 0/1 | 0/1 | 0/1 |
+| L10 version in effect not in the top 20 (corrected: belongs to L8) | 058 | 0/1 | 0/1 | 0/1 | 0/1 |
 | L11 polarity | 003, 034, 043 | 0/3 | 0/3 | 3/3 | 2/3 |
 | L12 other verification rules | 059, 073, 061, 045, 051, RH-010, RH-011 | 0/7 | 0/7 | 0/7 | 0/7 |
 | L13 grading | 014 | 1/1 | 0/1 | 1/1 | 0/1 |
 
+- **Labels corrected 2026-12-26** (`docs/eval/runs/viec7-layer-analysis.md`): 056 and 058 are chunks cut before the prompt, and RH-002 is no version error. So L5, L7 and L10 hold no item of their own. The counts do not change.
 - **Base gets L6 and L13 right:** L6 through the output rule, which is in every configuration; L13 through the DEC-051 gold.
 - **Other changes inside the groups:**
   - L1: 008 false refusal → wrong with 1 and 1+2b.

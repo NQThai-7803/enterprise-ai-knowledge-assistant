@@ -35,7 +35,6 @@ import argparse
 import asyncio
 import contextlib
 import json
-import re
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -57,7 +56,12 @@ from app.services import claim_evidence_validation_service as validation  # noqa
 from app.services import grounded_answer_service as gas  # noqa: E402
 from scripts.diagnostics import ablation_patches as ablation  # noqa: E402
 from scripts.diagnostics.ablation_patches import question_key  # noqa: E402
-from scripts.diagnostics.layer_analysis import required_values, stated  # noqa: E402
+from scripts.diagnostics.layer_analysis import (  # noqa: E402
+    by_item,
+    load_traces,
+    required_values,
+    stated,
+)
 from scripts.eval import corpus_v3_dev as cv3  # noqa: E402
 from scripts.eval import value_grading  # noqa: E402
 
@@ -152,7 +156,6 @@ async def replay(items: Sequence[Mapping[str, Any]], records: Iterable[Mapping[s
 
 # --- Việc 9: every check on every recorded draft --------------------------------------------
 
-_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})\.jsonl$")
 _RETRY = frozenset({"internal_instructions", "citation_missing", "citation_invalid"})
 
 
@@ -394,28 +397,6 @@ class Grader:
         return "either" if answered and refused else "right" if answered else "wrong"
 
 
-def load_traces(paths: str) -> dict[tuple[str, str], list[dict[str, Any]]]:
-    """(reference date, question key) -> [{"question": record, "drafts": [...]}, ...] in the
-    order asked. A group D pair asks one question from two accounts on one date; the run asks
-    the set's items in order, so the n-th record is the n-th item with that question."""
-    out: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    for path in paths.split(","):
-        match = _DATE.search(path)
-        if match is None:
-            raise SystemExit(f"no reference date at the end of {path}")
-        pending: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for line in Path(path).read_text(encoding="utf-8").splitlines():
-            record = json.loads(line)
-            key = question_key(record.get("asked") or "")
-            if record.get("kind") == "question":
-                out[(match[1], key)].append({"question": record, "drafts": pending.pop(key, [])})
-            else:
-                if record.get("attempt") == 1:  # a question asked again (a resumed run)
-                    pending[key] = []
-                pending[key].append(record)
-    return dict(out)
-
-
 def source_codes(question: Mapping[str, Any] | None, draft: Mapping[str, Any]) -> dict[str, str]:
     """Prompt label -> document code, by the chunk text the question record lists (the prompt
     collapses blank lines, so the texts are compared word by word)."""
@@ -428,21 +409,6 @@ def source_codes(question: Mapping[str, Any] | None, draft: Mapping[str, Any]) -
 
 def found_values(item: Mapping[str, Any], text: str) -> list[str]:
     return [v for v in required_values(item) if stated(v, text, item["question"])]
-
-
-def by_item(items: Sequence[Mapping[str, Any]],
-            traces: Mapping[tuple[str, str], Sequence[Mapping[str, Any]]]
-            ) -> dict[str, Mapping[str, Any]]:  # fmt: skip
-    """Item id -> its trace record, matched in the order the run asked them."""
-    seen: Counter[tuple[str, str]] = Counter()
-    out = {}
-    for item in items:
-        key = (item["as_of"], question_key(item["question"]))
-        records = traces.get(key) or ()
-        if seen[key] < len(records):
-            out[item["id"]] = records[seen[key]]
-        seen[key] += 1
-    return out
 
 
 async def rules_replay(items: Sequence[Mapping[str, Any]],
