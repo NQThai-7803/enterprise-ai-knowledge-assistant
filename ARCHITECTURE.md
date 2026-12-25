@@ -277,7 +277,8 @@ PROCESSING -> FAILED
 - The Celery task receives only the Document UUID string.
 - Redis does not carry PDF bytes, page text, chunk text, token IDs, vectors, storage keys, or user data.
 - PostgreSQL remains the source of truth for status.
-- The worker claims only `UPLOADED` and `FAILED` Documents atomically.
+- The worker claims only `UPLOADED` Documents, atomically.
+- A Document left in `UPLOADED` or `PROCESSING` by a Redis outage or a dead worker is recovered by a sweep (`DOCUMENT_PROCESSING.md`, "Stuck documents").
 - Chunk replacement and the `READY` transition are committed in the same database transaction.
 - Permanent processing failures store sanitized `FAILED` messages.
 - There is no public search, chunk, embedding, chat, or citation API in TASK-015.

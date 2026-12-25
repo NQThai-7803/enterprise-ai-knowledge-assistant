@@ -347,7 +347,8 @@ class DocumentProcessingPipeline:
         chunk_rows,
     ) -> DocumentProcessingResult:
         async with self.session_provider() as session:
-            document = await session.get(Document, metadata.document_id)
+            # Locked: of two workers that finish the same document, the second finds it READY.
+            document = await session.get(Document, metadata.document_id, with_for_update=True)
             if document is None:
                 raise PermanentDocumentProcessingError(
                     code=DocumentProcessingOutcome.NOT_FOUND.value,

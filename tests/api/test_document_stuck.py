@@ -1,105 +1,105 @@
-"""Documents stuck for good (Việc 1a): reproduced before any fix.
+"""Documents whose processing stopped without READY or FAILED, and the sweep that recovers them.
 
-Two ways a document never reaches READY or FAILED on main:
 - UPLOADED: the upload commits, the enqueue fails (Redis down) and is only logged.
-- PROCESSING: the worker dies after its claim. The task comes back (acks_late,
-  reject_on_worker_lost), finds PROCESSING and ends as ALREADY_PROCESSING, or, past the hard
-  time limit, was acked and never comes back.
-Either way a new upload of the same file is a 409; the only way out is to delete the document and
-upload it again, and nothing tells the user so. A claim older
-than Celery's hard time limit cannot belong to a live task (the prefork pool kills it there);
-one younger may be a slow OCR and is left alone.
+- PROCESSING: the worker dies after its claim. Its task comes back too early or too late, or, past
+  the hard time limit, never.
+Real PostgreSQL and Redis; each test has a document queue of its own.
 """
 
 from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Iterator
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import asyncpg
 import pytest
+import redis
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.dependencies import get_document_processing_enqueue
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.main import app
 from app.models import Document, DocumentAccessScope, DocumentStatus, User, UserRole
 from app.services.document_processing_pipeline import (
     DocumentProcessingOutcome,
     DocumentProcessingResult,
+    PermanentDocumentProcessingError,
 )
 from app.services.document_processing_status_service import (
+    DOCUMENT_PROCESSING_INTERRUPTED,
     DocumentProcessingClaimOutcome,
     DocumentProcessingStatusService,
+    document_lock_key,
 )
+from app.services.document_recovery_service import recover_stuck_documents
 from app.storage.factory import get_file_storage
 from app.storage.local import LocalFileStorage
 from app.workers import document_tasks
 
 pytestmark = pytest.mark.integration
 PDF_BYTES = b"%PDF-1.7\nstuck document"
-NOTHING_RECOVERS = "nothing on main takes this document out of {}: it is stuck for good"
+DEAD_REDIS = "redis://127.0.0.1:1/0"
+Factory = async_sessionmaker[AsyncSession]
 
 
 def run_async(coro: Coroutine[Any, Any, Any]) -> Any:
     return asyncio.run(coro)
 
 
-def beyond_time_limit() -> timedelta:
-    return timedelta(seconds=get_settings().celery_task_time_limit_seconds + 600)
+class Stack:
+    """The sweep with its queue, and the worker with a pipeline that ends as told."""
 
+    def __init__(self, factory: Factory, settings: Settings) -> None:
+        self.factory = factory
+        self.settings = settings
+        self.broker = redis.Redis.from_url(settings.celery_broker_url, socket_connect_timeout=2)
+        self.counters = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=2)
+        self.enqueued: list[uuid.UUID] = []
+        self.processed: list[uuid.UUID] = []
+        self.pipeline_error: Exception | None = None
 
-async def age(
-    factory: async_sessionmaker[AsyncSession], document_id: object, by: timedelta
-) -> None:
-    async with factory() as session:
-        await session.execute(
-            update(Document)
-            .where(Document.id == document_id)
-            .values(updated_at=func.now() - by, created_at=func.now() - by)
+    def enqueue(self, document_id: uuid.UUID) -> bool:
+        self.enqueued.append(document_id)
+        self.broker.lpush(self.settings.celery_document_queue, str(document_id))
+        return True
+
+    def sweep(self, **changes: Any) -> dict[str, int]:
+        return run_async(self.sweep_async(**changes))
+
+    async def sweep_async(self, **changes: Any) -> dict[str, int]:
+        return await recover_stuck_documents(
+            settings=self.settings.model_copy(update=changes),
+            session_provider=self.factory,
+            enqueue=self.enqueue,
         )
-        await session.commit()
 
+    async def take_over(self, document_id: uuid.UUID) -> bool:
+        async with self.factory() as session:
+            return await DocumentProcessingStatusService(session).take_over_overdue(
+                document_id, self.settings.document_stuck_after_seconds, give_up=False
+            )
 
-async def status_of(factory: async_sessionmaker[AsyncSession], document_id: object) -> str:
-    async with factory() as session:
-        return await session.scalar(select(Document.status).where(Document.id == document_id))
+    def work(self) -> list[str]:
+        """Run what is queued, as the worker would."""
+        outcomes = []
+        while message := self.broker.rpop(self.settings.celery_document_queue):
+            outcomes.append(self.deliver(uuid.UUID(message.decode())))
+        return outcomes
 
+    def deliver(self, document_id: uuid.UUID) -> str:
+        return run_async(document_tasks.process_document_async(document_id))["outcome"]
 
-async def claimed_document(factory: async_sessionmaker[AsyncSession], uploader: User) -> uuid.UUID:
-    """A document a worker claimed (PROCESSING), as the worker that then died left it."""
-    async with factory() as session:
-        document = Document(
-            title="Stuck",
-            original_filename="stuck.pdf",
-            storage_key=f"documents/stuck/{uuid.uuid4()}.pdf",
-            mime_type="application/pdf",
-            file_size=len(PDF_BYTES),
-            checksum_sha256=uuid.uuid4().hex + uuid.uuid4().hex,
-            status=DocumentStatus.UPLOADED,
-            access_scope=DocumentAccessScope.PRIVATE,
-            uploaded_by=uploader.id,
-        )
-        session.add(document)
-        await session.commit()
-        claim = await DocumentProcessingStatusService(session).claim_document_for_processing(
-            document.id
-        )
-        assert claim.outcome == DocumentProcessingClaimOutcome.CLAIMED
-        return document.id
-
-
-def fake_pipeline(
-    factory: async_sessionmaker[AsyncSession], calls: list[uuid.UUID]
-) -> Callable[..., Any]:
-    async def execute(document_id: uuid.UUID) -> DocumentProcessingResult:
-        calls.append(document_id)
-        async with factory() as session:
+    async def pipeline(self, document_id: uuid.UUID) -> DocumentProcessingResult:
+        self.processed.append(document_id)
+        if self.pipeline_error is not None:
+            raise self.pipeline_error
+        async with self.factory() as session:
             document = await session.get(Document, document_id)
             document.status = DocumentStatus.READY
             await session.commit()
@@ -107,59 +107,124 @@ def fake_pipeline(
             document_id=document_id,
             outcome=DocumentProcessingOutcome.READY,
             status=DocumentStatus.READY,
-            page_count=1,
-            chunk_count=1,
-            total_tokens=3,
-            embedding_dimensions=384,
         )
 
-    return execute
+    def document(self, uploader: User, status: DocumentStatus, **values: Any) -> uuid.UUID:
+        async def create() -> uuid.UUID:
+            async with self.factory() as session:
+                document = Document(
+                    title="Stuck",
+                    original_filename="stuck.pdf",
+                    storage_key=f"documents/stuck/{uuid.uuid4()}.pdf",
+                    mime_type="application/pdf",
+                    file_size=len(PDF_BYTES),
+                    checksum_sha256=uuid.uuid4().hex + uuid.uuid4().hex,
+                    status=status,
+                    access_scope=DocumentAccessScope.PRIVATE,
+                    uploaded_by=uploader.id,
+                    **values,
+                )
+                session.add(document)
+                await session.commit()
+                return document.id
+
+        return run_async(create())
+
+    def claim(self, document_id: uuid.UUID) -> None:
+        """What a worker that dies right after its claim leaves behind."""
+
+        async def claim() -> DocumentProcessingClaimOutcome:
+            async with self.factory() as session:
+                service = DocumentProcessingStatusService(session)
+                return (await service.claim_document_for_processing(document_id)).outcome
+
+        assert run_async(claim()) == DocumentProcessingClaimOutcome.CLAIMED
+
+    def age(self, document_id: uuid.UUID, seconds: int | None = None) -> None:
+        by = timedelta(seconds=seconds or self.settings.document_stuck_after_seconds + 60)
+
+        async def age() -> None:
+            async with self.factory() as session:
+                await session.execute(
+                    update(Document)
+                    .where(Document.id == document_id)
+                    .values(updated_at=func.now() - by)
+                )
+                await session.commit()
+
+        run_async(age())
+
+    def read(self, document_id: uuid.UUID) -> Document:
+        async def read() -> Document:
+            async with self.factory() as session:
+                return await session.scalar(select(Document).where(Document.id == document_id))
+
+        return run_async(read())
+
+    def interruptions(self, document_id: uuid.UUID) -> bytes | None:
+        return self.counters.get(f"document:interruptions:{document_id}")
 
 
-def test_a_document_whose_enqueue_failed_is_left_uploaded_for_good(
+@pytest.fixture
+def stack(
+    async_session_factory_for_tests: Factory, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Stack]:
+    settings = get_settings().model_copy(
+        update={"celery_document_queue": f"test-documents-{uuid.uuid4()}"}
+    )
+    stack = Stack(async_session_factory_for_tests, settings)
+    try:
+        stack.broker.ping()
+    except redis.RedisError as exc:
+        pytest.skip(f"Redis is not available: {exc}")
+    monkeypatch.setattr(document_tasks, "worker_session", async_session_factory_for_tests)
+    monkeypatch.setattr(document_tasks, "execute_document_processing", stack.pipeline)
+    yield stack
+    stack.broker.delete(settings.celery_document_queue)
+
+
+@pytest.fixture
+def admin(make_user: Callable[..., User]) -> User:
+    return make_user(role=UserRole.ADMIN)
+
+
+@pytest.fixture
+def upload(
     api_client: TestClient,
-    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
-    make_user: Callable[..., User],
+    admin: User,
     make_auth_headers: Callable[[User], dict[str, str]],
     tmp_path: Path,
-) -> None:
-    factory = async_session_factory_for_tests
+) -> Callable[[], Any]:
     app.dependency_overrides[get_file_storage] = lambda: LocalFileStorage(tmp_path)
-    broker = {"up": False, "enqueued": []}
+    return lambda: api_client.post(
+        "/api/v1/documents/upload",
+        headers=make_auth_headers(admin),
+        data={"title": "Stuck upload", "access_scope": "PRIVATE"},
+        files={"file": ("stuck.pdf", PDF_BYTES, "application/pdf")},
+    )
 
-    def enqueue(document_id: uuid.UUID) -> bool:
-        if not broker["up"]:
-            raise ConnectionError("redis down")
-        broker["enqueued"].append(document_id)
-        return True
 
-    app.dependency_overrides[get_document_processing_enqueue] = lambda: enqueue
-    admin = make_user(role=UserRole.ADMIN)
-    headers = make_auth_headers(admin)
+def test_an_upload_whose_enqueue_failed_is_queued_by_a_later_sweep(
+    stack: Stack, upload: Callable[[], Any]
+) -> None:
+    def broker_is_down(document_id: uuid.UUID) -> bool:
+        raise ConnectionError("redis down")
 
-    def upload() -> Any:
-        return api_client.post(
-            "/api/v1/documents/upload",
-            headers=headers,
-            data={"title": "Stuck upload", "access_scope": "PRIVATE"},
-            files={"file": ("stuck.pdf", PDF_BYTES, "application/pdf")},
-        )
+    app.dependency_overrides[get_document_processing_enqueue] = lambda: broker_is_down
+    response = upload()
+    assert response.status_code == 202, response.text
+    document_id = uuid.UUID(response.json()["data"]["id"])
+    assert upload().status_code == 409
 
-    first = upload()
-    assert first.status_code == 202, first.text
-    document_id = uuid.UUID(first.json()["data"]["id"])
-    run_async(age(factory, document_id, timedelta(hours=2)))
-    broker["up"] = True
+    stack.sweep()
+    assert stack.enqueued == []  # too young: its message may be on the way
 
-    status = api_client.get(f"/api/v1/documents/{document_id}/status", headers=headers)
-    assert status.json()["data"]["status"] == DocumentStatus.UPLOADED.value
-    assert upload().status_code == 409  # uploading again does not help
-    assert broker["enqueued"] == []
-
-    recover = getattr(document_tasks, "recover_stuck_documents", None)
-    assert recover is not None, NOTHING_RECOVERS.format("UPLOADED")
-    run_async(recover(enqueue=enqueue))
-    assert broker["enqueued"] == [document_id]
+    stack.age(document_id)
+    with pytest.raises(redis.RedisError):
+        stack.sweep(celery_broker_url=DEAD_REDIS)  # Redis is still down
+    assert stack.sweep()["never_queued"] == 1  # and back, with no restart
+    assert stack.enqueued == [document_id]
+    assert stack.work() == ["READY"]
 
 
 @pytest.mark.parametrize(
@@ -173,66 +238,225 @@ def test_a_document_whose_enqueue_failed_is_left_uploaded_for_good(
         pytest.param("never", id="hard_time_limit"),
     ],
 )
-def test_a_document_whose_worker_died_is_left_processing_for_good(
-    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
-    make_user: Callable[..., User],
-    monkeypatch: pytest.MonkeyPatch,
-    redelivery: str,
+def test_a_document_whose_worker_died_is_processed_again(
+    stack: Stack, admin: User, redelivery: str
 ) -> None:
-    factory = async_session_factory_for_tests
-    calls: list[uuid.UUID] = []
-    monkeypatch.setattr(
-        document_tasks, "execute_document_processing", fake_pipeline(factory, calls)
-    )
-    document_id = run_async(claimed_document(factory, make_user(role=UserRole.ADMIN)))
-
+    document_id = stack.document(admin, DocumentStatus.UPLOADED)
+    stack.claim(document_id)
     if redelivery == "at_once":
-        run_async(document_tasks.process_document_async(document_id))
-    run_async(age(factory, document_id, beyond_time_limit()))
+        assert stack.deliver(document_id) == "ALREADY_PROCESSING"
+    stack.age(document_id)
+
+    assert stack.sweep()["interrupted"] == 1
+    assert stack.interruptions(document_id) == b"1"
+    assert stack.work() == ["READY"]
     if redelivery == "late":
-        run_async(document_tasks.process_document_async(document_id))
+        assert stack.deliver(document_id) == "ALREADY_READY"
 
-    recover = getattr(document_tasks, "recover_stuck_documents", None)
-    if recover is None:  # main: the state the document stays in
-        assert calls == []
-        assert run_async(status_of(factory, document_id)) == DocumentStatus.PROCESSING
-        pytest.fail(NOTHING_RECOVERS.format("PROCESSING"))
-    enqueued: list[uuid.UUID] = []
-    run_async(recover(enqueue=lambda document_id: enqueued.append(document_id) or True))
-    for requeued in enqueued:
-        run_async(document_tasks.process_document_async(requeued))
-    assert calls == [document_id]
-    assert run_async(status_of(factory, document_id)) == DocumentStatus.READY
+    assert stack.processed == [document_id]
+    assert stack.read(document_id).status == DocumentStatus.READY
+    assert stack.interruptions(document_id) is None  # a later reprocessing counts from zero
 
 
-def test_a_slow_document_within_the_time_limit_is_not_taken_over(
-    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
-    make_user: Callable[..., User],
-    monkeypatch: pytest.MonkeyPatch,
+def test_a_slow_document_within_the_time_limit_is_left_alone(stack: Stack, admin: User) -> None:
+    document_id = stack.document(admin, DocumentStatus.UPLOADED)
+    stack.claim(document_id)
+    stack.age(document_id, seconds=stack.settings.celery_task_time_limit_seconds + 60)
+
+    stack.sweep()
+
+    assert stack.deliver(document_id) == "ALREADY_PROCESSING"
+    assert (stack.enqueued, stack.processed) == ([], [])
+    # The takeover checks the age itself: a claim may be newer than the sweep's list.
+    assert run_async(stack.take_over(document_id)) is False
+
+
+def test_a_live_worker_keeps_an_overdue_document_until_its_connection_dies(
+    stack: Stack, admin: User
 ) -> None:
-    """Guard, green on main and after the fix: a claim younger than the hard time limit may be
-    a slow OCR still running, so a second task must not process the document too."""
-    factory = async_session_factory_for_tests
-    document_id = run_async(claimed_document(factory, make_user(role=UserRole.ADMIN)))
-    run_async(
-        age(
-            factory,
-            document_id,
-            timedelta(seconds=get_settings().celery_task_time_limit_seconds - 60),
-        )
-    )
-    calls: list[uuid.UUID] = []
-    monkeypatch.setattr(
-        document_tasks, "execute_document_processing", fake_pipeline(factory, calls)
-    )
+    """The machine slept: long overdue by the clock, but the worker is alive and holds the lock."""
+    document_id = stack.document(admin, DocumentStatus.UPLOADED)
+    stack.claim(document_id)
+    stack.age(document_id)
 
-    result = run_async(document_tasks.process_document_async(document_id))
-    recover = getattr(document_tasks, "recover_stuck_documents", None)
-    enqueued: list[uuid.UUID] = []
-    if recover is not None:
-        run_async(recover(enqueue=lambda document_id: enqueued.append(document_id) or True))
+    async def scenario() -> None:
+        url = stack.settings.database_url.replace("+asyncpg", "")
+        worker = await asyncpg.connect(url)
+        await worker.execute("SELECT pg_advisory_lock($1)", document_lock_key(document_id))
+        await stack.sweep_async()
+        assert stack.enqueued == []
+        redelivered = await document_tasks.process_document_async(document_id)
+        assert redelivered["outcome"] == "ALREADY_PROCESSING"
 
-    assert result["outcome"] == DocumentProcessingOutcome.ALREADY_PROCESSING.value
-    assert enqueued == []
-    assert calls == []
-    assert run_async(status_of(factory, document_id)) == DocumentStatus.PROCESSING
+        worker.terminate()  # the socket closes with no goodbye, as when the process is killed
+        for _ in range(100):
+            await stack.sweep_async()
+            if stack.enqueued:
+                break
+            await asyncio.sleep(0.05)
+
+    run_async(scenario())
+    assert stack.enqueued == [document_id]
+    assert stack.interruptions(document_id) == b"1"
+
+
+def test_the_worker_holds_the_lock_while_it_processes(
+    stack: Stack, admin: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document_id = stack.document(admin, DocumentStatus.UPLOADED)
+    second_delivery: list[str] = []
+
+    async def slow_pipeline(document_id: uuid.UUID) -> DocumentProcessingResult:
+        async with stack.factory() as session:
+            await session.execute(
+                update(Document)
+                .where(Document.id == document_id)
+                .values(updated_at=func.now() - timedelta(days=1))
+            )
+            await session.commit()
+        await stack.sweep_async()
+        redelivered = await document_tasks.process_document_async(document_id)
+        second_delivery.append(redelivered["outcome"])
+        return await stack.pipeline(document_id)
+
+    monkeypatch.setattr(document_tasks, "execute_document_processing", slow_pipeline)
+
+    assert stack.deliver(document_id) == "READY"
+    assert second_delivery == ["ALREADY_PROCESSING"]
+    assert (stack.enqueued, stack.processed) == ([], [document_id])
+
+
+def test_of_two_takeovers_at_once_one_wins(stack: Stack, admin: User) -> None:
+    document_id = stack.document(admin, DocumentStatus.UPLOADED)
+    stack.claim(document_id)
+    stack.age(document_id)
+
+    async def scenario() -> list[bool]:
+        return await asyncio.gather(*(stack.take_over(document_id) for _ in range(5)))
+
+    assert sorted(run_async(scenario())) == [False] * 4 + [True]
+
+
+@pytest.mark.parametrize("status", [DocumentStatus.UPLOADED, DocumentStatus.PROCESSING])
+def test_sweeps_at_once_queue_a_document_once(
+    stack: Stack, admin: User, status: DocumentStatus
+) -> None:
+    document_id = stack.document(admin, status)
+    stack.age(document_id)
+
+    async def scenario() -> None:
+        await asyncio.gather(*(stack.sweep_async() for _ in range(5)))
+
+    run_async(scenario())
+    assert stack.enqueued == [document_id]
+
+
+def test_sweeps_add_no_second_message_while_the_queue_is_long(stack: Stack, admin: User) -> None:
+    waiting = [stack.document(admin, DocumentStatus.UPLOADED) for _ in range(3)]
+    for document_id in waiting:
+        stack.enqueue(document_id)
+    for _ in range(4):
+        for document_id in waiting:
+            stack.age(document_id)
+        assert stack.sweep()["never_queued"] == 0
+    assert stack.enqueued == waiting
+    assert stack.work() == ["READY"] * 3
+
+    lost = stack.document(admin, DocumentStatus.UPLOADED)
+    stack.age(lost)
+    stack.sweep()
+    stack.sweep()
+    assert stack.enqueued == [*waiting, lost]  # recovered once the queue is empty, and once only
+
+
+def test_a_late_message_does_not_run_a_failed_document_again(stack: Stack, admin: User) -> None:
+    document_id = stack.document(
+        admin, DocumentStatus.FAILED, error_message="Damaged.", error_code="INVALID_PDF"
+    )
+    stack.age(document_id)
+
+    assert stack.deliver(document_id) == "NOT_ELIGIBLE"
+    stack.sweep()
+
+    document = stack.read(document_id)
+    assert (document.status, document.error_code) == (DocumentStatus.FAILED, "INVALID_PDF")
+    assert (stack.enqueued, stack.processed) == ([], [])
+
+
+def test_a_document_deleted_while_it_waits_is_not_processed(stack: Stack, admin: User) -> None:
+    for status in (DocumentStatus.UPLOADED, DocumentStatus.PROCESSING):
+        stack.age(stack.document(admin, status, is_deleted=True))
+    stack.sweep()
+    assert stack.enqueued == []
+
+    document_id = stack.document(admin, DocumentStatus.UPLOADED)
+    stack.age(document_id)
+    stack.sweep()
+
+    async def delete() -> None:
+        async with stack.factory() as session:
+            (await session.get(Document, document_id)).is_deleted = True
+            await session.commit()
+
+    run_async(delete())
+    assert stack.work() == ["DELETED"]
+    assert stack.processed == []
+
+
+def test_the_third_interruption_fails_the_document_and_tells_the_way_out(
+    stack: Stack,
+    upload: Callable[[], Any],
+    admin: User,
+    api_client: TestClient,
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    document_id = uuid.UUID(upload().json()["data"]["id"])
+    for _ in range(3):
+        stack.broker.delete(stack.settings.celery_document_queue)
+        stack.claim(document_id)
+        stack.age(document_id)
+        stack.sweep()
+
+    assert stack.enqueued == [document_id] * 2
+    headers = make_auth_headers(admin)
+    url = f"/api/v1/documents/{document_id}"
+    shown = api_client.get(f"{url}/status", headers=headers).json()["data"]
+    assert (shown["status"], shown["error_code"]) == ("FAILED", DOCUMENT_PROCESSING_INTERRUPTED)
+    assert "Delete the document and upload it again" in shown["error_message"]
+    assert stack.interruptions(document_id) is None
+
+    stack.age(document_id)
+    stack.broker.delete(stack.settings.celery_document_queue)
+    stack.sweep()
+    assert stack.enqueued == [document_id] * 2
+
+    assert api_client.delete(url, headers=headers).status_code == 204
+    assert upload().status_code == 202
+
+
+def test_a_failure_clears_the_count(stack: Stack, admin: User) -> None:
+    document_id = stack.document(admin, DocumentStatus.UPLOADED)
+    stack.claim(document_id)
+    stack.age(document_id)
+    stack.sweep()
+    assert stack.interruptions(document_id) == b"1"
+
+    stack.pipeline_error = PermanentDocumentProcessingError(code="INVALID_PDF", safe_message="Bad.")
+    assert stack.work() == ["FAILED"]
+    assert stack.interruptions(document_id) is None
+
+
+@pytest.mark.parametrize("unreadable", ["celery_broker_url", "redis_url"])
+def test_a_sweep_that_cannot_read_redis_takes_nothing_over(
+    stack: Stack, admin: User, unreadable: str
+) -> None:
+    document_id = stack.document(admin, DocumentStatus.UPLOADED)
+    stack.claim(document_id)
+    stack.age(document_id)
+
+    with pytest.raises(redis.RedisError):
+        stack.sweep(**{unreadable: DEAD_REDIS})
+
+    assert stack.read(document_id).status == DocumentStatus.PROCESSING
+    assert stack.enqueued == []
+    assert stack.sweep()["interrupted"] == 1  # the next one does

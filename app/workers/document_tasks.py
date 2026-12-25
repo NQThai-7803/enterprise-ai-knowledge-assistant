@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 from uuid import UUID
 
-from celery import Task
+from celery import Task, bootsteps
 from celery.result import AsyncResult
+from kombu import Connection
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import get_settings
@@ -24,6 +26,7 @@ from app.services.document_processing_status_service import (
     DocumentProcessingClaimResult,
     DocumentProcessingStatusService,
 )
+from app.services.document_recovery_service import forget_interruptions, recover_stuck_documents
 from app.workers.async_runner import run_async
 from app.workers.celery_app import celery_app
 from app.workers.worker_database import worker_session
@@ -33,6 +36,9 @@ logger = logging.getLogger(__name__)
 DOCUMENT_PROCESSING_FAILED_REASON = "DOCUMENT_PROCESSING_FAILED"
 DOCUMENT_PROCESSING_TRANSIENT_FAILED_REASON = "DOCUMENT_PROCESSING_TRANSIENT_FAILED"
 INVALID_DOCUMENT_ID_REASON = DocumentProcessingOutcome.INVALID_DOCUMENT_ID.value
+SWEEP_INTERVAL_SECONDS = 300
+SWEEP_TIMEOUT_SECONDS = 30
+SWEEP_PUBLISH_TIMEOUT_SECONDS = 2
 
 
 @celery_app.task(name="system.worker_ping")
@@ -91,6 +97,21 @@ def process_document(self: Task, document_id: str) -> dict[str, Any]:
 
 
 async def process_document_async(document_id: UUID) -> dict[str, Any]:
+    async with (
+        worker_session() as lock_session,
+        DocumentProcessingStatusService(lock_session).processing_lock(document_id) as locked,
+    ):
+        if not locked:
+            claim = DocumentProcessingClaimResult(
+                DocumentProcessingClaimOutcome.ALREADY_PROCESSING,
+                document_id=document_id,
+                status=DocumentStatus.PROCESSING,
+            )
+            return _claim_result_to_task_result(document_id, claim)
+        return await _claim_and_process(document_id)
+
+
+async def _claim_and_process(document_id: UUID) -> dict[str, Any]:
     async with worker_session() as session:
         claim = await DocumentProcessingStatusService(session).claim_document_for_processing(
             document_id
@@ -101,6 +122,7 @@ async def process_document_async(document_id: UUID) -> dict[str, Any]:
 
     try:
         result = await execute_document_processing(document_id)
+        await forget_interruptions(document_id, settings=get_settings())
         return result.to_task_result()
     except PermanentDocumentProcessingError as exc:
         if exc.mark_failed:
@@ -110,6 +132,7 @@ async def process_document_async(document_id: UUID) -> dict[str, Any]:
                     exc.safe_message,
                     exc.code,
                 )
+            await forget_interruptions(document_id, settings=get_settings())
         return _task_result(
             document_id=str(document_id),
             outcome=exc.outcome.value,
@@ -143,6 +166,79 @@ def try_enqueue_document_processing(document_id: UUID) -> bool:
     return True
 
 
+@celery_app.task(name="documents.recover_stuck", ignore_result=True, acks_late=False)
+def recover_stuck() -> None:
+    """One sweep, in the pool: outside the consumer's loop. The next one makes up for a failure."""
+    try:
+        counts = run_async(
+            asyncio.wait_for(
+                recover_stuck_documents(
+                    settings=get_settings(),
+                    session_provider=worker_session,
+                    enqueue=try_enqueue_document_processing,
+                ),
+                timeout=SWEEP_TIMEOUT_SECONDS,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - the next sweep tries again.
+        logger.warning("Stuck document sweep failed.", extra={"error_type": exc.__class__.__name__})
+        return
+    if any(counts.values()):
+        logger.warning("Stuck documents recovered.", extra=counts)
+
+
+def request_sweep() -> None:
+    """Runs in the consumer's loop: a short publish of its own, and no error may leave it."""
+    timeout = SWEEP_PUBLISH_TIMEOUT_SECONDS
+    try:
+        with Connection(
+            get_settings().celery_broker_url,
+            transport_options={
+                "socket_connect_timeout": timeout,
+                "socket_timeout": timeout,
+                "max_retries": 0,
+            },
+        ) as connection:
+            recover_stuck.apply_async(
+                connection=connection, retry=False, expires=SWEEP_INTERVAL_SECONDS
+            )
+    except Exception as exc:  # noqa: BLE001 - the timer goes on.
+        logger.warning(
+            "Stuck document sweep was not queued.", extra={"error_type": exc.__class__.__name__}
+        )
+
+
+def consumes_document_queue() -> bool:
+    selected = celery_app.amqp.queues.consume_from or {}
+    return get_settings().celery_document_queue in selected
+
+
+class StuckDocumentSweep(bootsteps.StartStopStep):
+    """Asks for a sweep when the consumer connects and every five minutes.
+
+    A consumer step, not a worker one: Celery clears the timers when it loses the broker, and only
+    the consumer's steps start again with the new connection.
+    """
+
+    requires = ("celery.worker.consumer.tasks:Tasks",)
+    timer = None
+
+    def include_if(self, parent: Any) -> bool:
+        return consumes_document_queue()
+
+    def start(self, parent: Any) -> None:
+        self.timer = parent.timer.call_repeatedly(SWEEP_INTERVAL_SECONDS, request_sweep)
+        request_sweep()
+
+    def stop(self, parent: Any) -> None:
+        if self.timer is not None:
+            self.timer.cancel()
+            self.timer = None
+
+
+celery_app.steps["consumer"].add(StuckDocumentSweep)
+
+
 async def _reset_document_for_retry(document_id: UUID) -> None:
     async with worker_session() as session:
         await DocumentProcessingStatusService(session).reset_document_for_retry(document_id)
@@ -157,6 +253,7 @@ async def _mark_transient_final_failure(
             DOCUMENT_PROCESSING_TRANSIENT_FAILED_MESSAGE,
             code,
         )
+    await forget_interruptions(document_id, settings=get_settings())
 
 
 async def _mark_unexpected_failure(document_id: UUID) -> None:
@@ -166,6 +263,7 @@ async def _mark_unexpected_failure(document_id: UUID) -> None:
             DOCUMENT_PROCESSING_FAILED_MESSAGE,
             DOCUMENT_PROCESSING_FAILED_REASON,
         )
+    await forget_interruptions(document_id, settings=get_settings())
 
 
 def _retry_or_return_final_failure(

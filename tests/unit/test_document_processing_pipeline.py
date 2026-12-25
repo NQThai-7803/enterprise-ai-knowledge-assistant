@@ -193,7 +193,7 @@ class FakeSession:
         self.committed = False
         self.rolled_back = False
 
-    async def get(self, model, document_id):
+    async def get(self, model, document_id, *, with_for_update=False):
         return self.document if self.document.id == document_id else None
 
     async def flush(self) -> None:

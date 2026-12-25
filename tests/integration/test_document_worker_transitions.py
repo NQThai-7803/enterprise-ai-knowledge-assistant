@@ -101,9 +101,11 @@ def test_uploaded_document_transitions_to_processing(
     run_async(scenario())
 
 
-def test_failed_document_can_transition_to_processing(
+def test_failed_document_cannot_be_claimed(
     async_session_factory_for_tests: async_sessionmaker[AsyncSession],
 ) -> None:
+    """A late copy of its message must not run it again; reprocessing goes through UPLOADED."""
+
     async def scenario() -> None:
         async with async_session_factory_for_tests() as session:
             uploader = await create_user(session)
@@ -119,9 +121,9 @@ def test_failed_document_can_transition_to_processing(
             )
             await session.refresh(document)
 
-            assert claim.outcome == DocumentProcessingClaimOutcome.CLAIMED
-            assert document.status == DocumentStatus.PROCESSING
-            assert document.error_message is None
+            assert claim.outcome == DocumentProcessingClaimOutcome.NOT_ELIGIBLE
+            assert document.status == DocumentStatus.FAILED
+            assert document.error_message == "previous safe error"
 
     run_async(scenario())
 
@@ -329,6 +331,8 @@ def test_failure_stores_its_code_and_a_new_claim_clears_it(
                 "ENCRYPTED_PDF",
             )
 
+            document.status = DocumentStatus.UPLOADED  # as reprocess_documents does
+            await session.commit()
             await service.claim_document_for_processing(document.id)
             await session.refresh(document)
             assert (document.status, document.error_code) == (DocumentStatus.PROCESSING, None)

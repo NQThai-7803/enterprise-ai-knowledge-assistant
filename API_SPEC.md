@@ -513,6 +513,7 @@ Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `sta
 | `PDF_NO_USABLE_TEXT` | no text could be read: a blank PDF, or a scan that OCR could not read |
 | `PDF_PAGE_LIMIT_EXCEEDED` | more pages than the limit |
 | `DOCUMENT_FILE_UNAVAILABLE` | the stored file is missing or its size changed |
+| `DOCUMENT_PROCESSING_INTERRUPTED` | the worker died three times while processing it (often a very large scan); delete the document and upload it again, in smaller files. Uploading without deleting is a `409` |
 
 Others are internal (`PDF_PAGE_EXTRACTION_FAILED`, `PDF_EXTRACTION_FAILED`, the `DOCUMENT_OCR_*`, `DOCUMENT_IMAGE_*`, `DOCUMENT_PDF_*` and `DOCUMENT_EXTRACT*` codes of the extraction router, chunking and `EMBEDDING_*` codes, `DOCUMENT_PROCESSING_FAILED`, `DOCUMENT_PROCESSING_TRANSIENT_FAILED`): show a general failure and offer a retry.
 

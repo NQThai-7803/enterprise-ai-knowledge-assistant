@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
 import pytest
+from kombu.asynchronous.timer import Timer
 
 from app.models import DocumentStatus
 from app.services.document_processing_pipeline import (
@@ -25,6 +27,7 @@ from app.workers import document_tasks
 
 
 class FakeStatusService:
+    locked = True
     claim_result = DocumentProcessingClaimResult(DocumentProcessingClaimOutcome.NOT_FOUND)
     failed_messages: list[str] = []
     failed_codes: list[str | None] = []
@@ -32,6 +35,10 @@ class FakeStatusService:
 
     def __init__(self, session: object) -> None:
         self.session = session
+
+    @asynccontextmanager
+    async def processing_lock(self, document_id):
+        yield self.locked
 
     async def claim_document_for_processing(self, document_id):
         return self.claim_result
@@ -61,6 +68,11 @@ def reset_fake_service(monkeypatch: pytest.MonkeyPatch) -> None:
     FakeStatusService.failed_messages = []
     FakeStatusService.failed_codes = []
     FakeStatusService.retry_resets = []
+
+    async def no_redis(document_id, *, settings) -> None:
+        return None
+
+    monkeypatch.setattr(document_tasks, "forget_interruptions", no_redis)
     monkeypatch.setattr(document_tasks, "DocumentProcessingStatusService", FakeStatusService)
     monkeypatch.setattr(document_tasks, "worker_session", fake_worker_session)
 
@@ -187,11 +199,7 @@ def test_process_document_skips_already_processing_document() -> None:
     )
 
 
-@pytest.mark.parametrize("source_status", [DocumentStatus.UPLOADED, DocumentStatus.FAILED])
-def test_process_document_claims_eligible_document(
-    source_status: DocumentStatus,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_process_document_claims_uploaded_document(monkeypatch: pytest.MonkeyPatch) -> None:
     document_id = uuid4()
     FakeStatusService.claim_result = DocumentProcessingClaimResult(
         DocumentProcessingClaimOutcome.CLAIMED,
@@ -202,7 +210,6 @@ def test_process_document_claims_eligible_document(
 
     result = run(document_tasks.process_document_async(document_id))
 
-    assert source_status in {DocumentStatus.UPLOADED, DocumentStatus.FAILED}
     assert result["outcome"] == "READY"
     assert result["status"] == DocumentStatus.READY.value
     assert result["page_count"] == 2
@@ -210,12 +217,13 @@ def test_process_document_claims_eligible_document(
     assert result["embedding_dimensions"] == 384
 
 
-def test_process_document_claims_uploaded_document(monkeypatch: pytest.MonkeyPatch) -> None:
-    test_process_document_claims_eligible_document(DocumentStatus.UPLOADED, monkeypatch)
+def test_a_document_another_worker_holds_is_not_claimed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(FakeStatusService, "locked", False)
+    monkeypatch.setattr(FakeStatusService, "claim_document_for_processing", None)
 
+    result = run(document_tasks.process_document_async(uuid4()))
 
-def test_process_document_claims_failed_document(monkeypatch: pytest.MonkeyPatch) -> None:
-    test_process_document_claims_eligible_document(DocumentStatus.FAILED, monkeypatch)
+    assert (result["outcome"], result["status"]) == ("ALREADY_PROCESSING", "PROCESSING")
 
 
 def test_permanent_processing_error_marks_document_failed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -391,3 +399,76 @@ def test_try_enqueue_document_processing_sanitizes_broker_failure(
     assert enqueued is False
     assert "redis://" not in caplog.text
     assert "password" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("queues", "sweeps"),
+    [(["default", "documents"], True), (["chat"], False), (["default"], False)],
+)
+def test_only_a_worker_on_the_documents_queue_sweeps(
+    monkeypatch: pytest.MonkeyPatch, queues: list[str], sweeps: bool
+) -> None:
+    # What ``--queues`` selects; the chat worker runs the same Celery app.
+    selected = SimpleNamespace(consume_from={name: object() for name in queues})
+    app = SimpleNamespace(amqp=SimpleNamespace(queues=selected))
+    monkeypatch.setattr(document_tasks, "celery_app", app)
+    consumer = SimpleNamespace(steps=[])
+
+    assert document_tasks.StuckDocumentSweep(consumer).include(consumer) is sweeps
+    assert len(consumer.steps) == sweeps
+
+
+def test_the_sweep_is_a_step_of_the_consumer() -> None:
+    """Not of the worker: Celery clears that timer for good when it loses the broker."""
+    assert document_tasks.StuckDocumentSweep in document_tasks.celery_app.steps["consumer"]
+
+
+def test_a_dead_broker_does_not_stop_the_sweep_timer(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings = document_tasks.get_settings().model_copy(
+        update={"celery_broker_url": "redis://:secret@127.0.0.1:1/1"}
+    )
+    monkeypatch.setattr(document_tasks, "get_settings", lambda: settings)
+    monkeypatch.setattr(document_tasks, "SWEEP_PUBLISH_TIMEOUT_SECONDS", 0.2)
+    consumer = SimpleNamespace(timer=Timer(), steps=[])
+    step = document_tasks.StuckDocumentSweep(consumer)
+
+    with caplog.at_level(logging.WARNING):
+        step.start(consumer)
+        [first] = consumer.timer.queue
+        first.entry()
+
+    assert caplog.text.count("Stuck document sweep was not queued.") == 2
+    assert "secret" not in caplog.text
+    assert len(consumer.timer.queue) == 2  # it has put itself in again
+
+    step.stop(consumer)
+    assert first.entry.canceled
+
+
+def test_a_failed_sweep_is_logged_and_raises_nothing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def database_is_down(**kwargs: object) -> dict[str, int]:
+        raise ConnectionRefusedError("postgresql://user:secret@db")
+
+    monkeypatch.setattr(document_tasks, "recover_stuck_documents", database_is_down)
+    with caplog.at_level(logging.WARNING):
+        assert document_tasks.recover_stuck() is None
+    assert "Stuck document sweep failed." in caplog.text
+    assert "secret" not in caplog.text
+
+
+def test_a_sweep_that_hangs_is_cut_off(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def hang(**kwargs: object) -> dict[str, int]:
+        await asyncio.sleep(60)
+        return {}
+
+    monkeypatch.setattr(document_tasks, "recover_stuck_documents", hang)
+    monkeypatch.setattr(document_tasks, "SWEEP_TIMEOUT_SECONDS", 0.05)
+    with caplog.at_level(logging.WARNING):
+        document_tasks.recover_stuck()
+    assert "Stuck document sweep failed." in caplog.text

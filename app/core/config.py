@@ -493,6 +493,9 @@ class Settings(BaseSettings):
     celery_task_retry_backoff_seconds: int = Field(default=5, ge=0)
     celery_task_soft_time_limit_seconds: int = Field(default=300, ge=1)
     celery_task_time_limit_seconds: int = Field(default=360, ge=1)
+    # Added to the hard time limit: how long a document may sit before the worker's sweep
+    # calls it stuck (DOCUMENT_PROCESSING.md, "Stuck documents").
+    document_stuck_margin_seconds: int = Field(default=300, ge=60)
     celery_broker_connection_retry_on_startup: bool = True
     celery_result_expires_seconds: int = Field(default=3600, ge=1)
     log_level: str = "INFO"
@@ -957,6 +960,10 @@ class Settings(BaseSettings):
             msg = "CELERY_TASK_SOFT_TIME_LIMIT_SECONDS must be <= CELERY_TASK_TIME_LIMIT_SECONDS."
             raise ValueError(msg)
         return self
+
+    @property
+    def document_stuck_after_seconds(self) -> int:
+        return self.celery_task_time_limit_seconds + self.document_stuck_margin_seconds
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
