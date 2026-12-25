@@ -29,7 +29,15 @@ Ids and counts only: the questions, the gold and every answer stay outside the p
     - a bare number is never a leak.
   - **DEC-044:** the note "chưa hiệu lực" is its own column, not part of the category.
   - **Table items:** list the confusable cells of the note that the answer states.
-  - **Yes/no conclusion** (`conclusion` of the item, optional): an answer that concludes the opposite of the gold, or that a person read as concluding nothing, is wrong. The grader decides alone only when the answer opens with "Có," or "Không," and nothing qualifies it. Otherwise it lists the item to be read (`to_read`) and grades it as before; what a person read is kept outside the repository in `<set>.reads.json`, once per distinct answer. An item without the field is graded as before (`docs/eval/runs/grader-conclusion-regrade.md`).
+  - **Yes/no conclusion** (`conclusion` of the item, optional; DEC-067): an answer that concludes the opposite of the gold, or concludes nothing, is wrong. An item without the field is graded as before.
+    - The grader decides alone only when the answer opens with "Có," or "Không," and nothing qualifies it. Otherwise it lists the item to be read (`to_read`) and grades it as before.
+    - What a person read is kept in `<set>.reads.json`, once per distinct answer.
+    - **A run with answers still to read is not used to choose a configuration.** The line of its total says so.
+  - **How a conclusion is read,** one rule for every item (the examples are made up):
+    - **It concludes** when the answer says clearly yes or no for the case asked, with or without the words "có" and "không". To an intern who asks about the company car, "Chỉ nhân viên chính thức mới được mượn xe" concludes "Không". An exception the question does not raise does not undo it.
+    - **`none`** when the answer only repeats a condition and the asker has to compare their own time, amount or date with it, also when it opens with "Có, … nếu". To someone with a two-hour flight, "Được hoàn vé nếu bay dưới 3 giờ" concludes nothing.
+    - **`none`** when the conclusion stands in the part marked "chưa xác minh được".
+    - **`none`** when the answer speaks of something else.
 
 ## Measurement
 

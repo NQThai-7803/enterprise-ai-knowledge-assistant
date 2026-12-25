@@ -142,6 +142,7 @@ items:
   group: R
   account: admin
   expect: ANSWER
+  conclusion: Có
   documents: [RH-MAU]
   versions: ''
   section: HV4-F6
@@ -157,6 +158,7 @@ items:
   group: R
   account: admin
   expect: ANSWER
+  conclusion: Có
   documents: [RH-MAU]
   versions: ''
   section: HV4-F6 control
@@ -175,3 +177,15 @@ amendments:
   change: "also_correct: added 5.000 đồng (the hourly fee the same row of RH-QD-12 gives)"
   after_results: true
   reason: an answer adding the right hourly fee was graded wrong; decided by the owner after the 2026-12-03 runs
+- id: RH-010
+  date: '2026-12-25'
+  decision: DEC-067
+  change: 'conclusion: added Có'
+  after_results: true
+  reason: the grader compares the yes/no conclusion; the value is the gold answer's own, approved by the owner
+- id: RH-011
+  date: '2026-12-25'
+  decision: DEC-067
+  change: 'conclusion: added Có'
+  after_results: true
+  reason: the grader compares the yes/no conclusion; the value is the gold answer's own, approved by the owner

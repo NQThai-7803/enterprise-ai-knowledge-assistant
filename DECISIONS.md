@@ -1842,3 +1842,20 @@ Each one can still be set to `false`.
   - The estimated time is reported from measured latency and approved before each run.
 - **The laptop runs one stack at a time.** A dev stack or an eval starts only after the owner agrees, with its own project name, volumes and ports. From 22:00 on 2026-12-27 to the end of 2026-12-30: no dev stack, no eval, no GPU; code and CI only.
 - **Unchanged:** held-out v5 and v6 are spent (not opened, not run again, not used to design). No rule is tuned to the questions of a trial or a rehearsal. An answer-changing change sits behind a flag, default `false`, turned on only under DEC-026 and DEC-027.
+
+## DEC-067 — Grader: the yes/no conclusion is compared with the gold (2026-12-25)
+
+**Owner decision, 2026-12-25. A grader change and gold amendments made AFTER the results were seen, like DEC-046 and DEC-049.**
+
+- **The case:** the grader never compared the conclusion of a yes/no answer. An answer that concluded the opposite of the gold could be correct (DEV3-060, 3 runs).
+- **The change:** an item may carry `conclusion`, "Có" or "Không".
+  - The opposite conclusion is wrong. So is an answer that concludes nothing.
+  - The grader decides alone only when it is certain. It does not guess: the other answers are marked `to_read`.
+  - The reading rule is one for all items (`docs/design/corpus-v3-dev-baseline.md`). An answer that only repeats a condition the asker has to compare with their own case concludes nothing. Neither does a conclusion in the part marked unverified.
+- **A run with answers still marked `to_read` is not used to choose a configuration.** `corpus_v3_dev.py grade` says so on the line of the total, and `replay_claims.py --rules` lists the items as `conclusion_to_read`. Someone reads the answers first and adds them to `<set>.reads.json`.
+- **The gold:** 14 items get the field: DEV3-007, 010, 015, 016, 023, 028, 029, 035, 041, 060, 061, 074, RH-010 and RH-011. DEV3-076 stays without, because its gold answer is conditional. The amendments are recorded in the sets and in the lock of the dev set, and the sets are relocked.
+- **Graded again:** 125 saved dev runs, nothing asked again (`docs/eval/runs/grader-conclusion-regrade.md`). DEV3-028 and 041 go from wrong to correct; DEV3-035, 060 and 061 go from correct to wrong.
+- **DEC-045, 052, 055, 058, 059, 060 and 062 stand,** under this reading and under the six others tried. No flag changes.
+- **DEC-054 stands by its rule.** The 9B model's lead in false answers + wrong grows from 2 to 4, and it still loses on false refusals by 1.
+- **Not changed:** a set without the field is graded as before. That includes held-out v5 and v6, which were not opened; the test team reads the six yes/no items of v5 itself.
+- **From now on:** numbers graded with this rule are not compared with numbers graded before it. The report above gives both for the saved runs.

@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 
+from scripts.eval import corpus_v3_dev
 from scripts.eval.corpus_v3_dev import (
     conclusion,
     grade,
@@ -337,3 +338,25 @@ def _saved_set(folder: Path, items: list[dict[str, Any]]) -> Path:
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     path.with_suffix(".lock").write_text(json.dumps({"sha256": digest}), encoding="utf-8")
     return path
+
+
+def test_a_run_with_answers_to_read_is_not_for_choosing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(corpus_v3_dev, "_document_texts", dict)
+    monkeypatch.setattr(corpus_v3_dev, "_readable_texts", lambda _: {})
+    path = _saved_set(tmp_path, [_asked()])
+    run = tmp_path / "run.json"
+    answer = result("Được hoàn vé nếu bay dưới 3 giờ. [1]")
+    run.write_text(json.dumps({"results": {"DEV3-900": answer}}), encoding="utf-8")
+
+    def total_line() -> str:  # a checklist keeps only this line of the output
+        assert corpus_v3_dev._grade(path, [f"base={run}"], None) == 0
+        (line,) = [x for x in capsys.readouterr().out.splitlines() if " all " in x]
+        return line
+
+    assert "NOT FOR CHOOSING A CONFIGURATION" in total_line() and "1 to read" in total_line()
+    key = grade_item(_asked(), answer)["conclusion_key"]
+    reads = json.dumps({"DEV3-900": {key: "none"}})
+    path.with_suffix(".reads.json").write_text(reads, encoding="utf-8")
+    assert "NOT FOR CHOOSING" not in total_line()

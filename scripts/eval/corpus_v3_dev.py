@@ -39,7 +39,8 @@ Grading (sheet "Ra soat" and DEC-044):
   The grader reads a conclusion only when it is certain (`conclusion`). Otherwise the row says
   `to_read`, the summary prints its ID, and the item is graded as if it had no `conclusion`. What
   a person reads goes into <set>.reads.json, {item id: {conclusion_key: "Có"|"Không"|"none"}}, so
-  the same answer is read once.
+  the same answer is read once. The reading rule is in docs/design/corpus-v3-dev-baseline.md. A run
+  with answers to read is not for choosing a configuration (DEC-067): its total line says so.
 """
 
 from __future__ import annotations
@@ -550,7 +551,10 @@ def _grade(set_path: Path, runs: Sequence[str], out: Path | None) -> int:
     attributes = sorted(set(ATTRIBUTES.values()))
     golds = {i["id"]: i.get("conclusion") for i in items}
     for name, rows in graded.items():
-        print(f"{name:14} all {json.dumps(tally(rows))}")
+        to_read = [r["id"] for r in rows if r.get("conclusion") == "to_read"]
+        # on the total's own line: the checklists keep only the lines with " all "
+        warning = f"  ** NOT FOR CHOOSING A CONFIGURATION (DEC-067): {len(to_read)} to read **"
+        print(f"{name:14} all {json.dumps(tally(rows))}{warning if to_read else ''}")
         for group in groups:
             print(f"{'':14} {group:13} {json.dumps(tally(r for r in rows if r['group'] == group))}")
         for attribute in attributes:
@@ -565,7 +569,6 @@ def _grade(set_path: Path, runs: Sequence[str], out: Path | None) -> int:
         against = [r["id"] for r in rows if r.get("conclusion", "to_read") != "to_read"
                    and r["conclusion"] != golds[r["id"]]]  # fmt: skip
         print(f"{'':14} conclusion not the gold's: {len(against)} {against}")
-        to_read = [r["id"] for r in rows if r.get("conclusion") == "to_read"]
         print(f"{'':14} conclusion for a person to read: {len(to_read)} {to_read}")
     if out is not None:
         out.write_text(json.dumps(graded, ensure_ascii=False, indent=1), encoding="utf-8")
