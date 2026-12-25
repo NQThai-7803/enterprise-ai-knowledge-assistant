@@ -1,11 +1,24 @@
 
 # Implementation Tasks
 
+## Phase B on `main` (owner, 2026-12-25, DEC-066)
+
+One branch and one PR per task, each approved by the owner before the next. No dev stack, eval or GPU from 22:00 on 2026-12-27 to the end of 2026-12-30.
+
+- **Việc 0, pin the demo and reopen `main`:** DONE (#180, tag `demo-2026-12-30`).
+- **Việc 1, documents:**
+  - 1a, stuck documents: DONE (#186). For the UI session: a text for `DOCUMENT_PROCESSING_INTERRUPTED`.
+  - 1b, tests of a changed `access_scope`: DONE, no leak (#181).
+  - 1c, e5's 512-token limit: DONE as a measurement, no Vietnamese chunk is cut (#182).
+  - Found on the way, not fixed: with Redis down, an upload's enqueue blocks the API for a minute or more. In production the rate limiter refuses the upload first, unless Redis dies in between.
+- **Việc 2, questions about a document with two versions:** NOT STARTED. Diagnosis first.
+- **Việc 3, questions typed without diacritics:** NOT STARTED. Offline options first.
+
 ## After the pilot (owner, 2026-12-18)
 
 Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the UI, the analyses, T10. The pilot stack is not upgraded before T13 (2026-12-26).
 
-- **T13, the final demo build (2026-12-26):** PREPARED, `docs/ops/t13-demo-checklist.md` (#167), with `pilot.ps1 unlock` and the nine flags to check, stop on any difference (#168). Until then (owner, 2026-12-21): no new feature, only fixes for what blocks the demo.
+- **T13, the final demo build:** DONE on 2026-12-21, ahead of its date, with `docs/ops/t13-demo-checklist.md` (#167, #168). Rebuilt the same day at `100148f` with the fixes #171-#173; frozen there through 2026-12-30 (DEC-066).
 - **T23 moves for the owner (DEC-060):** DONE: one moved citation in 44 dev runs; the owner judged it right, and the flag is on by default (#158).
 - **Upload body limit (BR-19, second part):** DONE (PR). Reaches the pilot at T13.
 - **BR-18, own rating in the history:** DONE (PR), backend. The UI sets the buttons from `my_feedback`.

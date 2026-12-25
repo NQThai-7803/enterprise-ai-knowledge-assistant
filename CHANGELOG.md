@@ -6,6 +6,35 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Documents no longer stuck in `UPLOADED` or `PROCESSING` -- 2026-12-25
+
+- **Fixed:** an upload whose enqueue failed (Redis down) and a document whose worker died stayed as they were for good, and uploading the file again was a 409. The documents worker now sweeps when it connects to Redis and every 5 minutes, and puts them back in the queue. A document counts as stuck after `CELERY_TASK_TIME_LIMIT_SECONDS` + `DOCUMENT_STUCK_MARGIN_SECONDS` (new, 300), so a slow OCR is left alone (`DOCUMENT_PROCESSING.md`, "Stuck documents"; #186).
+- **Added:** `error_code` `DOCUMENT_PROCESSING_INTERRUPTED`: the worker died three times on the document. Delete it and upload it again.
+- **Changed:** a worker claims `UPLOADED` documents only, no longer `FAILED`: a late copy of a message does not run a failed document again. No migration.
+
+### A changed `access_scope`, tested both ways -- 2026-12-25
+
+- **Tested:** through `PATCH /documents/{id}`: who loses access gets no chunk from either search branch, and the old citation leaves the history; who gains it can ask at once, with the same chunks and vectors. No code change (#181).
+
+### e5's 512-token limit measured on corpus v3 -- 2026-12-25
+
+- **Measured:** 0 of 166 chunks are cut, the longest is 394 tokens; an English control PDF loses 21.9% of its tokens (`docs/eval/runs/e5-512-truncation.md`, `scripts/diagnostics/embedding_truncation.py`). Chunking unchanged (#182).
+
+### Main reopened, the demo pinned (DEC-066) -- 2026-12-25
+
+- **Decided:** the demo stays at the tag `demo-2026-12-30` (`100148f`) through 2026-12-30, and `main` is open again (#180).
+
+### Known limits from the rehearsals -- 2026-12-25
+
+- **Documented:** `docs/ops/pilot-known-limits.md`: a worked example's result given for another case (#170); tables, where a value of another column or row can carry the "verified" label (#175).
+
+### T13, the final demo build -- 2026-12-21
+
+- **Deployed:** the demo stack from `main`, at `100148f` after the fixes below.
+- **Fixed:** a PDF's failure keeps its public code (`ENCRYPTED_PDF`, `INVALID_PDF`, ...) through the extraction router, so the interface names the cause (BR-7, #171).
+- **Changed (interface):** the lexical ranking label drops "(dự phòng)" (#172); web search shows "Tắt" only (#173).
+- **Security:** three gitleaks false positives ignored (#174).
+
 ### `pilot.ps1 unlock`, and the flags T13 must find (T13) -- 2026-12-21
 
 - **Added:** `pilot.ps1 unlock` (`deploy/pilot/pilot_accounts.py unlock`): the 10 pilot accounts active again, their passwords kept. It prints each account's e-mail and `active` or `locked`, before and after, and never a password; a second run unlocks 0 (#168).

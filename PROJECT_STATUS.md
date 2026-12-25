@@ -1,5 +1,13 @@
 # Project Status
 
+## Phase B, Việc 1: stuck documents and two paths without tests -- 2026-12-25
+
+- **Stuck documents:** recovered by a sweep of the documents worker (#186). Tried on a temporary stack with a real worker: Redis down at the upload, the pool's child killed with `kill -9`, and the whole container killed during OCR; all three documents reached `READY` by themselves, each with one set of chunks. The demo does not have it: it stays at `demo-2026-12-30`.
+- **Changed `access_scope`:** no leak in either direction (#181).
+- **e5's 512 tokens:** no chunk of corpus v3 is cut; long English documents would be (#182).
+- **Open:** a text in the interface for `DOCUMENT_PROCESSING_INTERRUPTED` (UI session); with Redis down, an upload's enqueue blocks the API for a minute or more (in production the rate limiter refuses the upload first).
+- **Next:** Việc 2, once the owner agrees.
+
 ## Main reopened, the demo pinned (DEC-066) -- 2026-12-25
 
 - **Demo:** the stack `eaka-pilot` runs `100148f` (images `demo-100148f`, checked with `docker ps` on 2026-12-25), migration head `20261219_0018`. The tag `demo-2026-12-30` marks that commit. It stays frozen through 2026-12-30 (rehearsal 2026-12-28, defence 2026-12-30); a fix for what blocks the defence branches from the tag.
