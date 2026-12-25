@@ -31,6 +31,7 @@ from app.services.document_processing_pipeline import (
     DOCUMENT_FILE_UNAVAILABLE_REASON,
     DocumentProcessingOutcome,
     DocumentProcessingPipeline,
+    PermanentDocumentProcessingError,
     TransientDocumentProcessingError,
 )
 from app.storage.local import LocalFileStorage
@@ -593,7 +594,6 @@ def test_embedding_failure_preserves_existing_chunks(
                 session,
                 storage,
                 pdf_bytes=make_pdf(["new text should not replace old chunk"]),
-                status=DocumentStatus.FAILED,
             )
             document_id = document.id
             await seed_existing_chunk(session, document_id, "old preserved chunk")
@@ -665,7 +665,6 @@ def test_successful_retry_replaces_existing_chunks_atomically(
                 session,
                 storage,
                 pdf_bytes=make_pdf(["successful retry replacement text"]),
-                status=DocumentStatus.FAILED,
             )
             document_id = document.id
             await seed_existing_chunk(session, document_id, "old retry chunk")
@@ -843,6 +842,70 @@ def test_document_deleted_during_processing_is_not_marked_ready(
             assert document.status == DocumentStatus.FAILED
             assert document.is_deleted is True
             assert rows == []
+
+    run_async(scenario())
+
+
+@pytest.mark.parametrize("old_worker_finishes", ["last", "at_the_same_time"])
+def test_an_old_worker_finishing_late_leaves_one_set_of_chunks(
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    old_worker_finishes: str,
+) -> None:
+    """It lost its lock, the document was taken over, and it still comes to write its chunks."""
+    factory = async_session_factory_for_tests
+
+    async def scenario() -> None:
+        storage = LocalFileStorage(tmp_path)
+        async with factory() as session:
+            document = await create_document(
+                session,
+                storage,
+                pdf_bytes=make_pdf([f"page {n} " + f"word{n} " * 12 for n in range(6)]),
+                status=DocumentStatus.PROCESSING,
+            )
+            document_id = document.id
+        both_ready_to_write = asyncio.Barrier(2)
+        new_worker = make_pipeline(factory, storage)
+
+        def before_writing(action: Any) -> Any:
+            calls = 0
+
+            @asynccontextmanager
+            async def session_provider() -> AsyncIterator[AsyncSession]:
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    await action()
+                async with factory() as session:
+                    yield session
+
+            return session_provider
+
+        if old_worker_finishes == "last":
+            actions = [lambda: new_worker.process(document_id)]
+        else:
+            actions = [both_ready_to_write.wait] * 2
+        results = await asyncio.gather(
+            *(
+                make_pipeline(factory, storage, session_provider=before_writing(action)).process(
+                    document_id
+                )
+                for action in actions
+            ),
+            return_exceptions=True,
+        )
+
+        refused = [result for result in results if isinstance(result, Exception)]
+        assert len(refused) == 1
+        assert isinstance(refused[0], PermanentDocumentProcessingError), refused
+        assert (refused[0].status, refused[0].mark_failed) == (DocumentStatus.READY, False)
+        async with factory() as session:
+            rows = await get_chunks(session, document_id)
+            assert (await get_document(session, document_id)).status == DocumentStatus.READY
+            assert len(rows) > 1
+            assert [row.chunk_index for row in rows] == list(range(len(rows)))
+            assert len({row.content_sha256 for row in rows}) == len(rows)
 
     run_async(scenario())
 

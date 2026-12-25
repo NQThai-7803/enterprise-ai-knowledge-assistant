@@ -88,8 +88,8 @@ The intended lifecycle remains:
 ```text
 UPLOADED -> PROCESSING -> READY
 PROCESSING -> FAILED
-FAILED -> PROCESSING
-READY -> PROCESSING
+PROCESSING -> UPLOADED        (retry, or its worker died)
+READY | FAILED -> UPLOADED    (reprocessing)
 UPLOADED | READY | FAILED -> ARCHIVED
 ```
 
@@ -105,11 +105,22 @@ Implemented in TASK-011:
 - Document task skeleton `documents.process_document` is routed to the `documents` queue.
 - Task messages carry only `document_id` as a string UUID.
 - Worker uses its own async database session and does not reuse FastAPI request sessions.
-- Atomic claim moves non-deleted Documents from `UPLOADED` or `FAILED` to `PROCESSING`.
-- `PROCESSING`, `READY`, `ARCHIVED`, deleted, and missing Documents are not claimed.
+- Atomic claim moves non-deleted Documents from `UPLOADED` to `PROCESSING`.
+- `PROCESSING`, `READY`, `FAILED`, `ARCHIVED`, deleted, and missing Documents are not claimed. `FAILED` was until 2026-12-25; a late copy of a message must not run a failed Document again, and reprocessing sets `UPLOADED` first.
 - TASK-015 replaces the earlier placeholder with the real extraction, chunking, embedding, persistence, and READY/FAILED pipeline.
 - Retry reset can move `PROCESSING` back to `UPLOADED` for bounded retry attempts.
 - Final retry failure marks the Document `FAILED` with a sanitized message.
+
+### Stuck documents
+
+A Document could stay `UPLOADED` for good (Redis was down at the upload, and a failed enqueue is only logged) or `PROCESSING` for good (its worker died: the redelivered task finds `PROCESSING` and ends, and past the hard time limit there is no redelivery). A sweep (`app/services/document_recovery_service.py`) recovers them.
+
+- **When.** The worker on the `documents` queue asks for a sweep when it connects to Redis and every 5 minutes. The timer belongs to the Celery consumer, so it starts again after a Redis outage with no restart. The chat worker does not sweep. The sweep is a task on the `default` queue: it runs in the pool, for 30 s at most, one at a time. If PostgreSQL or Redis does not answer, it logs a warning, takes nothing over, and the next sweep tries again.
+- **Stuck** means `updated_at` is older than `CELERY_TASK_TIME_LIMIT_SECONDS + DOCUMENT_STUCK_MARGIN_SECONDS` (360 + 300 s). Celery kills a task at the hard limit, so a slow OCR is never that old. A `PATCH` renews `updated_at`: recovery comes later by up to that time, never sooner.
+- **`PROCESSING`** goes back to `UPLOADED` and to the queue, in one conditional `UPDATE`, so one caller wins. A worker holds a PostgreSQL advisory lock on its Document from before the claim to its last write; the `UPDATE` needs that lock, so a worker that is alive after all (a laptop that slept) keeps its Document. PostgreSQL frees the lock when the worker's connection dies.
+- **`UPLOADED`** is queued again only while the `documents` queue is empty: with messages waiting, the Document may simply be in line, and a sweep must not add a second copy. During a long backlog it therefore waits for the end of it.
+- **Three times.** The first two interruptions queue the Document again; the third makes it `FAILED` with `DOCUMENT_PROCESSING_INTERRUPTED`. The count is in Redis (`REDIS_URL`, `document:interruptions:<id>`, 24 h) and is cleared at `READY` or `FAILED`. If Redis loses its data, the count starts again from zero.
+- **A worker that finishes late** finds the Document no longer `PROCESSING` and writes nothing; the final write locks the Document's row, so there is always one set of chunks.
 
 Not implemented in TASK-011:
 
@@ -119,7 +130,7 @@ Not implemented in TASK-011:
 - Embeddings.
 - READY transition.
 - Automatic enqueue from upload.
-- Worker crash recovery or watchdog for Documents left in `PROCESSING`.
+- Worker crash recovery or watchdog for Documents left in `PROCESSING` (added 2026-12-25, see "Stuck documents" above).
 ## 10. TASK-012 PDF extraction foundation
 
 Implemented in TASK-012:
