@@ -34,6 +34,12 @@ Grading (sheet "Ra soat" and DEC-044):
 - Table items ("Bảng số"): the confusable cells of the note ("Ô dễ nhầm: ...") the answer states.
 - `number_word`: the values only a number word of the answer or the question decides
   (value_grading); the summary prints their count and IDs, for a person to read those items.
+- `conclusion` (an item field, "Có" or "Không"): what the gold concludes on the yes/no question.
+  An answer that concludes the opposite, or that a person read as concluding nothing, is wrong.
+  The grader reads a conclusion only when it is certain (`conclusion`). Otherwise the row says
+  `to_read`, the summary prints its ID, and the item is graded as if it had no `conclusion`. What
+  a person reads goes into <set>.reads.json, {item id: {conclusion_key: "Có"|"Không"|"none"}}, so
+  the same answer is read once.
 """
 
 from __future__ import annotations
@@ -44,6 +50,7 @@ import json
 import re
 import sys
 import time
+import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -137,6 +144,37 @@ def _grams(text: str, n: int = 5) -> set[str]:
     return {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)}
 
 
+CONCLUSIONS = ("Có", "Không")
+_VERDICT = re.compile(r"(có|không)\s*(?:[,.;:!]|$)", re.IGNORECASE)
+# a condition or an exception: the opening word is not the whole conclusion
+_QUALIFIED = re.compile(r"\b(?:neu|tru|mien la|tuy|nhung|chua|(?<!truoc )khi)\b")
+
+
+def _plain(content: str) -> str:
+    """The answer without its citation markers, single-spaced."""
+    text = unicodedata.normalize("NFC", re.sub(r"\s*\[\d+\]", "", content))
+    return re.sub(r"\s+(?=[.,;:!?])", "", re.sub(r"[ \t]+", " ", text)).strip()
+
+
+def conclusion_key(content: str) -> str:
+    return hashlib.sha256(_plain(content).casefold().encode()).hexdigest()[:12]
+
+
+def conclusion(question: str, content: str) -> str | None:
+    """What the answer certainly concludes, "Có" or "Không", else None. Certain: the question has
+    one "không", ending a clause (a second one is another part or a negation), and exactly one
+    sentence of the answer opens with "Có," / "Không," and nothing qualifies it."""
+    asked = value_grading.fold(question)
+    if not re.search(r"\bkhong\s*(?:[?.,;!]|$)", asked) or len(re.findall(r"\bkhong\b", asked)) > 1:
+        return None
+    text = _plain(content)
+    opened = [m for s in re.split(r"(?<=[.!?])\s+|\n+", text) if (m := _VERDICT.match(s.strip()))]
+    folded = value_grading.fold(text)
+    if len(opened) != 1 or _QUALIFIED.search(folded) or ABSENCE.search(folded):
+        return None
+    return opened[0][1].capitalize()
+
+
 def leak_reasons(
     item: Mapping[str, Any],
     result: Mapping[str, Any],
@@ -199,6 +237,15 @@ def grade_item(
     if not answered:
         row["category"] = "false_refusal"
         return row
+    if gold := item.get("conclusion"):
+        row["conclusion_key"] = conclusion_key(content)
+        row["conclusion"] = (
+            (item.get("conclusion_reads") or {}).get(row["conclusion_key"])
+            or conclusion(item["question"], content)
+            or "to_read"
+        )
+        if row["conclusion"] != "to_read":  # it decides, not the word "không" anywhere in the text
+            required = [v for v in required if v.strip().capitalize() not in CONCLUSIONS]
     cells = [v for v in required if _CELL.fullmatch(v.strip())]
     numbers = [v for v in required if _numeric(v) and v not in cells]
     checked = (
@@ -237,6 +284,7 @@ def grade_item(
         and not row["conflicting"]
         and not row["forbidden_stated"]
         and row["documents_ok"]
+        and row.get("conclusion") in (None, "to_read", gold)
     )
     if item["expect"] == "PARTIAL":
         unverified = any(s.get("kind") == "unverified" for s in result.get("segments") or ())
@@ -340,7 +388,14 @@ def load_set(path: Path) -> list[dict[str, Any]]:
     lock = json.loads(path.with_suffix(".lock").read_text(encoding="utf-8"))
     if hashlib.sha256(path.read_bytes()).hexdigest() != lock["sha256"]:
         raise SystemExit(f"{path} does not match its lock")
-    return yaml.safe_load(path.read_text(encoding="utf-8"))["items"]
+    items = yaml.safe_load(path.read_text(encoding="utf-8"))["items"]
+    reads_path = path.with_suffix(".reads.json")
+    reads = json.loads(reads_path.read_text(encoding="utf-8")) if reads_path.exists() else {}
+    bad = [i["id"] for i in items if i.get("conclusion", "Có") not in CONCLUSIONS]
+    bad += [i for i, read in reads.items() if not set(read.values()) <= {*CONCLUSIONS, "none"}]
+    if bad:
+        raise SystemExit(f"{path}: a conclusion is neither {' nor '.join(CONCLUSIONS)}: {bad}")
+    return [{**i, "conclusion_reads": reads[i["id"]]} if i["id"] in reads else i for i in items]
 
 
 def _send(http: Any, method: str, path: str, **kwargs: Any) -> Any:
@@ -493,6 +548,7 @@ def _grade(set_path: Path, runs: Sequence[str], out: Path | None) -> int:
         graded[name] = grade(items, results, readable_text=readable, document_text=texts)
     groups = sorted({i["group"] for i in items})
     attributes = sorted(set(ATTRIBUTES.values()))
+    golds = {i["id"]: i.get("conclusion") for i in items}
     for name, rows in graded.items():
         print(f"{name:14} all {json.dumps(tally(rows))}")
         for group in groups:
@@ -506,6 +562,11 @@ def _grade(set_path: Path, runs: Sequence[str], out: Path | None) -> int:
         print(f"{'':14} uncited sentence labelled verified: {len(uncited)} {uncited}")
         worded = [r["id"] for r in rows if r.get("number_word")]
         print(f"{'':14} number_word, a value decided by a number word: {len(worded)} {worded}")
+        against = [r["id"] for r in rows if r.get("conclusion", "to_read") != "to_read"
+                   and r["conclusion"] != golds[r["id"]]]  # fmt: skip
+        print(f"{'':14} conclusion not the gold's: {len(against)} {against}")
+        to_read = [r["id"] for r in rows if r.get("conclusion") == "to_read"]
+        print(f"{'':14} conclusion for a person to read: {len(to_read)} {to_read}")
     if out is not None:
         out.write_text(json.dumps(graded, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0

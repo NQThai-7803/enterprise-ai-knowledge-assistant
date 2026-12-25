@@ -29,6 +29,7 @@ Ids and counts only: the questions, the gold and every answer stay outside the p
     - a bare number is never a leak.
   - **DEC-044:** the note "chưa hiệu lực" is its own column, not part of the category.
   - **Table items:** list the confusable cells of the note that the answer states.
+  - **Yes/no conclusion** (`conclusion` of the item, optional): an answer that concludes the opposite of the gold, or that a person read as concluding nothing, is wrong. The grader decides alone only when the answer opens with "Có," or "Không," and nothing qualifies it. Otherwise it lists the item to be read (`to_read`) and grades it as before; what a person read is kept outside the repository in `<set>.reads.json`, once per distinct answer. An item without the field is graded as before (`docs/eval/runs/grader-conclusion-regrade.md`).
 
 ## Measurement
 
