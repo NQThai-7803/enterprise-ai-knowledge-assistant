@@ -351,6 +351,7 @@ class Grader:
 
     items: Sequence[Mapping[str, Any]]
     uncited_unverified: bool = True
+    to_read: set[str] = field(default_factory=set)  # a draft whose conclusion nobody read
     _context: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -385,7 +386,10 @@ class Grader:
                     cited_only=self.uncited_unverified,
                 ),
             }  # fmt: skip
-        return cv3.grade_item(item, result, **self._context[item["id"]])
+        row = cv3.grade_item(item, result, **self._context[item["id"]])
+        if row.get("conclusion") == "to_read":
+            self.to_read.add(item["id"])
+        return row
 
     def verdict(self, item: Mapping[str, Any], draft: str, codes: Mapping[str, str]) -> str:
         """right / wrong / either: the draft as the answer, against a refusal."""
@@ -595,6 +599,8 @@ def rules_main(args: argparse.Namespace) -> int:
         "unknown_retry": [r["id"] for r in result["items"] if r.get("unknown_retry")],
         "items_graded_otherwise_than_the_run": graded_otherwise(args, result["items"]),
         "version_aware": result["version"],
+        # DEC-067: not empty = not for choosing a configuration
+        "conclusion_to_read": sorted(grader.to_read),
         # T23: every citation the rebind moved, with the draft's outcome; read each by hand
         "moved_citations": [
             f"{d['id']}#{d['attempt']} {move} ({d['reason']})"

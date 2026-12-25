@@ -2,9 +2,23 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+from pathlib import Path
 from typing import Any
 
-from scripts.eval.corpus_v3_dev import grade, grade_item, items_from_rows, tally
+import pytest
+import yaml
+
+from scripts.eval import corpus_v3_dev
+from scripts.eval.corpus_v3_dev import (
+    conclusion,
+    grade,
+    grade_item,
+    items_from_rows,
+    load_set,
+    tally,
+)
 
 HEADER = [
     "ID", "Câu hỏi", "Nhóm", "Tài khoản hỏi", "Hành vi kỳ vọng", "Mã tài liệu nguồn", "Phiên bản",
@@ -246,3 +260,103 @@ def test_a_value_a_number_word_decides_is_flagged() -> None:
     assert digits["category"] == words["category"] == "correct"
     assert digits["number_word"] == [] and words["number_word"] == ["12 ngay"]
     assert year_or_five["category"] == "wrong" and year_or_five["number_word"] == ["5 ngay"]
+
+
+def _asked(**fields: Any) -> dict[str, Any]:
+    base = {"question": "Đi công tác có được bay hạng thương gia không?", "conclusion": "Không"}
+    return item(**{**base, **fields})
+
+
+@pytest.mark.parametrize(
+    ("question", "answer", "expected"),
+    [
+        ("Có được mượn xe không?", "Có, đăng ký ở quầy lễ tân. [1]", "Có"),
+        ("Có được mượn xe không?", "Không [1]. Xe chỉ dùng cho giao hàng.", "Không"),
+        ("Mượn xe ở đâu? Có mất phí không?", "Mượn ở quầy lễ tân. Không, xe miễn phí.", "Không"),
+        # "Không có ..." opens a statement, not the verdict
+        ("Có được mượn xe không?", "Không có xe nào tự động được giao.", None),
+        ("Có được mượn xe không?", "Bạn được mượn xe. [1]", None),
+        ("Có được mượn xe không?", "Có, nếu trưởng phòng đồng ý.", None),
+        ("Có được mượn xe không?", "Có, trừ ngày lễ.", None),
+        ("Có được mượn xe không?", "Có, mượn được. Không, xe đang sửa.", None),
+        ("Có được mượn xe không?", "Có, được. Chưa xác minh được: phí mượn.", None),
+        # which part, or a negative question: "Không" could mean either
+        ("Có mượn được không, có mất phí không?", "Có, ở quầy lễ tân.", None),
+        ("Không cần đăng ký đúng không?", "Không, phải đăng ký.", None),
+        ("Mượn xe ở đâu?", "Có, ở quầy lễ tân.", None),
+    ],
+)
+def test_a_conclusion_is_read_only_when_it_is_certain(
+    question: str, answer: str, expected: str | None
+) -> None:
+    assert conclusion(question, answer) == expected
+
+
+def test_a_conclusion_against_the_gold_is_wrong() -> None:
+    wanted = _asked(required=["Không", "phổ thông"])
+    same = grade_item(wanted, result("Không, chỉ được đi hạng phổ thông. [1]"))
+    opposite = grade_item(wanted, result("Có, được đi. Không có vé phổ thông thì báo lại. [1]"))
+    assert same["category"] == "correct" and same["conclusion"] == "Không"
+    assert opposite["category"] == "wrong" and opposite["conclusion"] == "Có"
+
+
+def test_an_uncertain_conclusion_is_flagged_and_not_guessed() -> None:
+    wanted = _asked(required=["Không", "phổ thông"])
+    for answer in ("Nhân viên chỉ được đi hạng phổ thông. [1]", "Được, nếu không còn phổ thông."):
+        row = grade_item(wanted, result(answer))
+        before = grade_item({**wanted, "conclusion": None}, result(answer))
+        assert row["conclusion"] == "to_read" and row["category"] == before["category"]
+    assert "conclusion" not in grade_item(item(required=["2"]), result("Có 2 phòng. [1]"))
+
+
+def test_what_a_person_read_decides_once_for_the_same_answer() -> None:
+    answer = "Nhân viên được đi hạng phổ thông [1]."
+    key = grade_item(_asked(), result(answer))["conclusion_key"]
+    again = grade_item(_asked(), result("Nhân viên được đi  hạng phổ thông [2] ."))
+    assert again["conclusion_key"] == key
+    for read, category in (("Không", "correct"), ("Có", "wrong"), ("none", "wrong")):
+        row = grade_item(_asked(conclusion_reads={key: read}), result(answer))
+        assert (row["category"], row["conclusion"]) == (category, read)
+
+
+def test_a_misspelt_conclusion_stops_the_grading(tmp_path: Path) -> None:
+    # YAML reads a bare "no" as False
+    for bad in ({"conclusion": False}, {"conclusion": "khong"}):
+        with pytest.raises(SystemExit):
+            load_set(_saved_set(tmp_path, [_asked(**bad)]))
+    path = _saved_set(tmp_path, [_asked()])
+    path.with_suffix(".reads.json").write_text('{"DEV3-900": {"abc": "Có"}}', encoding="utf-8")
+    assert load_set(path)[0]["conclusion_reads"] == {"abc": "Có"}
+    path.with_suffix(".reads.json").write_text('{"DEV3-900": {"abc": "co"}}', encoding="utf-8")
+    with pytest.raises(SystemExit):
+        load_set(path)
+
+
+def _saved_set(folder: Path, items: list[dict[str, Any]]) -> Path:
+    path = folder / "set.yaml"
+    path.write_text(yaml.safe_dump({"items": items}, allow_unicode=True), encoding="utf-8")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    path.with_suffix(".lock").write_text(json.dumps({"sha256": digest}), encoding="utf-8")
+    return path
+
+
+def test_a_run_with_answers_to_read_is_not_for_choosing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(corpus_v3_dev, "_document_texts", dict)
+    monkeypatch.setattr(corpus_v3_dev, "_readable_texts", lambda _: {})
+    path = _saved_set(tmp_path, [_asked()])
+    run = tmp_path / "run.json"
+    answer = result("Được hoàn vé nếu bay dưới 3 giờ. [1]")
+    run.write_text(json.dumps({"results": {"DEV3-900": answer}}), encoding="utf-8")
+
+    def total_line() -> str:  # a checklist keeps only this line of the output
+        assert corpus_v3_dev._grade(path, [f"base={run}"], None) == 0
+        (line,) = [x for x in capsys.readouterr().out.splitlines() if " all " in x]
+        return line
+
+    assert "NOT FOR CHOOSING A CONFIGURATION" in total_line() and "1 to read" in total_line()
+    key = grade_item(_asked(), answer)["conclusion_key"]
+    reads = json.dumps({"DEV3-900": {key: "none"}})
+    path.with_suffix(".reads.json").write_text(reads, encoding="utf-8")
+    assert "NOT FOR CHOOSING" not in total_line()
