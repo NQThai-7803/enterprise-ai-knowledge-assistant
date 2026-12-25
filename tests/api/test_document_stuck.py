@@ -19,7 +19,7 @@ import asyncpg
 import pytest
 import redis
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, update
+from sqlalchemy import column, func, select, table, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.dependencies import get_document_processing_enqueue
@@ -324,6 +324,31 @@ def test_the_worker_holds_the_lock_while_it_processes(
     assert stack.deliver(document_id) == "READY"
     assert second_delivery == ["ALREADY_PROCESSING"]
     assert (stack.enqueued, stack.processed) == ([], [document_id])
+
+
+def test_losing_the_lock_connection_does_not_lose_the_result(
+    stack: Stack, admin: User, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    document_id = stack.document(admin, DocumentStatus.UPLOADED)
+
+    async def pipeline(document_id: uuid.UUID) -> DocumentProcessingResult:
+        async with stack.factory() as session:
+            killed = await session.scalars(
+                select(func.pg_terminate_backend(column("pid")))
+                .select_from(table("pg_locks"))
+                .where(
+                    column("locktype") == "advisory",
+                    column("database")
+                    == text("(SELECT oid FROM pg_database WHERE datname = current_database())"),
+                )
+            )
+            assert list(killed) == [True]
+        return await stack.pipeline(document_id)
+
+    monkeypatch.setattr(document_tasks, "execute_document_processing", pipeline)
+
+    assert stack.deliver(document_id) == "READY"
+    assert "Advisory lock connection was lost." in caplog.text
 
 
 def test_of_two_takeovers_at_once_one_wins(stack: Stack, admin: User) -> None:
