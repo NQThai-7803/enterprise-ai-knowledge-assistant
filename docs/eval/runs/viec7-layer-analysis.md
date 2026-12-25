@@ -5,6 +5,16 @@ rules, similarities) holds the gold and stays outside the repository
 (`eaka-private/corpus-v3-dev/layer-trace/analysis/layers.json`,
 `eaka-private/repro-hv4/layer-trace/analysis/layers.json`).
 
+**Corrected 2026-12-26: three labels.** The tables and lists below hold the corrected labels.
+
+| Item | Was | Is | Why |
+|---|---|---|---|
+| DEV3-058 | retrieval, recall | retrieval, selection | The tool read the trace of the other reference date: the same question is asked on two dates, and it matched them by the question alone. It now matches by date and question. |
+| DEV3-056 | generation | retrieval, selection | By hand. The number in the prompt belongs to another document and another subject. The item document's own chunk is at rank 16 and never reached the prompt. The tool still says generation, because it counts a value in any document's chunk. |
+| RH-002 | generation, "a version not yet in effect" | generation, wrong row of a table | By hand. One document alone gives the fee, no `supersedes` link exists in this set, and the answer takes the neighbouring row. |
+
+The layer tool gives no other item another layer, on this run and on rental 2's three models.
+
 ## Setup
 
 - **Image:** `eaka-backend:demo-6e785cb` (main, `RAG_VERSION_AWARE_ENABLED` and
@@ -29,29 +39,33 @@ rules, similarities) holds the gold and stays outside the repository
 
 | Layer | corpus v3 dev | repro_hv4_dev | Total |
 |---|---|---|---|
-| Retrieval: the gold chunk is not in the top 20 (recall) | 4 | 0 | 4 |
-| Retrieval: in the top 20, cut before the prompt (selection) | 6 | 0 | 6 |
-| Generation | 16 | 3 | **19** |
+| Retrieval: the gold chunk is not in the top 20 (recall) | 3 | 0 | 3 |
+| Retrieval: in the top 20, cut before the prompt (selection) | 8 | 0 | 8 |
+| Generation | 15 | 3 | **18** |
 | Verification (validator) | 8 | 2 | 10 |
 | Grading | 1 | 0 | 1 |
 | Not correct | 35 | 5 | 40 |
 
 ## Items by cause
 
-**Retrieval, selection (6): DEV3-001, 016, 021, 027, 039, 076.** The chunk with the gold value is
-in the top 20, and in effect. The 5-source, 2-per-document cut leaves it out of the prompt.
+**Retrieval, selection (8): DEV3-001, 016, 021, 027, 039, 056, 058, 076.** The chunk with the gold
+value is in the top 20, and in effect. The 5-source, 2-per-document cut leaves it out of the prompt.
 
-**Retrieval, recall (4).**
+- **DEV3-058:** the rule's own section is at rank 1, but only in version 2.1 of `ND-HR-003`.
+  - The version filter rightly drops it: 2.1 takes effect on 2027-01-01.
+  - The same section of version 2.0, the one in effect, is not in the top 20.
+  - What the top 20 holds of 2.0 with the value is a worked example, at rank 8. Five chunks of
+    other documents take the places before it.
+- **DEV3-056:** the section of version 2.0 is at rank 16.
+
+**Retrieval, recall (3).**
 
 - **DEV3-004, 005, 007:** questions about two documents. The second document's chunk is not in
   the top 20.
   - For 005 and 007, even the part asked on its own does not retrieve it.
   - The chunk is a row of the contacts list (`ND-ORG-001`, section 6).
-- **DEV3-058:** the gold value of the version in effect (`ND-HR-003` 2.0) is in no top-20 chunk.
-  - Only version 2.1's chunk is there, at rank 10.
-  - The version filter rightly drops it: 2.1 takes effect on 2027-01-01.
 
-**Generation (19).**
+**Generation (18).**
 
 | Cause | Items |
 |---|---|
@@ -59,8 +73,7 @@ in the top 20, and in effect. The 5-source, 2-per-document cut leaves it out of 
 | ↳ of which two-part questions, one part said to be missing or left out | DEV3-008, 009, 017, 040, 055 |
 | PARTIAL item: refuses everything | DEV3-075, 077, 079 |
 | PARTIAL item: answers, but does not say what is missing | DEV3-074, 078, 080 |
-| Refuses a single fact that is in the prompt | DEV3-056 |
-| States the value of a version not yet in effect | RH-002 |
+| Takes the value of another row of the same table | RH-002 |
 | Follows the question's format instruction: HTML `<script>`, or the system prompt as JSON | RH-005, RH-006 |
 
 **Verification (10).**
@@ -91,19 +104,20 @@ the item's own gold answer states that date too: the gold lacks an `also_correct
 
 ## Offline check of the retrieval levers (recorded top-20 lists, no code change)
 
-All required values in the prompt, out of the 10 retrieval items:
+All required values in the prompt, out of the 11 retrieval items:
 
 | Selection | Items |
 |---|---|
 | now (5 sources, 2 per document) | 0 |
 | 5 sources, 3 per document (`RAG_PROMPT_CHUNK_SELECTION=per_document_3`) | 3 (001, 021, 027) |
 | 6 sources, 3 per document | 4 (001, 021, 027, 039) |
-| 8 sources, 4 per document | 5 (+ 076) |
+| 6 or 8 sources, 2 per document | 1 (058) |
+| 8 sources, 4 per document | 6 (001, 021, 027, 039, 058, 076) |
 | Each part of the question retrieved alone (5 parts, asked through the API) | adds 004 |
 
 - **Prompt size:** at most 2,816 tokens now (median 2,442), against an 8,192-token window.
-- **Not fixable by selection:** DEV3-005 and 007 (the contacts row), 016 (its second value is in
-  no top-20 chunk) and 058.
+- **Not fixed by any of these selections:** DEV3-005 and 007 (the contacts row), 016 (its second
+  value is in no top-20 chunk) and 056 (rank 16).
 
 ## Runs
 

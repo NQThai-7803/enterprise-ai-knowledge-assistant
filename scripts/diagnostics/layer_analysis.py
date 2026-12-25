@@ -2,6 +2,7 @@
 
 usage: python scripts/diagnostics/layer_analysis.py --set <set.yaml> --graded <graded.json>
            --run <name> --trace <simple_trace.jsonl>[,<more.jsonl>] --out <dir outside the repo>
+A trace file name ends in its reference date: one question may be asked on two dates.
 
 The set holds questions and gold, so --out must be outside the repository: it gets
 layers.json, every item's detail (chunk ranks, values found, drafts' outcomes, validator
@@ -33,7 +34,7 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +49,7 @@ from scripts.eval import value_grading  # noqa: E402
 CLAIM_RELEVANCE_MIN = 0.78  # RAG_SIMPLE_CLAIM_RELEVANCE_MIN_SIMILARITY
 LAYERS = ("retrieval_recall", "retrieval_selection", "generation", "verification", "grading",
           "gate")  # fmt: skip
+_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})\.jsonl$")
 _MARKER = re.compile(r"\[(?:SOURCE_\d+|S\d+)\]")
 
 
@@ -65,21 +67,43 @@ def required_values(item: Mapping[str, Any]) -> list[str]:
             if not cv3.NOT_YET_IN_EFFECT.search(value_grading.fold(v))]  # fmt: skip
 
 
-def trace_records(paths: Iterable[Path]) -> dict[str, dict[str, Any]]:
-    """question key -> {"question": the last question record, "drafts": its drafts in order}."""
-    by_key: dict[str, dict[str, Any]] = defaultdict(lambda: {"question": None, "drafts": []})
-    pending: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for path in paths:
-        for line in path.read_text(encoding="utf-8").splitlines():
+def load_traces(paths: str) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """(reference date, question key) -> [{"question": record, "drafts": [...]}, ...] in the
+    order asked. A group D pair asks one question from two accounts on one date; the run asks
+    the set's items in order, so the n-th record is the n-th item with that question."""
+    out: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for path in paths.split(","):
+        match = _DATE.search(path)
+        if match is None:
+            raise SystemExit(f"no reference date at the end of {path}")
+        pending: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
             record = json.loads(line)
             key = question_key(record.get("asked") or "")
             if record.get("kind") == "question":
-                by_key[key] = {"question": record, "drafts": pending.pop(key, [])}
+                out[(match[1], key)].append({"question": record, "drafts": pending.pop(key, [])})
             else:
                 if record.get("attempt") == 1:  # a question asked again (a resumed run)
                     pending[key] = []
                 pending[key].append(record)
-    return dict(by_key)
+    return dict(out)
+
+
+def by_item(items: Sequence[Mapping[str, Any]],
+            traces: Mapping[tuple[str, str], Sequence[Mapping[str, Any]]]
+            ) -> dict[str, Mapping[str, Any]]:  # fmt: skip
+    """Item id -> its trace record, matched in the order the run asked them. A resumed run asks
+    the question it stopped on again, so the last records are the answered ones."""
+    keys = Counter((item["as_of"], question_key(item["question"])) for item in items)
+    seen: Counter[tuple[str, str]] = Counter()
+    out = {}
+    for item in items:
+        key = (item["as_of"], question_key(item["question"]))
+        records = (traces.get(key) or ())[-keys[key] :]
+        if seen[key] < len(records):
+            out[item["id"]] = records[seen[key]]
+        seen[key] += 1
+    return out
 
 
 def analyse(item: Mapping[str, Any], row: Mapping[str, Any], trace: Mapping[str, Any] | None
@@ -231,9 +255,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise SystemExit("--out must be outside the repository: the detail holds the gold")
     items = cv3.load_set(args.set)
     graded = {r["id"]: r for r in json.loads(args.graded.read_text(encoding="utf-8"))[args.run]}
-    traces = trace_records(Path(p) for p in args.trace.split(","))
-    rows = [analyse(item, graded[item["id"]], traces.get(question_key(item["question"])))
-            for item in items]  # fmt: skip
+    traces = by_item(items, load_traces(args.trace))
+    rows = [analyse(item, graded[item["id"]], traces.get(item["id"])) for item in items]
     summary = summarize(rows)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "layers.json").write_text(

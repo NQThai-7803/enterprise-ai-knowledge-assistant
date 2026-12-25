@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
+
+import pytest
 
 from scripts.diagnostics import layer_analysis as la
 
@@ -96,3 +100,48 @@ def test_a_conflict_the_gold_answer_states_too_is_left_to_grading() -> None:
     assert la.analyse(dated, row | {"conflicting": conflict}, trace)["layer"] == "grading"
     other = row | {"conflicting": ["2025-01-01 date"]}
     assert la.analyse(dated, other, trace)["layer"] == "generation"
+
+
+def _trace_file(folder: Path, date: str, records: list[dict[str, Any]]) -> str:
+    """One simple_trace file: per question asked, its drafts, then its question record."""
+    lines = []
+    for record in records:
+        lines += [{"asked": ITEM["question"], **draft} for draft in record["drafts"]]
+        lines.append({"asked": ITEM["question"], **record["question"]})
+    path = folder / f"simple_trace-{date}.jsonl"
+    path.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
+    return str(path)
+
+
+CUT = _trace([("DOC-1", OTHER, True, True), ("DOC-1", GOLD, True, False)],
+             [_draft("__NO_ANSWER__", "llm_refused", [OTHER])])  # fmt: skip
+ABSENT = _trace([("DOC-1", OTHER, True, True)], [_draft("__NO_ANSWER__", "llm_refused", [OTHER])])
+READ = _trace([("DOC-1", GOLD, True, True)], [_draft("__NO_ANSWER__", "llm_refused", [GOLD])])
+
+
+def test_one_question_on_two_dates_is_read_from_the_trace_of_each_date(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    items = [{**ITEM, "id": f"X-{n}", "as_of": f"2030-0{n}-15"} for n in (1, 2)]
+    monkeypatch.setattr(la.cv3, "load_set", lambda _: items)
+    monkeypatch.setattr(la, "ROOT", tmp_path / "repo")
+    row = {"category": "false_refusal", "grounding_status": "NO_ANSWER"}
+    graded = tmp_path / "graded.json"
+    graded.write_text(json.dumps({"base": [{"id": i["id"], **row} for i in items]}), "utf-8")
+    first = _trace_file(tmp_path, "2030-01-15", [CUT])
+    second = _trace_file(tmp_path, "2030-02-15", [ABSENT])
+    la.main(["--set", "s.yaml", "--graded", str(graded), "--run", "base",
+             "--trace", f"{first},{second}", "--out", str(tmp_path / "out")])  # fmt: skip
+    rows = json.loads((tmp_path / "out" / "layers.json").read_text("utf-8"))["items"]
+    assert [r["layer"] for r in rows] == ["retrieval_selection", "retrieval_recall"]
+
+
+def test_a_question_asked_again_after_a_failure_is_read_from_its_last_record(
+    tmp_path: Path,
+) -> None:
+    one = [{**ITEM, "as_of": "2030-01-15"}]
+    pair = [{**ITEM, "id": f"X-{n}", "as_of": "2030-01-15"} for n in (1, 2)]
+    traces = la.load_traces(_trace_file(tmp_path, "2030-01-15", [ABSENT, READ]))
+    assert la.by_item(one, traces)["X-1"]["question"]["top"][0]["text"] == GOLD
+    texts = {i: r["question"]["top"][0]["text"] for i, r in la.by_item(pair, traces).items()}
+    assert texts == {"X-1": OTHER, "X-2": GOLD}  # two items: in the order they were asked
