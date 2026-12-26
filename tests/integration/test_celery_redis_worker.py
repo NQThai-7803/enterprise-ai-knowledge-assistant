@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -13,7 +14,7 @@ import pytest
 import redis
 
 from app.core.config import get_settings
-from app.workers import document_tasks
+from app.workers import chat_tasks, document_tasks
 from app.workers.celery_app import celery_app
 from app.workers.document_tasks import enqueue_document_processing, process_document, worker_ping
 
@@ -132,21 +133,46 @@ def test_document_task_can_be_published_to_documents_queue(
     }
 
 
+@pytest.mark.parametrize("what", ["document", "chat"])
+def test_the_api_publishes_one_message_to_its_queue(
+    monkeypatch: pytest.MonkeyPatch, what: str
+) -> None:
+    ensure_redis_available()
+    queue = f"pytest-{uuid.uuid4()}"  # no worker reads it
+    settings = get_settings().model_copy(
+        update={"celery_document_queue": queue, "celery_chat_queue": queue}
+    )
+    module = {"document": document_tasks, "chat": chat_tasks}[what]
+    enqueue = {
+        "document": document_tasks.try_enqueue_document_processing,
+        "chat": chat_tasks.try_enqueue_chat_generation,
+    }[what]
+    monkeypatch.setattr(module, "get_settings", lambda: settings)
+    item_id = uuid.uuid4()
+    with redis.Redis.from_url(settings.celery_broker_url) as broker:
+        try:
+            assert enqueue(item_id) is True
+            [message] = broker.lrange(queue, 0, -1)
+        finally:
+            broker.delete(queue, f"_kombu.binding.{queue}")
+
+    headers = json.loads(message)["headers"]
+    assert headers["argsrepr"] == f"('{item_id}',)"
+    assert headers["ignore_result"] is True
+
+
 def test_task_arguments_contain_only_document_id(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
-    expected_result = object()
 
-    def fake_apply_async(*, args, queue):
+    def fake_apply_async(*, args, queue, **_options):
         captured["args"] = args
         captured["queue"] = queue
-        return expected_result
 
     monkeypatch.setattr(document_tasks.process_document, "apply_async", fake_apply_async)
     document_id = uuid.uuid4()
 
-    result = enqueue_document_processing(document_id)
+    enqueue_document_processing(document_id)
 
-    assert result is expected_result
     assert captured == {
         "args": (str(document_id),),
         "queue": get_settings().celery_document_queue,

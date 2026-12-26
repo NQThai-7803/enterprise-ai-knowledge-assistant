@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import threading
 import uuid
 from collections.abc import AsyncIterable
 
@@ -8,6 +10,7 @@ import pytest
 from app.core.exceptions import InternalServerError, InvalidFileTypeError
 from app.models import Document, DocumentAccessScope, DocumentStatus, User, UserRole
 from app.services import document_service as document_service_module
+from app.services import enqueue as enqueue_module
 from app.services.document_service import DocumentService, DocumentUploadLimits
 from app.storage.local import StorageError
 
@@ -308,6 +311,42 @@ async def test_enqueue_exception_keeps_document_uploaded() -> None:
     document, _, _ = await upload_with(enqueue_processing=enqueue)
 
     assert document.status == DocumentStatus.UPLOADED
+
+
+@pytest.mark.anyio
+async def test_the_api_goes_on_while_an_upload_is_queued() -> None:
+    """Celery publishes synchronously: on the event loop, one slow publish stops every request."""
+    another_request_ran = threading.Event()
+    queued: list[bool] = []
+
+    def enqueue(document_id: uuid.UUID) -> bool:
+        queued.append(another_request_ran.wait(timeout=2))
+        return True
+
+    asyncio.get_running_loop().call_later(0.1, another_request_ran.set)
+    await upload_with(enqueue_processing=enqueue)
+
+    assert queued == [True]
+
+
+@pytest.mark.anyio
+async def test_an_enqueue_that_hangs_leaves_the_upload_for_the_sweep(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(enqueue_module, "ENQUEUE_TIMEOUT_SECONDS", 0.1)
+    upload_returned = threading.Event()
+    enqueue_ended_first: list[bool] = []
+
+    def enqueue(document_id: uuid.UUID) -> bool:
+        enqueue_ended_first.append(not upload_returned.wait(timeout=5))
+        return True
+
+    document, _, storage = await upload_with(enqueue_processing=enqueue)
+    upload_returned.set()
+
+    assert enqueue_ended_first in ([], [False])  # it was still waiting
+    assert document.status == DocumentStatus.UPLOADED
+    assert storage.deleted_keys == []
 
 
 @pytest.mark.anyio

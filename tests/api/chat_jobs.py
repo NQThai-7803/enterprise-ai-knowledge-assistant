@@ -12,6 +12,7 @@ import asyncio
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from anyio import from_thread
 from fastapi.testclient import TestClient
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -56,12 +57,15 @@ def install_inline_chat_jobs(
     )
     jobs: InlineChatJobs
 
-    def enqueue(message_id: UUID) -> bool:
-        if not start:
-            jobs.queued.append(message_id)
-            return True
+    def start_job(message_id: UUID) -> None:
         jobs.started.append(message_id)
         jobs.tasks.append(asyncio.get_running_loop().create_task(job.run(message_id)))
+
+    def enqueue(message_id: UUID) -> bool:
+        if start:
+            from_thread.run_sync(start_job, message_id)  # the service enqueues in a thread
+        else:
+            jobs.queued.append(message_id)
         return True
 
     service = ChatGenerationService(

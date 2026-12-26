@@ -53,6 +53,7 @@ from app.repositories import department_repository, document_repository
 from app.schemas.common import PaginationMeta, build_pagination_meta, calculate_offset
 from app.schemas.document import DocumentUpdate
 from app.services.audit_service import AuditContext, AuditService
+from app.services.enqueue import enqueue_in_thread
 from app.storage.base import FileStorage
 from app.storage.local import StorageError
 
@@ -244,7 +245,7 @@ class DocumentService:
             await self.session.commit()
             await self.session.refresh(document)
             file_saved = False
-            self._try_enqueue_processing(document.id)
+            await self._try_enqueue_processing(document.id)
         except ApplicationError as exc:
             await self.session.rollback()
             if file_saved:
@@ -722,11 +723,11 @@ class DocumentService:
         finally:
             document.is_deleted = was_deleted
 
-    def _try_enqueue_processing(self, document_id: UUID) -> None:
+    async def _try_enqueue_processing(self, document_id: UUID) -> None:
         if self.enqueue_processing is None:
             return
         try:
-            enqueued = self.enqueue_processing(document_id)
+            enqueued = await enqueue_in_thread(self.enqueue_processing, document_id)
         except Exception as exc:  # noqa: BLE001 - upload result must not leak broker details.
             logger.warning(
                 "Document processing enqueue failed after upload commit.",

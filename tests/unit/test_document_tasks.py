@@ -23,7 +23,7 @@ from app.services.document_processing_status_service import (
     DocumentProcessingClaimResult,
     sanitize_processing_error,
 )
-from app.workers import document_tasks
+from app.workers import celery_app, document_tasks
 
 
 class FakeStatusService:
@@ -368,20 +368,17 @@ def test_enqueue_document_processing_sends_only_document_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, Any] = {}
-    expected_result = object()
 
-    def fake_apply_async(*, args, queue):
-        captured["args"] = args
-        captured["queue"] = queue
-        return expected_result
+    def fake_apply_async(**options):
+        captured.update(options)
 
     monkeypatch.setattr(document_tasks.process_document, "apply_async", fake_apply_async)
     document_id = uuid4()
 
-    result = document_tasks.enqueue_document_processing(document_id)
+    document_tasks.enqueue_document_processing(document_id)
 
-    assert result is expected_result
     assert captured["args"] == (str(document_id),)
+    assert "kwargs" not in captured
     assert captured["queue"] == document_tasks.get_settings().celery_document_queue
 
 
@@ -426,11 +423,8 @@ def test_the_sweep_is_a_step_of_the_consumer() -> None:
 def test_a_dead_broker_does_not_stop_the_sweep_timer(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    settings = document_tasks.get_settings().model_copy(
-        update={"celery_broker_url": "redis://:secret@127.0.0.1:1/1"}
-    )
-    monkeypatch.setattr(document_tasks, "get_settings", lambda: settings)
-    monkeypatch.setattr(document_tasks, "SWEEP_PUBLISH_TIMEOUT_SECONDS", 0.2)
+    monkeypatch.setenv("CELERY_BROKER_URL", "redis://:secret@127.0.0.1:1/1")  # Celery reads it
+    monkeypatch.setattr(celery_app, "PUBLISH_TIMEOUT_SECONDS", 0.2)
     consumer = SimpleNamespace(timer=Timer(), steps=[])
     step = document_tasks.StuckDocumentSweep(consumer)
 

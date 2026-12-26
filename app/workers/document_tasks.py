@@ -6,8 +6,6 @@ from typing import Any
 from uuid import UUID
 
 from celery import Task, bootsteps
-from celery.result import AsyncResult
-from kombu import Connection
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import get_settings
@@ -28,7 +26,7 @@ from app.services.document_processing_status_service import (
 )
 from app.services.document_recovery_service import forget_interruptions, recover_stuck_documents
 from app.workers.async_runner import run_async
-from app.workers.celery_app import celery_app
+from app.workers.celery_app import celery_app, publish
 from app.workers.worker_database import worker_session
 
 logger = logging.getLogger(__name__)
@@ -38,7 +36,6 @@ DOCUMENT_PROCESSING_TRANSIENT_FAILED_REASON = "DOCUMENT_PROCESSING_TRANSIENT_FAI
 INVALID_DOCUMENT_ID_REASON = DocumentProcessingOutcome.INVALID_DOCUMENT_ID.value
 SWEEP_INTERVAL_SECONDS = 300
 SWEEP_TIMEOUT_SECONDS = 30
-SWEEP_PUBLISH_TIMEOUT_SECONDS = 2
 
 
 @celery_app.task(name="system.worker_ping")
@@ -146,12 +143,8 @@ async def execute_document_processing(document_id: UUID) -> DocumentProcessingRe
     return await pipeline.process(document_id)
 
 
-def enqueue_document_processing(document_id: UUID) -> AsyncResult:
-    settings = get_settings()
-    return process_document.apply_async(
-        args=(str(document_id),),
-        queue=settings.celery_document_queue,
-    )
+def enqueue_document_processing(document_id: UUID) -> None:
+    publish(process_document, args=(str(document_id),), queue=get_settings().celery_document_queue)
 
 
 def try_enqueue_document_processing(document_id: UUID) -> bool:
@@ -188,20 +181,9 @@ def recover_stuck() -> None:
 
 
 def request_sweep() -> None:
-    """Runs in the consumer's loop: a short publish of its own, and no error may leave it."""
-    timeout = SWEEP_PUBLISH_TIMEOUT_SECONDS
+    """Runs in the consumer's loop: no error may leave it."""
     try:
-        with Connection(
-            get_settings().celery_broker_url,
-            transport_options={
-                "socket_connect_timeout": timeout,
-                "socket_timeout": timeout,
-                "max_retries": 0,
-            },
-        ) as connection:
-            recover_stuck.apply_async(
-                connection=connection, retry=False, expires=SWEEP_INTERVAL_SECONDS
-            )
+        publish(recover_stuck, expires=SWEEP_INTERVAL_SECONDS)
     except Exception as exc:  # noqa: BLE001 - the timer goes on.
         logger.warning(
             "Stuck document sweep was not queued.", extra={"error_type": exc.__class__.__name__}
