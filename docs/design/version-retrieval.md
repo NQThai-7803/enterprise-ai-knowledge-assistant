@@ -111,7 +111,7 @@ Saved traces, no LLM. ND-HR-003 (2.0 and 2.1) is the only chain in corpus v3, an
 
 **Checks before the flag can be turned on:**
 
-1. In CI: with both versions retrieved, and with no chain, the messages sent to the LLM are equal with the flag on and off, and retrieval is called once. **Done** (`tests/unit/test_version_counterpart.py`, `tests/integration/test_version_counterpart.py`).
+1. In CI: with both versions retrieved, and with no chain, the messages sent to the LLM are equal with the flag on and off, and retrieval is called once. **Done** (`tests/unit/test_version_counterpart.py`, `tests/integration/test_version_counterpart_postgres.py`).
 2. On the dev stack: the retrieval-only run of all 171 items with the flag off and on, comparing a hash of each prompt. No LLM and no GPU. It needs the owner's agreement and is not run from 22:00 on 27/12 to the end of 30/12.
 
 If all are equal, the dev sets cannot show a gain or a loss. The flag then rests on the mechanism set below and on the owner's decision.

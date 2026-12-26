@@ -1,5 +1,5 @@
 """RAG_VERSION_COUNTERPART_ENABLED (docs/design/version-retrieval.md, part 1): the mechanism set
-on an in-memory library. tests/integration/test_version_counterpart.py runs it on PostgreSQL."""
+on an in-memory library. test_version_counterpart_postgres.py runs it on PostgreSQL."""
 
 from __future__ import annotations
 
