@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.models import User, UserRole
+from app.services import enqueue as enqueue_module
 from app.services.chat_generation_service import ChatGenerationService, SubmittedMessage
 from tests.api.test_chat_background_jobs import QUESTION, Reader, collect, stored
 from tests.api.test_chat_streaming import create_session, make_settings, run_async
@@ -142,3 +143,29 @@ def test_the_api_goes_on_while_a_question_is_queued(
 
     answer = run_async(stored(async_session_factory_for_tests, run_async(scenario())))
     assert (answer.status, answer.error_code) == ("PENDING", None)
+
+
+def test_a_publish_that_hangs_fails_the_answer_in_time(
+    async_session_factory_for_tests: Factory,
+    make_user: Callable[..., User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(enqueue_module, "ENQUEUE_TIMEOUT_SECONDS", 0.1)
+    owner = make_user(role=UserRole.STAFF)
+    chat = create_session(async_session_factory_for_tests, owner=owner)
+    answered = threading.Event()
+    service = make_service(
+        async_session_factory_for_tests,
+        redis_url=get_settings().redis_url,
+        enqueue=lambda message_id: answered.wait(timeout=5) or True,
+    )
+
+    async def scenario() -> list:
+        submitted = await ask(service, owner=owner, session_id=chat.id)
+        answered.set()
+        return await read(service, owner=owner, message_id=submitted.assistant_message_id)
+
+    events = run_async(scenario())
+
+    assert events[-1][1] == "stream.error"
+    assert events[-1][2]["code"] == ENQUEUE_FAILED

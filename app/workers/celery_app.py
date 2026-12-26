@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-from celery import Celery
+from typing import Any
+
+from celery import Celery, Task
 
 from app.core.config import get_settings
 
 settings = get_settings()
+
+PUBLISH_TIMEOUT_SECONDS = 2
 
 celery_app = Celery(
     "enterprise_ai",
@@ -33,3 +37,18 @@ celery_app.conf.update(
     task_time_limit=settings.celery_task_time_limit_seconds,
     result_expires=settings.celery_result_expires_seconds,
 )
+
+
+def publish(task: Task, **options: Any) -> None:
+    """Queue ``task``, or raise within seconds when Redis is down or does not answer.
+
+    Celery's own publish has no limit: its pooled connection retries, its sockets never time out,
+    and it subscribes to the task's result, which no caller here reads.
+    """
+    timeouts = {
+        "socket_connect_timeout": PUBLISH_TIMEOUT_SECONDS,
+        "socket_timeout": PUBLISH_TIMEOUT_SECONDS,
+        "max_retries": 0,
+    }
+    with celery_app.connection_for_write(transport_options=timeouts) as connection:
+        task.apply_async(connection=connection, retry=False, ignore_result=True, **options)

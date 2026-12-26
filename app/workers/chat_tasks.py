@@ -22,7 +22,7 @@ from app.retrieval.factory import create_hybrid_retrieval_service
 from app.services.answer_service_factory import create_grounded_answer_service
 from app.services.chat_generation_service import ChatGenerationJob, sweep_running_answers
 from app.web_search.manager import WebSearchProviderManager
-from app.workers.celery_app import celery_app
+from app.workers.celery_app import celery_app, publish
 from app.workers.worker_database import worker_session
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ def generate_answer(message_id: str) -> str | None:
 
 
 def enqueue_chat_generation(message_id: UUID) -> None:
-    generate_answer.apply_async(args=(str(message_id),), queue=get_settings().celery_chat_queue)
+    publish(generate_answer, args=(str(message_id),), queue=get_settings().celery_chat_queue)
 
 
 def try_enqueue_chat_generation(message_id: UUID) -> bool:
