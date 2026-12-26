@@ -1,4 +1,4 @@
-"""RAG_VERSION_COUNTERPART_ENABLED on PostgreSQL: the cases of tests/version_mechanism_set.py through
+"""RAG_VERSION_COUNTERPART_ENABLED on PostgreSQL: the cases of tests/version_mechanism_set.py with
 the real hybrid retrieval, chain query, permission filter and citation validation."""
 
 from __future__ import annotations
