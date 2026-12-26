@@ -146,17 +146,20 @@ def _patch_prepared_hits(gas: Any, *, oracle: bool) -> None:
     original_retrieve = HybridRetrievalService.retrieve
     original_prepare = gas.GroundedAnswerService._prepare_prompt_retrieval_hits
 
-    async def retrieve(self: Any, *, query: str, current_user: Any, top_k: int) -> Any:
+    async def retrieve(
+        self: Any, *, query: str, current_user: Any, top_k: int, document_ids: Any = None
+    ) -> Any:
         entry = gold.get(question_key(_question.get() or ""))
         if entry is None:
             return await original_retrieve(
-                self, query=query, current_user=current_user, top_k=top_k
+                self, query=query, current_user=current_user, top_k=top_k, document_ids=document_ids
             )
         # The widest retrieval the service allows; a larger top_k is INVALID_RETRIEVAL_TOP_K.
         widest = self.settings.hybrid_retrieval_max_top_k
         result = await original_retrieve(
-            self, query=query, current_user=current_user, top_k=max(top_k, widest)
-        )
+            self, query=query, current_user=current_user, top_k=max(top_k, widest),
+            document_ids=document_ids,
+        )  # fmt: skip
         codes = await _document_codes({hit.document_id for hit in result.hits})
         hits = tuple(hit for hit in result.hits if is_gold(hit, codes.get(hit.document_id), entry))
         logger.warning("ABLATION oracle %s gold_hits=%d", "hit" if hits else "miss", len(hits))
@@ -432,6 +435,7 @@ def _patch_simple_trace(gas: Any) -> None:
     original_select = gas._simple_select_hits
     original_no_answer = gas.GroundedAnswerService._simple_no_answer
     original_versions = gas._versions_that_apply
+    original_apply = gas.GroundedAnswerService._simple_apply_versions
     oracle_file = Path(os.environ.get("EVAL_ORACLE_FILE") or "")
     gold = _load_oracle() if oracle_file.is_file() else {}
 
@@ -440,6 +444,12 @@ def _patch_simple_trace(gas: Any) -> None:
         if summary is not None:
             summary["all"] = tuple(hits)  # retrieval's order, before the version filter
         return original_versions(hits, *args, **kwargs)
+
+    async def apply_versions(self: Any, hits: Any, **kwargs: Any) -> Any:
+        summary = _summary.get()
+        if summary is not None:
+            summary["all"] = tuple(hits)  # as above, with RAG_VERSION_COUNTERPART_ENABLED
+        return await original_apply(self, hits, **kwargs)
 
     def select_hits(hits: Any, **kwargs: Any) -> Any:
         chosen = original_select(hits, **kwargs)
@@ -580,6 +590,7 @@ def _patch_simple_trace(gas: Any) -> None:
     gas.GroundedAnswerService._simple_no_answer = simple_no_answer
     gas._simple_select_hits = select_hits
     gas._versions_that_apply = versions_that_apply
+    gas.GroundedAnswerService._simple_apply_versions = apply_versions
     gas.value_bound_to_subject = value_bound
 
 

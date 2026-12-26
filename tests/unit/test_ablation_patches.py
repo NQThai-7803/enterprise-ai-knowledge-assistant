@@ -183,7 +183,8 @@ def test_simple_trace_records_every_draft_and_changes_nothing(
         return dict.fromkeys(ids, "DOC-1")
 
     monkeypatch.setattr(patches, "_document_codes", codes)
-    for method in ("_simple_validate", "_simple_answer_draft", "_simple_claim_similarity"):
+    for method in ("_simple_validate", "_simple_answer_draft", "_simple_claim_similarity",
+                   "_simple_apply_versions"):  # fmt: skip
         monkeypatch.setattr(gas.GroundedAnswerService, method,
                             getattr(gas.GroundedAnswerService, method))  # fmt: skip
     monkeypatch.setattr(gas, "value_bound_to_subject", gas.value_bound_to_subject)
@@ -250,7 +251,8 @@ def test_simple_trace_follows_the_s1_s2_flags(
         return {}
 
     monkeypatch.setattr(patches, "_document_codes", codes)
-    for method in ("_simple_validate", "_simple_answer_draft", "_simple_claim_similarity"):
+    for method in ("_simple_validate", "_simple_answer_draft", "_simple_claim_similarity",
+                   "_simple_apply_versions"):  # fmt: skip
         monkeypatch.setattr(gas.GroundedAnswerService, method,
                             getattr(gas.GroundedAnswerService, method))  # fmt: skip
     monkeypatch.setattr(gas, "value_bound_to_subject", gas.value_bound_to_subject)
@@ -288,7 +290,8 @@ def test_simple_trace_names_the_final_no_answer_reason(
         return {}
 
     monkeypatch.setattr(patches, "_document_codes", codes)
-    for method in ("_simple_validate", "_simple_answer_draft", "_simple_claim_similarity"):
+    for method in ("_simple_validate", "_simple_answer_draft", "_simple_claim_similarity",
+                   "_simple_apply_versions"):  # fmt: skip
         monkeypatch.setattr(gas.GroundedAnswerService, method,
                             getattr(gas.GroundedAnswerService, method))  # fmt: skip
     monkeypatch.setattr(gas, "value_bound_to_subject", gas.value_bound_to_subject)

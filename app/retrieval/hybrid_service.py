@@ -5,6 +5,7 @@ import logging
 from dataclasses import dataclass, replace
 from time import perf_counter
 from typing import Protocol
+from uuid import UUID
 
 from app.core.config import Settings
 from app.models import User
@@ -41,6 +42,7 @@ class SemanticRetrievalBranch(Protocol):
         current_user: User,
         top_k: int | None = None,
         min_relevance_score: float | None = None,
+        document_ids: frozenset[UUID] | None = None,
     ) -> RetrievalResult: ...
 
 
@@ -52,6 +54,7 @@ class KeywordRetrievalBranch(Protocol):
         current_user: User,
         top_k: int | None = None,
         min_keyword_rank: float | None = None,
+        document_ids: frozenset[UUID] | None = None,
     ) -> KeywordRetrievalResult: ...
 
 
@@ -73,7 +76,9 @@ class HybridRetrievalService:
         query: str,
         current_user: User,
         top_k: int | None = None,
+        document_ids: frozenset[UUID] | None = None,
     ) -> HybridRetrievalResult:
+        """`document_ids` limits both branches to these documents, inside the permission filter."""
         validate_active_retrieval_user(current_user)
         normalized_query = validate_retrieval_query(
             query,
@@ -115,6 +120,7 @@ class HybridRetrievalService:
                     current_user=current_user,
                     top_k=semantic_candidate_top_k,
                     min_relevance_score=self.settings.hybrid_semantic_min_relevance_score,
+                    document_ids=document_ids,
                 )
             results = []
             for variant in queries:
@@ -125,6 +131,7 @@ class HybridRetrievalService:
                     current_user=current_user,
                     top_k=keyword_candidate_top_k,
                     min_keyword_rank=self.settings.keyword_min_rank,
+                    document_ids=document_ids,
                 )
                 results.append(
                     (

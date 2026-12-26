@@ -1,6 +1,6 @@
 # Questions about a document with several versions: design (2026-12-26)
 
-**Status:** the five proposals at the end were approved by the owner on 2026-12-26. No code yet. DEC-066, second task, step 2. The demo stays on its tag; nothing here touches it.
+**Status:** the five proposals at the end were approved by the owner on 2026-12-26. Part 1 is built, behind its flag (off): `app/retrieval/version_chains.py`, `document_repository.version_chains`, `GroundedAnswerService._simple_apply_versions`. Parts 2 and 3 have no code. DEC-066, second task, step 2. The demo stays on its tag; nothing here touches it.
 
 **What this adds to `RAG_VERSION_AWARE_ENABLED`** (DEC-044, DEC-050), which only compares versions that the question's own retrieval returned:
 
@@ -72,11 +72,11 @@ Each part needs `RAG_VERSION_AWARE_ENABLED=true` and the simple answer mode. All
 4. The other versions' chunks are dropped, as today when both are retrieved.
 5. Selection (5 sources, 2 per document), prompt and validation are unchanged.
 
-**When the extra retrieval fails:** a warning, and the hits stay as today. **When it finds nothing:** the other versions are dropped all the same. The version that applies was searched and does not hold the rule, so a refusal is right.
+**When the extra retrieval fails:** a warning, and only the retrieved versions are compared, as today. **When it finds nothing:** the other versions are dropped all the same. The version that applies was searched and does not hold the rule, so a refusal is right.
 
 **With the flag on, the chain replaces the direct link in the filter,** so versions 1 and 3 are recognised without 2.
 
-**The version facts for the notes stay those of the chunks that remain.** `_with_version_notes` also notes a document that another one in `facts` replaces. Passing it members that were not retrieved would change prompts that must not change.
+**The notes read the facts of the retrieved documents only,** a version looked up included. `_with_version_notes` also notes a document that another one in `facts` replaces. Passing it members that were not retrieved would change prompts that must not change.
 
 **A link to a document that is not a member counts as no link in the notes.** Today the link alone gives a new version without dates its line in the prompt, even when the old version is hidden from the asker. The prompt would then differ with and without the hidden version.
 
@@ -98,9 +98,20 @@ Saved traces, no LLM. ND-HR-003 (2.0 and 2.1) is the only chain in corpus v3, an
 - **This corrects the step 1 report,** which said that both versions were retrieved for all 80 items. That holds for the questions with diacritics on the index in use.
 - **The 20:** the traces keep the first 20 ranks only. A chain chunk below them keeps its place, so it cannot reach the prompt.
 
+**Rebuilt on 2026-12-26 from the saved traces of `l17`, rental 4, job 1,** through the service's own answer path, without LLM or database (91 dev questions and the 80 typed without diacritics):
+
+| Code | Prompts equal to `main`'s, by hash | Extra retrievals |
+|---|---|---|
+| The part 1 branch, flag off | 171 of 171 | 0 |
+| The part 1 branch, flag on | 171 of 171 | 0 |
+
+- The rebuilt prompts hold the same chunks, in the same order, as the recorded ones, for all 171.
+- **Control:** with the version that applies taken out of the hits, the flag makes 155 extra retrievals and 56 prompts change. The comparison does see a difference.
+- **Limit:** the traces keep 20 ranks. A version retrieved below them is put back as a placeholder after rank 20, where it cannot reach the prompt.
+
 **Checks before the flag can be turned on:**
 
-1. In CI: with both versions retrieved, and with no chain, the messages sent to the LLM are equal with the flag on and off, and retrieval is called once.
+1. In CI: with both versions retrieved, and with no chain, the messages sent to the LLM are equal with the flag on and off, and retrieval is called once. **Done** (`tests/unit/test_version_counterpart.py`, `tests/integration/test_version_counterpart_postgres.py`).
 2. On the dev stack: the retrieval-only run of all 171 items with the flag off and on, comparing a hash of each prompt. No LLM and no GPU. It needs the owner's agreement and is not run from 22:00 on 27/12 to the end of 30/12.
 
 If all are equal, the dev sets cannot show a gain or a loss. The flag then rests on the mechanism set below and on the owner's decision.
