@@ -9,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import build_accessible_document_filter
 from app.models import Document, DocumentChunk, DocumentStatus, User
-from app.retrieval.authority import answer_document_filter, current_authority_order_expression
+from app.retrieval.authority import (
+    answer_document_filter,
+    current_authority_order_expression,
+    within_documents,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +43,7 @@ class SemanticRetrievalRepository:
         current_user: User,
         top_k: int,
         min_relevance_score: float,
+        document_ids: frozenset[UUID] | None = None,
     ) -> tuple[RetrievalRow, ...]:
         return await search_permitted_chunks(
             session,
@@ -47,6 +52,7 @@ class SemanticRetrievalRepository:
             top_k=top_k,
             min_relevance_score=min_relevance_score,
             exact_permitted_knn=self.exact_permitted_knn,
+            document_ids=document_ids,
         )
 
 
@@ -58,19 +64,21 @@ async def search_permitted_chunks(
     top_k: int,
     min_relevance_score: float,
     exact_permitted_knn: bool = True,
+    document_ids: frozenset[UUID] | None = None,
 ) -> tuple[RetrievalRow, ...]:
     vector = list(query_vector)
     cosine_distance = DocumentChunk.embedding.cosine_distance(vector)
     relevance_score = (1.0 - cosine_distance).label("relevance_score")
     max_cosine_distance = 1.0 - min_relevance_score
 
-    if exact_permitted_knn:
+    if exact_permitted_knn or document_ids is not None:  # HNSW could miss the few chunks asked for
         rows = await session.execute(
             _exact_permitted_knn_statement(
                 vector=vector,
                 current_user=current_user,
                 top_k=top_k,
                 max_cosine_distance=max_cosine_distance,
+                document_ids=document_ids,
             )
         )
         return _retrieval_rows(rows.all())
@@ -94,6 +102,7 @@ async def search_permitted_chunks(
             Document.status == DocumentStatus.READY,
             build_accessible_document_filter(current_user),
             answer_document_filter(),
+            within_documents(document_ids),
             cosine_distance <= max_cosine_distance,
         )
         .order_by(
@@ -115,6 +124,7 @@ def _exact_permitted_knn_statement(
     current_user: User,
     top_k: int,
     max_cosine_distance: float,
+    document_ids: frozenset[UUID] | None = None,
 ) -> Select:
     """Exact nearest neighbours over the chunks the user may read.
 
@@ -146,6 +156,7 @@ def _exact_permitted_knn_statement(
             Document.status == DocumentStatus.READY,
             build_accessible_document_filter(current_user),
             answer_document_filter(),
+            within_documents(document_ids),
         )
         .offset(0)
         .subquery("permitted_chunks")

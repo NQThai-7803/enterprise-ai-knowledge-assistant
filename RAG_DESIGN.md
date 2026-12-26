@@ -510,7 +510,11 @@ Final task completion still requires a live new-message runtime check proving th
   - then an ACTIVE or DRAFT document not in effect on that date;
   - then a superseded or archived one.
 - The as-of date is the database's current date, or `EVAL_AS_OF_DATE` on an eval stack (ENVIRONMENT_VARIABLES.md).
-- `supersedes_document_id`, `document_version` and the effective dates do not reach the prompt or the answer. A version-aware answer is planned in TASKS.md (corpus v3).
+- Version-aware answers, simple path (`RAG_VERSION_AWARE_ENABLED`, on by default since DEC-050):
+  - of two retrieved versions, only the one that applies on the as-of date stays;
+  - a source with dates or another version shows its code, version, dates and status in the prompt;
+  - an answer that cites a document not yet in force ends with a note.
+- With `RAG_VERSION_COUNTERPART_ENABLED` (off by default), the whole chain of versions is compared, and the version that applies is retrieved when the question's retrieval missed it (`docs/design/version-retrieval.md`, part 1).
 
 ## RAG-H2.1 Reranker Authority
 

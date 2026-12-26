@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+from types import SimpleNamespace
+from typing import Any
+from uuid import UUID
+
 import pytest
 from sqlalchemy.dialects import postgresql
 
@@ -66,3 +71,22 @@ def test_exact_statement_fences_the_permission_subquery() -> None:
     assert "ORDER BY" not in inner
     assert "ORDER BY permitted_chunks.cosine_distance ASC" in outer
     assert "LIMIT" in outer
+
+
+def test_a_retrieval_limited_to_documents_is_exact_after_a_rollback_too() -> None:
+    """HNSW takes its candidates before the filters, so it could miss the few chunks asked for."""
+    statements = []
+
+    class Session:
+        async def execute(self, statement: Any) -> Any:
+            statements.append(str(statement.compile(dialect=postgresql.dialect())))
+            return SimpleNamespace(all=list)
+
+    for document_ids in (None, frozenset({UUID(int=1)})):
+        asyncio.run(
+            SemanticRetrievalRepository(exact_permitted_knn=False).search_permitted_chunks(
+                Session(), query_vector=[0.0] * 384, current_user=User(role=UserRole.ADMIN),
+                top_k=5, min_relevance_score=0.0, document_ids=document_ids,
+            )
+        )  # fmt: skip
+    assert ["permitted_chunks" in sql for sql in statements] == [False, True]

@@ -71,6 +71,7 @@ services:
       RAG_KEEP_VALIDATED_FIRST_ANSWER_ENABLED: ${EVAL_KEEP_FIRST_ANSWER:-false}
       RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED: ${EVAL_RETRY_KEEPS_VALUES:-true}
       RAG_VERSION_AWARE_ENABLED: ${EVAL_VERSION_AWARE:-true}  # DEC-047 version item, on by default (DEC-050)
+      RAG_VERSION_COUNTERPART_ENABLED: ${EVAL_VERSION_COUNTERPART:-false}  # docs/design/version-retrieval.md, part 1
       # PROMPT 6 ablations (scripts/diagnostics/ablation_patches.py); inert by default.
       PYTHONPATH: /app/scripts/diagnostics/ablation_site:/app
       EVAL_ABLATION: ${EVAL_ABLATION:-}

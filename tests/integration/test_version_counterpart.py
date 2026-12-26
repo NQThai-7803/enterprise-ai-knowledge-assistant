@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -228,11 +229,15 @@ def test_the_chain_query_returns_nothing_of_a_hidden_version(
             await create_user(session, "versions-admin", role=UserRole.ADMIN)
             asker = await create_user(session, "versions-asker")
             await store(session, case, case.family)
-            return await document_repository.version_chains(
+            facts = await document_repository.version_chains(
                 session, {stable_uuid("SK-HAT 1.0"), stable_uuid("SK-PHU1 ")}, current_user=asker
             )
+            return facts, await document_repository.version_facts_by_id(session, set(facts))
 
-    facts = asyncio.run(scenario())
+    facts, by_id = asyncio.run(scenario())
+    assert {key: replace(fact, replaces=frozenset()) for key, fact in facts.items()} == {
+        key: replace(fact, supersedes_id=None) for key, fact in by_id.items()
+    }  # what the notes read is the same with the flag on and off
     first, middle, last, filler = map(
         stable_uuid, ("SK-HAT 1.0", "SK-HAT 2.0", "SK-HAT 3.0", "SK-PHU1 ")
     )

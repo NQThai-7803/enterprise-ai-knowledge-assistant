@@ -111,6 +111,7 @@ from app.observability.metrics import (
     BRANCH_SIMPLE_COMPLETENESS_USED,
     BRANCH_SIMPLE_QUESTION_DIACRITICS,
     BRANCH_SIMPLE_RETRY,
+    BRANCH_SIMPLE_VERSION_COUNTERPART,
     BRANCH_TERMINAL_BLOCK,
     GLOBAL_METRICS,
 )
@@ -156,6 +157,7 @@ from app.retrieval.structured import (
     selected_structural_line_indexes,
 )
 from app.retrieval.subclaims import answer_parts, information_need_queries
+from app.retrieval.version_chains import in_their_places, missing_versions
 from app.services.audit_service import AuditContext, AuditService
 from app.services.chat_message_service import (
     ChatMessageService,
@@ -1539,8 +1541,13 @@ class GroundedAnswerService:
                     ranked, question=grounding_question, current_user=current_user
                 )
             if self.settings.rag_version_aware_enabled:
-                facts = await self._version_facts({hit.document_id for hit in ranked})
-                ranked = _versions_that_apply(ranked, facts, as_of=retrieval_as_of()[0])
+                if self.settings.rag_version_counterpart_enabled:
+                    ranked, facts = await self._simple_apply_versions(
+                        ranked, question=grounding_question, current_user=current_user
+                    )
+                else:
+                    facts = await self._version_facts({hit.document_id for hit in ranked})
+                    ranked = _versions_that_apply(ranked, facts, as_of=retrieval_as_of()[0])
             if self.settings.rag_simple_rerank_enabled and self.retrieval_reranker is not None:
                 ranked = await self._simple_rerank(ranked, question=grounding_question)
             hits = _simple_select_hits(
@@ -1706,6 +1713,58 @@ class GroundedAnswerService:
     async def _version_facts(self, document_ids: set[UUID]) -> dict[UUID, VersionFacts]:
         async with self.session_provider() as session:
             return await document_repository.version_facts_by_id(session, document_ids)
+
+    async def _version_chains(
+        self, document_ids: set[UUID], *, current_user: User
+    ) -> dict[UUID, VersionFacts]:
+        async with self.session_provider() as session:
+            return await document_repository.version_chains(
+                session, document_ids, current_user=current_user
+            )
+
+    async def _simple_apply_versions(
+        self, hits: tuple[HybridRetrievalHit, ...], *, question: str, current_user: User
+    ) -> tuple[tuple[HybridRetrievalHit, ...], dict[UUID, VersionFacts]]:
+        """docs/design/version-retrieval.md, part 1: only the versions that apply stay. One that
+        retrieval missed is retrieved alone, permission-filtered as the question's hits. Returns
+        the hits and the facts of the retrieved documents, for the notes."""
+        as_of = retrieval_as_of()[0]
+        retrieved = {hit.document_id for hit in hits}
+        facts = await self._version_chains(retrieved, current_user=current_user)
+        compared = facts
+        found: tuple[HybridRetrievalHit, ...] = ()
+        missing = missing_versions(retrieved, facts, as_of=as_of)
+        if missing:
+            # shortcut: one retrieval for the missing versions of every chain, so a weak one can be
+            # crowded out; one retrieval per document if that is seen.
+            try:
+                result = await self.hybrid_retrieval_service.retrieve(
+                    query=question,
+                    current_user=current_user,
+                    top_k=_chat_retrieval_candidate_top_k(
+                        settings=self.settings, reranker=self.retrieval_reranker
+                    ),
+                    document_ids=missing,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Retrieval of the version that applies failed; keeping the question's hits.",
+                    extra={"error_type": exc.__class__.__name__},
+                )
+                # Only the retrieved versions are compared, as without the flag.
+                compared = {
+                    document_id: replace(fact, replaces=fact.replaces & retrieved)
+                    for document_id, fact in facts.items()
+                    if document_id in retrieved
+                }
+            else:
+                found = result.hits
+                retrieved |= missing
+                GLOBAL_METRICS.record_answer_branch(BRANCH_SIMPLE_VERSION_COUNTERPART)
+        # The notes describe retrieved documents only, as without the flag.
+        return in_their_places(hits, found, compared, as_of=as_of), {
+            document_id: fact for document_id, fact in facts.items() if document_id in retrieved
+        }
 
     async def _simple_retrieve_parts(
         self,
@@ -6276,12 +6335,14 @@ def _with_version_notes(
 ) -> PromptSourceRegistry:
     """Only a document with dates, or one of two versions, gets the note: for any other the
     line says nothing about its version and only moves the prompt (DEC-048)."""
-    replaced = {fact.supersedes_id for fact in facts.values()}
+    replaced = {fact.supersedes_id for fact in facts.values()}.union(
+        *(fact.replaces for fact in facts.values())
+    )
 
     def noted(document_id: UUID) -> bool:
         fact = facts.get(document_id)
         return fact is not None and bool(
-            fact.effective_from or fact.effective_to or fact.supersedes_id
+            fact.effective_from or fact.effective_to or fact.supersedes_id or fact.replaces
             or document_id in replaced
         )  # fmt: skip
 

@@ -297,6 +297,7 @@ RAG_RETRY_MUST_KEEP_VALIDATED_VALUES_ENABLED=true
 RAG_RESTORE_SOURCE_DIACRITICS_ENABLED=true
 RAG_DEDUPE_CLAIM_ANSWERS_ENABLED=true
 RAG_VERSION_AWARE_ENABLED=true
+RAG_VERSION_COUNTERPART_ENABLED=false
 ```
 
 Retrieval variable rules:
@@ -335,6 +336,12 @@ Retrieval variable rules:
   - **Source block:** a source with an effective date, or one of two versions (it supersedes or is superseded), shows its code, version, department (only DEPARTMENT-scoped documents have one), dates, and status on the reference date (`retrieval_as_of`). Any other source has no such line: it would say nothing about a version and only moves the prompt (REL-106, DEC-048).
   - **Two retrieved versions of one document:** only the one that applies stays. Only documents already retrieved for the user are compared.
   - **An answer that cites a document not yet in force** ends with the paragraph "Lưu ý: <mã> chưa có hiệu lực, áp dụng từ <ngày> [n].", where [n] is that document's citation (DEC-048).
+- `RAG_VERSION_COUNTERPART_ENABLED` (boolean, default `false`, 2026-12-26; `docs/design/version-retrieval.md`, part 1). Simple path only, and only with `RAG_VERSION_AWARE_ENABLED=true`:
+  - **The version that applies is looked up when retrieval missed it:** one more retrieval with the same question and permission filter, limited to that document. Its chunks take the places of the other versions' chunks.
+  - **A whole chain is compared,** not only two versions that name each other: with 1.0 and 3.0 retrieved, 1.0 goes even when 2.0 was not retrieved.
+  - **A version the user may not read is as if it had never existed:** nothing about it reaches the prompt, the answer, the logs or the metrics.
+  - `enterprise_ai_rag_answer_branch_total` counts the lookups as `simple_version_counterpart`.
+  - Changes no answer while it is off. Turning it on is a separate decision (DEC-026, DEC-027).
   - **Eval:** `EVAL_VERSION_AWARE` in `scripts/eval/compose.uat-eval.yaml`, `true` by default; `false` measures the old behaviour.
 - `RAG_DETERMINISTIC_ROUTE_MODE` (`legacy`, `strict` or `off`; default `strict` since FIX 1, DEC-010; set `legacy` to roll back): the condition copier `_structured_condition_value_answer`, before and after the LLM. `strict` matches cues as whole words on text that keeps its diacritics and requires the chosen source span to share the question's topic. `off` removes this branch. The other deterministic branches are not affected.
 - `RAG_REPAIR_AFTER_LLM_REFUSAL_ENABLED` (boolean, default `false` since DEC-011; FIX 2 group 1): `true` restores the old behaviour. `false` stops the deterministic repair once the LLM has refused in the request. A repair after the validator rejects an LLM answer still runs.

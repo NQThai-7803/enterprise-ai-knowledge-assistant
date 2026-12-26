@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlalchemy.sql import ColumnElement
 
 from app.core.permissions import build_accessible_document_filter, choose_highest_permission
@@ -19,6 +20,7 @@ from app.models import (
     DocumentStatus,
     User,
 )
+from app.retrieval.authority import answer_document_filter
 
 DOCUMENT_SORT_FIELDS = {
     "title": Document.title,
@@ -271,6 +273,8 @@ class VersionFacts:
     effective_to: date | None
     lifecycle: str
     supersedes_id: UUID | None
+    # version_chains only: every member of the chain it replaces, directly or through others.
+    replaces: frozenset[UUID] = frozenset()
 
 
 async def version_facts_by_id(
@@ -307,6 +311,78 @@ async def version_facts_by_id(
         )
         for row in rows.all()
     }
+
+
+async def version_chains(
+    session: AsyncSession, document_ids: set[UUID], *, current_user: User
+) -> dict[UUID, VersionFacts]:
+    """docs/design/version-retrieval.md: the facts of every version of these documents that an
+    answer to this user may use. A version they may not read is walked through inside the query,
+    and nothing about it is returned; `supersedes_id` could name one, so it stays None."""
+    if not document_ids:
+        return {}
+    link = aliased(Document)
+    # UNION drops repeated rows, so a loop of versions ends.
+    chain = select(Document.id).where(Document.id.in_(document_ids)).cte("chain", recursive=True)
+    chain = chain.union(
+        select(case((link.id == chain.c.id, link.supersedes_document_id), else_=link.id)).where(
+            link.supersedes_document_id.is_not(None),
+            or_(link.id == chain.c.id, link.supersedes_document_id == chain.c.id),
+        )
+    )
+    in_chain = select(chain.c.id)
+    replaced = (
+        select(Document.id.label("newer"), Document.supersedes_document_id.label("older"))
+        .where(Document.id.in_(in_chain), Document.supersedes_document_id.is_not(None))
+        .cte("replaced", recursive=True)
+    )
+    replaced = replaced.union(
+        select(replaced.c.newer, link.supersedes_document_id).where(
+            link.id == replaced.c.older, link.supersedes_document_id.is_not(None)
+        )
+    )
+    usable = (
+        Document.id.in_(in_chain),
+        Document.status == DocumentStatus.READY,
+        build_accessible_document_filter(current_user),
+        answer_document_filter(),
+    )
+    older = (
+        select(replaced.c.newer, replaced.c.older)
+        .where(replaced.c.older.in_(select(Document.id).where(*usable)))
+        .subquery()
+    )
+    rows = await session.execute(
+        select(
+            Document.id,
+            Document.document_code,
+            Document.document_version,
+            Document.title,
+            Department.name,
+            Document.effective_from,
+            Document.effective_to,
+            Document.lifecycle_status,
+            older.c.older,
+        )
+        .outerjoin(Department, Department.id == Document.department_id)
+        .outerjoin(older, older.c.newer == Document.id)
+        .where(*usable)
+    )
+    facts: dict[UUID, VersionFacts] = {}
+    for row in rows.all():
+        known = facts.get(row[0])
+        facts[row[0]] = VersionFacts(
+            code=row[1],
+            version=row[2],
+            title=row[3],
+            department=row[4],
+            effective_from=row[5],
+            effective_to=row[6],
+            lifecycle=getattr(row[7], "value", str(row[7])),
+            supersedes_id=None,
+            replaces=(known.replaces if known else frozenset()) | ({row[8]} if row[8] else set()),
+        )
+    return facts
 
 
 async def permission_labels_by_id(

@@ -8,6 +8,7 @@ from math import isfinite
 from numbers import Real
 from time import perf_counter
 from typing import Protocol
+from uuid import UUID
 
 import anyio
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,6 +43,7 @@ class SemanticSearchRepository(Protocol):
         current_user: User,
         top_k: int,
         min_relevance_score: float,
+        document_ids: frozenset[UUID] | None = None,
     ) -> tuple[RetrievalRow, ...]: ...
 
 
@@ -68,6 +70,7 @@ class SemanticRetrievalService:
         current_user: User,
         top_k: int | None = None,
         min_relevance_score: float | None = None,
+        document_ids: frozenset[UUID] | None = None,
     ) -> RetrievalResult:
         validate_active_retrieval_user(current_user)
         normalized_query = validate_retrieval_query(
@@ -97,6 +100,7 @@ class SemanticRetrievalService:
                     current_user=current_user,
                     top_k=resolved_top_k,
                     min_relevance_score=resolved_threshold,
+                    document_ids=document_ids,
                 )
                 vector_db_ms = int((perf_counter() - vector_started) * 1000)
         except RetrievalError:

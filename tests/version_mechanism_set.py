@@ -116,7 +116,7 @@ class Case:
 
     @property
     def family(self) -> dict[str, Version]:
-        code = VERSIONS[self.retrieved[0]].code
+        code = self.retrieved[0].split()[0]
         return {
             key: replace(version, **self.changes.get(key, {}))
             for key, version in VERSIONS.items()

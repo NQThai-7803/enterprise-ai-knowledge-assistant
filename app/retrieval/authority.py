@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from uuid import UUID
 
 from sqlalchemy import Date, and_, case, func, literal, or_, true
 
@@ -33,6 +34,11 @@ def answer_document_filter():
     if get_settings().rag_draft_document_policy == "exclude":
         return Document.lifecycle_status != DocumentLifecycleStatus.DRAFT
     return true()
+
+
+def within_documents(document_ids: frozenset[UUID] | None):
+    """A retrieval limited to these documents, on top of the permission filter; None: no limit."""
+    return true() if document_ids is None else Document.id.in_(document_ids)
 
 
 def retrieval_as_of() -> tuple[date, str]:
