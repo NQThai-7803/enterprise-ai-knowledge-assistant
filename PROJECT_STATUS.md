@@ -1,12 +1,22 @@
 # Project Status
 
+## Phase B, Việc 2 and the fixes beside it -- 2026-12-27
+
+- **Versions, part 1:** built behind `RAG_VERSION_COUNTERPART_ENABLED`, off (#191; design #190). The 171 dev prompts, rebuilt from saved traces, are equal to those of `main` with the flag off and on. Turning it on waits for the same check on the dev stack, after 2026-12-30.
+- **Grader:** a yes/no answer is graded by its conclusion (DEC-067, #188). 125 saved dev runs were graded again: 5 items change, no decision does.
+- **Held-out v5:** 60 of 80 after the test team's reading of the yes/no conclusions; the automatic grade stays 61 of 80 (`docs/eval/heldout-v5-report.md`).
+- **A dead Redis no longer blocks the API:** one enqueue ends after about 2 s, where it took 64 s, or more than 90 s when Redis stayed silent (#192). An upload stays `UPLOADED` for the sweep; a chat question fails with `CHAT_GENERATION_ENQUEUE_FAILED`.
+- **A version link no longer reveals a hidden old version** (#194), and a Manager who cannot view the old version can edit the new one again.
+- **Open:** cancelling an answer and reading one on still have no time limit when Redis does not answer. It is in `TASKS.md` with the other work for after 2026-12-30.
+- **The demo has none of this:** it stays at `demo-2026-12-30`.
+- **Next:** nothing before 2026-12-30 but code and CI. Việc 3 is not started.
+
 ## Phase B, Việc 1: stuck documents and two paths without tests -- 2026-12-25
 
 - **Stuck documents:** recovered by a sweep of the documents worker (#186). Tried on a temporary stack with a real worker: Redis down at the upload, the pool's child killed with `kill -9`, and the whole container killed during OCR; all three documents reached `READY` by themselves, each with one set of chunks. The demo does not have it: it stays at `demo-2026-12-30`.
 - **Changed `access_scope`:** no leak in either direction (#181).
 - **e5's 512 tokens:** no chunk of corpus v3 is cut; long English documents would be (#182).
-- **Open:** a text in the interface for `DOCUMENT_PROCESSING_INTERRUPTED` (UI session); with Redis down, an upload's enqueue blocks the API for a minute or more (in production the rate limiter refuses the upload first).
-- **Next:** Việc 2, once the owner agrees.
+- **Open:** a text in the interface for `DOCUMENT_PROCESSING_INTERRUPTED` (UI session). The other open point, an upload that blocks the API while Redis is down, is fixed in #192.
 
 ## Main reopened, the demo pinned (DEC-066) -- 2026-12-25
 

@@ -6,6 +6,35 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### A version link no longer reveals a hidden old version -- 2026-12-27
+
+- **Security:** `supersedes_document_id` is `null` in every document response when the caller cannot view the old version. It told every reader of the new version that the old one exists (#194).
+- **Fixed:** a Manager who may edit the new version but not view the old one got a `404` for any update, even of the title. The link is now checked only when the `PATCH` holds it.
+- **Changed:** a `null` from such a caller keeps the link, with the usual `200`. A link they replace is recorded in the audit log (`supersedes_document_id_before`, Admin only). No migration.
+
+### A dead Redis no longer blocks the API -- 2026-12-27
+
+- **Fixed:** queueing an upload or a chat question ran on the API's event loop with no time limit. With Redis down, one upload stopped every request for a minute or more. It now runs in a thread and ends after 2 to 3 s (#192).
+- **Fixed:** with Redis down, a chat question gave a `500` or no answer at all, and stayed `PENDING`. It now fails with `CHAT_GENERATION_ENQUEUE_FAILED`, and the user can ask again at once.
+- **Changed:** the stream of `POST .../messages/stream` may send a `snapshot` when Redis does not answer. The results of the document tasks are no longer written to Redis; nothing read them.
+- **Removed:** the UAT seed's "UAT Processing Placeholder", which the sweep would have processed (#193).
+
+### Held-out v5: the yes/no conclusions read -- 2026-12-26
+
+- **Documented:** the test team read the 6 yes/no items graded correct. HO5-044 concludes nothing and counts as wrong under DEC-067: 60 / 12 / 8 / 0 / 0, 75.0% (Wilson 95%: 64.5-83.2). The automatic 61 of 80 is not overwritten, and the rule is younger than the result (`docs/eval/heldout-v5-report.md`).
+
+### The version that applies, looked up when retrieval missed it -- 2026-12-26
+
+- **Added:** `RAG_VERSION_COUNTERPART_ENABLED` (default `false`): when only another version of a document was retrieved, one more retrieval, limited to the version that applies to the person asking. A version they may not read is as if it had never existed (#191).
+- **Documented:** `docs/design/version-retrieval.md`, with parts 2 and 3 and an invented set of 28 cases that proves the mechanism and is never reported as accuracy (#190).
+- **Docs:** `EVAL_VERSION_AWARE` stood under the wrong flag in `ENVIRONMENT_VARIABLES.md`; `EVAL_VERSION_COUNTERPART` added.
+
+### The grader compares the yes/no conclusion (DEC-067) -- 2026-12-25
+
+- **Fixed:** `corpus_v3_dev.py grade` could grade an answer correct that concluded the opposite of the gold. An item may now carry `conclusion`; the grader decides alone only when it is certain, and marks the other answers `to_read` (#188).
+- **Regraded:** 125 saved dev runs, nothing asked again. DEV3-028 and 041 go from wrong to correct, DEV3-035, 060 and 061 from correct to wrong. No decision changes (`docs/eval/runs/grader-conclusion-regrade.md`).
+- **Fixed:** `scripts/diagnostics/layer_analysis.py` matched a trace to its item by the question alone, and seven questions belong to two items. It now uses the date too; labels of DEV3-058, DEV3-056 and RH-002 corrected (#189).
+
 ### Documents no longer stuck in `UPLOADED` or `PROCESSING` -- 2026-12-25
 
 - **Fixed:** an upload whose enqueue failed (Redis down) and a document whose worker died stayed as they were for good, and uploading the file again was a 409. The documents worker now sweeps when it connects to Redis and every 5 minutes, and puts them back in the queue. A document counts as stuck after `CELERY_TASK_TIME_LIMIT_SECONDS` + `DOCUMENT_STUCK_MARGIN_SECONDS` (new, 300), so a slow OCR is left alone (`DOCUMENT_PROCESSING.md`, "Stuck documents"; #186).

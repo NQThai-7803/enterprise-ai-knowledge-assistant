@@ -9,8 +9,8 @@ The pilot runs DEC-058's configuration: `qwen3.5-text:4b` with the four Việc 9
 | B (L9, L15) | **Several documents:** the answer uses one source, then says the other part "không có" (does not exist) in the documents. | A partial answer that wrongly says a part is missing. | v5 group B: 7 of 11 correct. | Phase B, second. |
 | L16 | A percentage threshold is compared wrongly. | A wrong "yes"/"no" or a wrong band for a percentage. | v5 mechanism. | Phase B. |
 | Table | Table columns are mixed up. | A value from the wrong column or row. | v5 mechanism; dev DEV3-077, 080, RH-002. | Phase B. |
-| Yes/no, person | Lower accuracy on yes/no questions and on questions that ask who. | Refusals or a wrong yes/no. | v5: yes/no 6 of 11 correct, person 1 of 4. | Phase B, after E and B. |
-| L14 | A value is left out when the question needs several. | An incomplete answer. | Dev DEV3-006, 040, 041, 053. | Phase B. |
+| Yes/no, person | Lower accuracy on yes/no questions and on questions that ask who. | Refusals or a wrong yes/no. | v5: yes/no 6 of 11 correct (5 of 11 once the conclusions were read, 2026-12-26), person 1 of 4. | Phase B, after E and B. |
+| L14 | A value is left out when the question needs several. | An incomplete answer. | Dev DEV3-006, 040, 053. | Phase B. |
 | Unit guard | The answer unit guard reads number words without diacritics ("sau ngày" counts as a number of days). Claim validation still runs after it. | Rare: an answer without the number asked for is not retried. | Strict-xfail `test_answer_unit_guard_reads_number_words_with_diacritics`. | After v5, not yet fixed. |
 | Latency | One answer at a time (`--concurrency=1`). The first answer after idle or after `up` is slower. | Warm p50 22 s and p95 46 s. About 30 s more after 30 minutes idle. Questions asked together wait in turn. | `docs/ops/pilot-latency.md`. | Unchanged. `pilot-open.ps1` warms up first. |
 | Measurement | Held-out v5 ran once, on a rented RTX 5080, not on the pilot machine. Small groups have wide intervals. | n/a | `docs/eval/heldout-v5-report.md`, "Limits". | v5 is spent; the next measurement needs v6. |
