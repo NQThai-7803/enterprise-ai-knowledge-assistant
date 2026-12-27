@@ -15,7 +15,7 @@ Ghi chú: prompt được dán nguyên văn, chỉ che MSSV. Nhật ký được
 | 23/12/2026 | Claude Code, Claude Opus 5.6 | Hướng dẫn mình vẽ 7 sơ đồ sau<br>Vẽ 7 sơ đồ ở Chương 3 (Hình 3.1–3.6 và 3.9). | Viết tệp hướng dẫn: danh sách khối, nhãn và mũi tên của 7 hình, lấy theo mã nguồn. | #179 | Xem dòng 24/12/2026. |
 | 22/12 và 23/12/2026 | Claude Opus 5.6 (theo Thịnh cho biết) | Không tìm thấy prompt gốc trong lịch sử trên máy, không viết lại theo trí nhớ. | Tạo bản đầu của Hình 3.1–3.6 và 3.9 (Chương 3, Mục 7), tệp draw.io, dựa trên hướng dẫn vẽ ở hai dòng trên. | #179 | Xem dòng 24/12/2026. |
 | 24/12/2026 | Claude Code, Claude Opus 5.6 | xem lại các hình giúp mình<br>Thái đồng ý sử dụng các hình AI đã sửa<br>Mục 9, 5 câu giữ nguyên | Đối chiếu 7 hình với mã nguồn. Sửa Hình 3.1 (bề rộng lane), 3.3 (luồng đánh giá của Admin), 3.5 (thêm 54 cột, bỏ kiểu dữ liệu, xếp lại bảng); xuất ảnh, lưu ở `docs/report/figures/` và chèn vào bản nháp Word Mục 7. | #179 | Ngày 24/12/2026: đã xem hình ERD; kiểm tra lại các kết nối, vẽ lại các đường trùng và chưa đúng theo yêu cầu của thầy. |
-| 27/12/2026 | Claude Code, Claude Opus 5.6 | Nhờ Thịnh thay hình trong PR #179 (tin nhắn của Thái, Thịnh dán lại) | Xóa 7 hình cũ do AI tạo; thêm 7 hình Thái vẽ ngày 26/12 (`So_do_Chuong_3.drawio` và 7 ảnh PNG); viết lại mô tả PR. | #179 | Chưa kiểm tra. |
+| 27/12/2026 | Claude Code, Claude Opus 5.6 | Nhờ Thịnh thay hình trong PR #179 (tin nhắn của Thái, Thịnh dán lại) | Xóa 7 hình cũ do AI tạo; thêm 7 hình Thái vẽ ngày 26/12 (`So_do_Chuong_3.drawio` và 7 ảnh PNG); viết lại mô tả PR. | #179 | Ngày 27/12/2026: đã kiểm tra `Muc07_SRS_SDD_v2.docx` của Thái và các hình trong đó. |
 
 ## Prompt đầy đủ
 
