@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.security import hash_password, verify_password
-from app.models import Department, User, UserRole
+from app.models import Department, Document, DocumentStatus, User, UserRole
 from app.scripts.seed_uat_data import (
     ADMIN_EMAIL,
     KNOWLEDGE_DEPARTMENT_CODE,
@@ -118,6 +118,32 @@ def test_seed_uat_first_and_second_run_are_idempotent(
         assert users[STAFF_EMAIL].department_id == knowledge_department.id
         assert users[STAFF_EMAIL].is_active is True
         assert verify_password(UAT_STAFF_PASSWORD, users[STAFF_EMAIL].hashed_password)
+
+    run_async(scenario())
+
+
+def test_seed_uat_leaves_no_document_to_process(
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sweep takes every document that waits too long in UPLOADED or PROCESSING."""
+
+    async def scenario() -> None:
+        set_uat_env(monkeypatch)
+        result = await seed_uat_data(
+            settings=make_settings(tmp_path),
+            session_factory=async_session_factory_for_tests,
+        )
+        async with async_session_factory_for_tests() as session:
+            rows = await session.execute(select(Document.id, Document.status))
+            statuses = {str(row.id): row.status for row in rows}
+
+        assert statuses == {
+            result.documents["grounding"]: DocumentStatus.READY,
+            result.documents["shared"]: DocumentStatus.READY,
+            result.documents["failed"]: DocumentStatus.FAILED,
+        }
 
     run_async(scenario())
 

@@ -48,7 +48,6 @@ KNOWLEDGE_DEPARTMENT_CODE = "UAT-KNOWLEDGE"
 OPERATIONS_DEPARTMENT_CODE = "UAT-OPS"
 GROUNDING_STORAGE_KEY = "uat/grounding-handbook.pdf"
 SHARED_STORAGE_KEY = "uat/shared-policy.pdf"
-PROCESSING_STORAGE_KEY = "uat/processing-placeholder.pdf"
 FAILED_STORAGE_KEY = "uat/failed-placeholder.pdf"
 
 GROUNDING_TEXT = (
@@ -167,18 +166,6 @@ async def seed_uat_data(
                 department_id=None,
                 status=DocumentStatus.READY,
             )
-            processing_document = await _upsert_placeholder_document(
-                session,
-                settings=settings,
-                storage_key=PROCESSING_STORAGE_KEY,
-                title="UAT Processing Placeholder",
-                text="UAT placeholder document currently marked as processing.",
-                uploaded_by=manager.id,
-                access_scope=DocumentAccessScope.DEPARTMENT,
-                department_id=knowledge_department.id,
-                status=DocumentStatus.PROCESSING,
-                error_message=None,
-            )
             failed_document = await _upsert_placeholder_document(
                 session,
                 settings=settings,
@@ -221,7 +208,6 @@ async def seed_uat_data(
         documents={
             "grounding": str(grounding_document.id),
             "shared": str(shared_document.id),
-            "processing": str(processing_document.id),
             "failed": str(failed_document.id),
         },
         permissions={"manager_grounding_view": str(permission.id)},
