@@ -40,6 +40,7 @@ from app.schemas.document import (
     DocumentPermissionCreate,
     DocumentPermissionResponse,
     DocumentPermissionUpdate,
+    DocumentSafeResponse,
     DocumentStatusResponse,
     DocumentUpdate,
     DocumentUploadFileType,
@@ -48,7 +49,7 @@ from app.schemas.document import (
     document_view,
 )
 from app.services.audit_service import AuditContext
-from app.services.display_names import DisplayNames, admin_display_names
+from app.services.display_names import admin_display_names
 from app.services.document_permission_service import DocumentPermissionService
 from app.services.document_service import (
     DocumentDownload,
@@ -67,15 +68,28 @@ DocumentListView = DocumentListItem | AdminDocumentResponse
 DocumentDetailView = DocumentDetailResponse | AdminDocumentResponse
 
 
-async def _names(
-    session: AsyncSession, current_user: User, documents: list[Document]
-) -> DisplayNames | None:
-    return await admin_display_names(
+async def _views(
+    cls: type[DocumentSafeResponse],
+    documents: list[Document],
+    session: AsyncSession,
+    current_user: User,
+) -> list[DocumentSafeResponse]:
+    """What the caller may see of these Documents; every endpoint that returns one uses it."""
+    names = await admin_display_names(
         session,
         current_user=current_user,
         user_ids=[document.uploaded_by for document in documents],
         department_ids=[document.department_id for document in documents],
     )
+    viewable_ids = await DocumentService(session).viewable_predecessor_ids(
+        documents, current_user=current_user
+    )
+    return [
+        document_view(
+            cls, d, current_user_id=current_user.id, viewable_ids=viewable_ids, names=names
+        )
+        for d in documents
+    ]
 
 
 @router.post(
@@ -127,12 +141,7 @@ async def upload_document(
         supersedes_document_id=supersedes_document_id,
     )
     return DataResponse[DocumentUploadView](
-        data=document_view(
-            DocumentUploadResponse,
-            document,
-            current_user_id=current_user.id,
-            names=await _names(session, current_user, [document]),
-        ),
+        data=(await _views(DocumentUploadResponse, [document], session, current_user))[0],
         meta=None,
     )
 
@@ -181,12 +190,8 @@ async def list_documents(
         sort_by=sort_by,
         sort_order=sort_order,
     )
-    names = await _names(session, current_user, list(documents))
     return ListResponse[DocumentListView](
-        data=[
-            document_view(DocumentListItem, d, current_user_id=current_user.id, names=names)
-            for d in documents
-        ],
+        data=await _views(DocumentListItem, documents, session, current_user),
         meta=meta,
     )
 
@@ -359,12 +364,7 @@ async def get_document_detail(
         current_user=current_user,
     )
     return DataResponse[DocumentDetailView](
-        data=document_view(
-            DocumentDetailResponse,
-            document,
-            current_user_id=current_user.id,
-            names=await _names(session, current_user, [document]),
-        ),
+        data=(await _views(DocumentDetailResponse, [document], session, current_user))[0],
         meta=None,
     )
 
@@ -384,12 +384,7 @@ async def update_document(
         audit_context=audit_context,
     )
     return DataResponse[DocumentDetailView](
-        data=document_view(
-            DocumentDetailResponse,
-            document,
-            current_user_id=current_user.id,
-            names=await _names(session, current_user, [document]),
-        ),
+        data=(await _views(DocumentDetailResponse, [document], session, current_user))[0],
         meta=None,
     )
 

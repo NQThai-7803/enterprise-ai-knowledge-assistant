@@ -202,6 +202,9 @@ Audit reporting:
 - Every caller who can view a Document gets `uploaded_by_me`. A User's own Department name is on
   their own profile (`GET /auth/me`, `department_name`).
 
+- A version link follows the same rule: `supersedes_document_id` is `null` for a caller who cannot
+  view the Document it names, and an update by that caller gets the same answers as if there were
+  no link (`API_SPEC.md`, PATCH `/documents/{document_id}`).
 - BR-11 applies the same rule to the AuditLog report: `actor_full_name` and `target_label` (a full
   name, a Department code, a Document code or title; never chat content) are built for Admin
   callers only, and the serializer checks the role again.

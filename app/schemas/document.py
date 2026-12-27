@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -93,9 +94,18 @@ class DocumentSafeResponse(BaseModel):
     uploaded_by_me: bool = False
 
     @classmethod
-    def from_document(cls, document: Document, *, current_user_id: UUID | None = None):
+    def from_document(
+        cls,
+        document: Document,
+        *,
+        current_user_id: UUID | None = None,
+        viewable_ids: Collection[UUID] = (),
+    ):
         view = cls.model_validate(document)
         view.uploaded_by_me = document.uploaded_by == current_user_id
+        # A link to a Document the caller cannot view would tell them that it exists.
+        if view.supersedes_document_id not in viewable_ids:
+            view.supersedes_document_id = None
         return view
 
 
@@ -245,9 +255,10 @@ def document_view(
     document: Document,
     *,
     current_user_id: UUID,
+    viewable_ids: Collection[UUID],
     names: DisplayNames | None,
 ) -> DocumentSafeResponse:
-    view = cls.from_document(document, current_user_id=current_user_id)
+    view = cls.from_document(document, current_user_id=current_user_id, viewable_ids=viewable_ids)
     if names is None:
         return view
     return AdminDocumentResponse(
