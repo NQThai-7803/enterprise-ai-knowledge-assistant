@@ -558,7 +558,7 @@ Accepted fields:
 `supersedes_document_id` in an update:
 
 - Left out: the stored link is neither changed nor checked.
-- `null`: removes the link, if the caller can view the Document it names. If they cannot, the link stays and the response is the usual `200` with `null`: an error would tell them that an older version exists.
+- `null`: removes the link, if the caller can view the Document it names. If they cannot, the link stays and the response is the usual `200` with `null`: an error would tell them that an older version exists. Nobody can view a deleted Document, so a `null` never removes a link to one, not even from an Admin; only another Document can replace it.
 - A Document the caller can view: replaces the link. If the caller could not view the one before, the audit event holds it in `supersedes_document_id_before`, which only an Admin can read.
 - Any other Document: `404 RESOURCE_NOT_FOUND`, whether it exists or not.
 
