@@ -453,6 +453,8 @@ Names (BR-4, option a; `RBAC.md` "BR-4 names in responses"):
 - `uploaded_by_me` (boolean): whether the caller uploaded the Document; for every caller who can view it.
 - `uploaded_by_name` (uploader's full name) and `department_name` (the Document's Department, `null` without one) are returned **only to an Admin caller**. For Manager and Staff the two keys are absent, not `null`, so a response does not reveal that a name exists. This holds for upload `202`, `GET /documents`, `GET /documents/{document_id}` and `PATCH /documents/{document_id}`. Admin example: `"uploaded_by": "uuid", "uploaded_by_me": false, "uploaded_by_name": "Nguyễn Văn A", "department_name": "Nhân sự"`.
 
+`supersedes_document_id` is `null` when the caller cannot view the Document it names, the same as when there is none. A deleted Document cannot be viewed by anyone, Admin included. This holds for the four responses above.
+
 Duplicate detection is scoped to the same uploader and checksum where `is_deleted = false`.
 
 ### GET `/documents/upload-limits`
@@ -543,14 +545,22 @@ It needs the Bearer header like every other endpoint, so a plain link cannot ope
 
 ### PATCH `/documents/{document_id}`
 
-Implemented in TASK-010. Requires edit permission for `title` and `description`; changing `access_scope` or `department_id` requires manage permission.
+Implemented in TASK-010. Requires edit permission for the metadata fields; changing `access_scope` or `department_id` requires manage permission.
 
 Accepted fields:
 
 - `title`
 - `description`
+- `document_code`, `document_version`, `effective_from`, `effective_to`, `lifecycle_status`, `supersedes_document_id`: the rules of the upload fields
 - `access_scope`
 - `department_id`
+
+`supersedes_document_id` in an update:
+
+- Left out: the stored link is neither changed nor checked.
+- `null`: removes the link, if the caller can view the Document it names. If they cannot, the link stays and the response is the usual `200` with `null`: an error would tell them that an older version exists.
+- A Document the caller can view: replaces the link. If the caller could not view the one before, the audit event holds it in `supersedes_document_id_before`, which only an Admin can read.
+- Any other Document: `404 RESOURCE_NOT_FOUND`, whether it exists or not.
 
 Rejected fields include storage metadata, checksum, file size, MIME type, status, uploader, soft-delete state, and processing errors.
 
@@ -1104,7 +1114,7 @@ The stable `event_type` values (`app/audit/events.py`, `AuditEventType`). The fi
 | `USER_DEACTIVATED` | reserved, not written (deactivation writes `USER_STATUS_CHANGED`) | — |
 | `USER_REACTIVATED` | reserved, not written (reactivation writes `USER_STATUS_CHANGED`) | — |
 | `DEPARTMENT_CREATED` / `DEPARTMENT_UPDATED` / `DEPARTMENT_DELETED` | Department changes | `DEPARTMENT` |
-| `DOCUMENT_UPLOADED` / `DOCUMENT_UPDATED` / `DOCUMENT_DELETED` | Document changes | `DOCUMENT` |
+| `DOCUMENT_UPLOADED` / `DOCUMENT_UPDATED` / `DOCUMENT_DELETED` | Document changes (metadata `supersedes_document_id_before` on an update that replaced a version link its caller could not see) | `DOCUMENT` |
 | `DOCUMENT_DOWNLOADED` | a download, or a preview (`/documents/{id}/preview`) | `DOCUMENT` |
 | `DOCUMENT_PERMISSION_GRANTED` / `DOCUMENT_PERMISSION_UPDATED` / `DOCUMENT_PERMISSION_REVOKED` | direct grant changes | `DOCUMENT_PERMISSION` |
 | `CHAT_SESSION_CREATED` / `CHAT_SESSION_DELETED` | chat session changes | `CHAT_SESSION` |

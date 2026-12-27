@@ -34,10 +34,13 @@ ALLOWED_METADATA_KEYS = frozenset(
         "status",
         "status_after",
         "status_before",
+        "supersedes_document_id_before",
     }
 )
 
-_IDENTIFIER_KEYS = frozenset({"department_id", "document_id", "principal_id"})
+_IDENTIFIER_KEYS = frozenset(
+    {"department_id", "document_id", "principal_id", "supersedes_document_id_before"}
+)
 _COUNT_KEYS = frozenset({"citation_count", "page_size", "result_count"})
 _ALLOWED_STRING_VALUES_BY_KEY = {
     "access_scope": frozenset({"PRIVATE", "DEPARTMENT", "ORGANIZATION"}),

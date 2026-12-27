@@ -319,6 +319,20 @@ class DocumentService:
             raise ResourceNotFoundError()
         return document
 
+    async def viewable_predecessor_ids(
+        self,
+        documents: list[Document],
+        *,
+        current_user: User,
+    ) -> set[UUID]:
+        """The old versions these Documents replace that the caller may know about."""
+        linked = {d.supersedes_document_id for d in documents if d.supersedes_document_id}
+        return set(
+            await document_repository.accessible_titles_by_id(
+                self.session, document_ids=linked, current_user=current_user
+            )
+        )
+
     async def get_document_status(
         self,
         *,
@@ -411,9 +425,7 @@ class DocumentService:
             self._reject_null_update_fields(payload)
             await self._validate_authority_metadata(
                 document_id=document.id,
-                supersedes_document_id=payload.supersedes_document_id
-                if "supersedes_document_id" in payload.model_fields_set
-                else document.supersedes_document_id,
+                supersedes_document_id=payload.supersedes_document_id,
                 current_user=current_user,
                 effective_from=payload.effective_from
                 if "effective_from" in payload.model_fields_set
@@ -427,9 +439,16 @@ class DocumentService:
                 payload=payload,
                 current_user=current_user,
             )
+            # The response shows such a link as null, so a null that comes back must not remove it.
+            hidden_link = (
+                await self._link_hidden_from(document, current_user)
+                if "supersedes_document_id" in payload.model_fields_set
+                else None
+            )
             self._apply_document_update(
                 document,
                 payload,
+                keep_link=hidden_link is not None and payload.supersedes_document_id is None,
                 final_scope=final_scope,
                 final_department_id=final_department_id,
             )
@@ -437,6 +456,8 @@ class DocumentService:
             metadata: dict[str, object] = {}
             if changes_scope:
                 metadata["access_scope"] = document.access_scope
+            if hidden_link is not None and document.supersedes_document_id != hidden_link:
+                metadata["supersedes_document_id_before"] = hidden_link
             await AuditService(self.session).record_success(
                 actor_user_id=current_user.id,
                 event_type=AuditEventType.DOCUMENT_UPDATED,
@@ -683,11 +704,18 @@ class DocumentService:
         if predecessor is None:
             raise ResourceNotFoundError()
 
+    async def _link_hidden_from(self, document: Document, current_user: User) -> UUID | None:
+        """The old version this Document replaces, when the caller cannot view it."""
+        viewable = await self.viewable_predecessor_ids([document], current_user=current_user)
+        link = document.supersedes_document_id
+        return None if link in viewable else link
+
     def _apply_document_update(
         self,
         document: Document,
         payload: DocumentUpdate,
         *,
+        keep_link: bool,
         final_scope: DocumentAccessScope,
         final_department_id: UUID | None,
     ) -> None:
@@ -701,10 +729,11 @@ class DocumentService:
             "effective_from",
             "effective_to",
             "lifecycle_status",
-            "supersedes_document_id",
         ):
             if field_name in payload.model_fields_set:
                 setattr(document, field_name, getattr(payload, field_name))
+        if "supersedes_document_id" in payload.model_fields_set and not keep_link:
+            document.supersedes_document_id = payload.supersedes_document_id
         if {"access_scope", "department_id"} & payload.model_fields_set:
             document.access_scope = final_scope
             document.department_id = final_department_id

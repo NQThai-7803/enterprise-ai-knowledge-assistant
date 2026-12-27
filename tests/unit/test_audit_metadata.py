@@ -20,6 +20,7 @@ from app.models import FeedbackRating, UserRole
         ("citation_count", 3),
         ("document_id", uuid4()),
         ("principal_id", str(uuid4())),
+        ("supersedes_document_id_before", uuid4()),
         ("actor_type", "SYSTEM"),
     ],
 )
