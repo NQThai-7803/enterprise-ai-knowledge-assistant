@@ -122,6 +122,8 @@ A Document could stay `UPLOADED` for good (Redis was down at the upload, and a f
 - **Three times.** The first two interruptions queue the Document again; the third makes it `FAILED` with `DOCUMENT_PROCESSING_INTERRUPTED`. The count is in Redis (`REDIS_URL`, `document:interruptions:<id>`, 24 h) and is cleared at `READY` or `FAILED`. If Redis loses its data, the count starts again from zero.
 - **A worker that finishes late** finds the Document no longer `PROCESSING` and writes nothing; the final write locks the Document's row, so there is always one set of chunks.
 
+**An enqueue never holds the API.** `publish` (`app/workers/celery_app.py`) opens a connection of its own, does not retry, and gives up after 2 s; it asks for no task result, because Celery would subscribe to it on a second connection that has no limit. The services call it in a thread and wait 3 s at most (`app/services/enqueue.py`). When it fails, a Document stays `UPLOADED` for the sweep, and a chat answer becomes `FAILED` with `CHAT_GENERATION_ENQUEUE_FAILED`.
+
 Not implemented in TASK-011:
 
 - PDF extraction.

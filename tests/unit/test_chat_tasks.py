@@ -25,7 +25,7 @@ def test_enqueue_sends_the_message_id_to_the_chat_queue(monkeypatch: pytest.Monk
     monkeypatch.setattr(
         chat_tasks.generate_answer,
         "apply_async",
-        lambda args, queue: sent.append((args, queue)),
+        lambda args, queue, **_: sent.append((args, queue)),
     )
     message_id = uuid4()
 
@@ -34,7 +34,7 @@ def test_enqueue_sends_the_message_id_to_the_chat_queue(monkeypatch: pytest.Monk
 
 
 def test_a_broker_failure_is_reported_as_not_enqueued(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(args, queue):  # noqa: ANN001, ANN202
+    def refuse(**_):  # noqa: ANN003, ANN202
         raise ConnectionError("broker down")
 
     monkeypatch.setattr(chat_tasks.generate_answer, "apply_async", refuse)

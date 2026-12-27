@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
+from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -59,6 +60,7 @@ from app.services.chat_stream_service import (
     safe_error_payload,
     selected_model,
 )
+from app.services.enqueue import enqueue_in_thread
 from app.services.grounded_answer_service import GroundedAnswerService, check_question_length
 
 logger = logging.getLogger(__name__)
@@ -85,6 +87,9 @@ STALE_STREAMING_GRACE_SECONDS = 60
 # An answer's status is committed before its last events are written: a reader that sees the
 # end in the database waits this long for them before it falls back to the snapshot.
 END_EVENTS_GRACE_SECONDS = 5.0
+# A request waits this long for a Redis that does not answer, then goes on without the events.
+EVENTS_TIMEOUT_SECONDS = 3.0
+_REDIS_IS_DEAD = (RedisError, OSError)  # a TimeoutError is an OSError
 _RUNNING = frozenset(status.value for status in RUNNING_CHAT_MESSAGE_STATUSES)
 # The job keeps waiting on these: COMPLETED is its own last step committing, just before it ends.
 _CONTINUE = frozenset({ChatMessageStatus.STREAMING.value, ChatMessageStatus.COMPLETED.value})
@@ -283,31 +288,40 @@ class ChatGenerationService:
             user_message_id=user_message.id,
             assistant_message_id=answer.id,
         )
-        async with self.redis_factory() as redis:
-            await append_event(
-                redis,
-                answer.id,
-                "stream.started",
-                {
-                    "request_id": uuid4().hex,
-                    "session_id": str(session_id),
-                    "message_id": str(answer.id),
-                    "user_message_id": str(user_message.id),
-                    "provider": self.settings.llm_provider,
-                    "model": selected_model(self.settings),
-                    "strategy": "buffer_after_validation",
-                },
-                ttl_seconds=self._running_ttl,
+        started = queued = False
+        try:
+            async with asyncio.timeout(EVENTS_TIMEOUT_SECONDS), self.redis_factory() as redis:
+                await append_event(
+                    redis,
+                    answer.id,
+                    "stream.started",
+                    {
+                        "request_id": uuid4().hex,
+                        "session_id": str(session_id),
+                        "message_id": str(answer.id),
+                        "user_message_id": str(user_message.id),
+                        "provider": self.settings.llm_provider,
+                        "model": selected_model(self.settings),
+                        "strategy": "buffer_after_validation",
+                    },
+                    ttl_seconds=self._running_ttl,
+                )
+                await append_event(
+                    redis,
+                    answer.id,
+                    STATUS_EVENT,
+                    _status_payload(answer.id, ChatMessageStatus.PENDING.value),
+                    ttl_seconds=self._running_ttl,
+                )
+            started = True
+            queued = await enqueue_in_thread(self.enqueue, answer.id)
+        except _REDIS_IS_DEAD as exc:
+            logger.warning(
+                "Chat generation was not queued.",
+                extra={"message_id": str(answer.id), "error_type": exc.__class__.__name__},
             )
-            await append_event(
-                redis,
-                answer.id,
-                STATUS_EVENT,
-                _status_payload(answer.id, ChatMessageStatus.PENDING.value),
-                ttl_seconds=self._running_ttl,
-            )
-        if not self.enqueue(answer.id):
-            await self._fail_if_running(answer.id, CHAT_GENERATION_ENQUEUE_FAILED)
+        if not queued:
+            await self._fail_if_running(answer.id, CHAT_GENERATION_ENQUEUE_FAILED, emit=started)
         return submitted
 
     async def ensure_owned(self, *, current_user: User, message_id: UUID) -> None:
@@ -336,7 +350,7 @@ class ChatGenerationService:
             while True:
                 if await request.is_disconnected():
                     return
-                if not await redis.exists(stream_key(message_id)):
+                if not await self._has_events(redis, message_id):
                     yield await self._snapshot_event(
                         current_user=current_user, message_id=message_id
                     )
@@ -459,6 +473,14 @@ class ChatGenerationService:
         )
         return {"session_id": str(answer.session_id), "message": message.model_dump(mode="json")}
 
+    async def _has_events(self, redis: StreamRedis, message_id: UUID) -> bool:
+        """Also False when Redis is dead: the database still knows how the answer ended."""
+        try:
+            async with asyncio.timeout(EVENTS_TIMEOUT_SECONDS):
+                return bool(await redis.exists(stream_key(message_id)))
+        except _REDIS_IS_DEAD:
+            return False
+
     async def _snapshot_event(self, *, current_user: User, message_id: UUID) -> bytes:
         data = await self.snapshot(current_user=current_user, message_id=message_id)
         return encode_sse(event=SNAPSHOT_EVENT, data=data)
@@ -495,11 +517,19 @@ class ChatGenerationService:
     async def _emit_expired(self, expired: list[tuple[UUID, str]]) -> None:
         if not expired:
             return
-        async with self.redis_factory() as redis:
-            for message_id, code in expired:
-                await _emit_failed(redis, settings=self.settings, message_id=message_id, code=code)
+        try:
+            async with asyncio.timeout(EVENTS_TIMEOUT_SECONDS), self.redis_factory() as redis:
+                for message_id, code in expired:
+                    await _emit_failed(
+                        redis, settings=self.settings, message_id=message_id, code=code
+                    )
+        except _REDIS_IS_DEAD as exc:  # the database has it: a reader gets the snapshot
+            logger.warning(
+                "Could not write the end of an answer to its events.",
+                extra={"error_type": exc.__class__.__name__},
+            )
 
-    async def _fail_if_running(self, message_id: UUID, code: str) -> None:
+    async def _fail_if_running(self, message_id: UUID, code: str, *, emit: bool = True) -> None:
         async with self.session_provider() as session:
             answer = await session.get(
                 ChatMessage, message_id, with_for_update=True, populate_existing=True
@@ -508,7 +538,8 @@ class ChatGenerationService:
                 return
             await _mark_failed(session, settings=self.settings, answer=answer, code=code)
             await session.commit()
-        await self._emit_expired([(message_id, code)])
+        if emit:
+            await self._emit_expired([(message_id, code)])
 
 
 @dataclass(frozen=True, slots=True)

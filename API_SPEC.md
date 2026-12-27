@@ -878,7 +878,7 @@ stream.started -> status(PENDING) -> status(STREAMING) -> heartbeat*
 ```
 
 - `status`: `{ "message_id": "uuid", "status": "PENDING" | "STREAMING" | "COMPLETED" | "FAILED" | "CANCELLED", "error_code"?: "..." }`. The last `status` comes right before the terminal event, so the terminal event is always the last one.
-- `snapshot` (only from `GET .../events`): `{ "session_id": "uuid", "message": <the message as in GET /chat/sessions/{id}, with status, content, segments, citations and suggestions> }`, sent alone when the events have expired (`CHAT_EVENT_STREAM_TTL_SECONDS` after the end) or when the client asks after the terminal event. The stream closes after it.
+- `snapshot`: `{ "session_id": "uuid", "message": <the message as in GET /chat/sessions/{id}, with status, content, segments, citations and suggestions> }`, sent alone when the events have expired (`CHAT_EVENT_STREAM_TTL_SECONDS` after the end) or when the client asks after the terminal event. Both streams also send it when Redis, which holds the events, does not answer within 3 s: a question asked then gets one `snapshot`, `FAILED` with `CHAT_GENERATION_ENQUEUE_FAILED`. The stream closes after it.
 - `stream.cancelled`: `{ "code": "CHAT_GENERATION_CANCELLED", "message": "...", "retryable": false }`.
 - Payloads of `stream.started`, `message.delta`, `citations.ready`, `message.completed` and `stream.error` are those described above (with `segments`, `break_after` and `evidence_spans`).
 
