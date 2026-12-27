@@ -48,7 +48,7 @@ Each part needs `RAG_VERSION_AWARE_ENABLED=true` and the simple answer mode. All
 - **Known limit:** when 1.0 really should apply again (2.0 was temporary, or uploaded by mistake), the uploader removes the link or deletes 2.0. A deleted document is not a member.
 - **The lifecycle and end date of 1.0 itself are not a leak.** Someone who may read only 1.0 already sees them on its page.
 
-**Open, because it would differ from today:** an answer that cites an ended or ARCHIVED version does not say so; the DEC-044 note covers only a version not yet in force. Proposal: a similar line, "Lưu ý: SK-XE v2.0 đã hết hiệu lực sau ngày 31/05/2031 [1].", in its own PR and behind its own flag, after 30/12. It would also change answers from documents with a single version, so it is not in part 1.
+**Approved for after 30/12, because it would differ from today:** an answer that cites an ended or ARCHIVED version does not say so; the DEC-044 note covers only a version not yet in force. Proposal: a similar line, "Lưu ý: SK-XE v2.0 đã hết hiệu lực sau ngày 31/05/2031 [1].", in its own PR and behind its own flag (requirements in `TASKS.md`). It would also change answers from documents with a single version, so it is not in part 1.
 
 ## The permission rule
 
@@ -60,7 +60,7 @@ Each part needs `RAG_VERSION_AWARE_ENABLED=true` and the simple answer mode. All
 - **Nothing is said or counted about a hidden version:** no note, no log line, no metric, no "a newer version exists". The extra retrieval runs only for a member, so its time reveals nothing either.
 - **The cost, accepted:** that person may get an outdated rule, with no warning. The remedy is outside the answer path: an admin check that lists the versions with fewer readers than the version they replace. Not part of this work.
 
-**Found while reading, not changed here:** `DocumentSafeResponse` returns `supersedes_document_id` to every reader of the new version, and the document page links to it. Someone who may not read the old version still learns that it exists. This is the old version, not the one in force. A separate PR returns `null` (approved 2026-12-26).
+**Found while reading, fixed in #194:** `DocumentSafeResponse` returned `supersedes_document_id` to every reader of the new version, and the document page links to it. Someone who may not read the old version learned that it exists. This is the old version, not the one in force. They now get `null`.
 
 ## Part 1: the version that applies is missing
 
@@ -263,4 +263,4 @@ The retrieval-only run of the 171 dev questions and part 3 wait until after 30/1
 4. Walk through a hidden version's link (case 4), rather than stop at it.
 5. `supersedes_document_id` shown to people who may not read the old version: a separate PR.
 
-**Open:** whether an answer that cites an ended or ARCHIVED version says so ("Lifecycle and end dates").
+**Approved by the owner, 2026-12-26, after the five above:** an answer that cites an ended or ARCHIVED version says so ("Lifecycle and end dates"). Not built yet: `TASKS.md`, "After 2026-12-30".

@@ -32,6 +32,7 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
 
 - **The automatic column is the official number (owner, 2026-12-13).** It is the grade the VM computed (`corpus_v3_dev.py grade`, DEC-044).
 - **The "after reading" column is the test team's reading (2026-12-13, step 12 of the runbook):** no grader error was found, so it equals the automatic column.
+- **Read again on 2026-12-26 for the yes/no conclusions:** 60 correct, below under "Đọc kết luận có/không, 26/12". The tables keep the automatic grade.
 - **Leaks first: 0.** There is no release blocker (DEC-026).
 
 | Category | Automatic | Share, Wilson 95% | After reading |
@@ -89,6 +90,28 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
   - In an answer of two parts, an invented number passes when the other part is supported. This happens under all six combinations of the four Việc 9 flags.
   - Whether HO5-039 is this case is not known: no v5 item was looked at.
   - Phase B items: `TASKS.md`.
+
+### Đọc kết luận có/không, 26/12
+
+- **Why:** the grader that ran on the VM never compared the conclusion of a yes/no answer with the gold. DEC-067 found this on the dev sets on 2026-12-25.
+- **Who read what:** the test team read the 6 yes/no items that were graded correct, and sent the item IDs and their decisions. v5 was not opened or graded again on the development side.
+
+| Items | Reading | Category |
+|---|---|---|
+| HO5-006, 041, 045 | the conclusion matches the gold | correct, unchanged |
+| HO5-050, 054 | the item had to be refused and was; there is no conclusion to compare | correct, unchanged |
+| HO5-044 | the answer concludes nothing | correct → **wrong** (DEC-067) |
+
+| | Correct | False refusal | Wrong | False answer | Leak | Correct, Wilson 95% | Yes/no correct |
+|---|---|---|---|---|---|---|---|
+| Automatic, official | 61 | 12 | 7 | 0 | 0 | 76.2% [65.9, 84.2] | 6 of 11 |
+| After this reading | 60 | 12 | 8 | 0 | 0 | 75.0% [64.5, 83.2] | 5 of 11 |
+
+- **61 of 80 stays the automatic grade.** It is not overwritten; 60 of 80 stands beside it.
+- **The rule came after the result was known.** v5 ran on 2026-12-13 and DEC-067 is of 2026-12-25, so 60 of 80 is a correction made afterwards, not a second independent measurement.
+- **This reading can only lower the count,** because only items graded correct were read.
+- **HO5-044 is the item already named on 2026-12-13,** above, among the test team's own gold errors. It is counted once.
+- **HO5-024 stays outside the rule:** it is still wrong, as in the automatic grade.
 
 ## Read against the dev runs of the same rental (DEC-056)
 

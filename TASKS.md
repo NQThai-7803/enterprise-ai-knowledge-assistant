@@ -10,9 +10,32 @@ One branch and one PR per task, each approved by the owner before the next. No d
   - 1a, stuck documents: DONE (#186). For the UI session: a text for `DOCUMENT_PROCESSING_INTERRUPTED`.
   - 1b, tests of a changed `access_scope`: DONE, no leak (#181).
   - 1c, e5's 512-token limit: DONE as a measurement, no Vietnamese chunk is cut (#182).
-  - Found on the way, not fixed: with Redis down, an upload's enqueue blocks the API for a minute or more. In production the rate limiter refuses the upload first, unless Redis dies in between.
-- **Việc 2, questions about a document with two versions:** NOT STARTED. Diagnosis first.
-- **Việc 3, questions typed without diacritics:** NOT STARTED. Offline options first.
+  - A dead Redis blocked the API while it queued an upload or a chat question: DONE (#192). For the UI session: the POST stream of a chat question may now send a `snapshot` too (`API_SPEC.md`). The frontend already handles it; `docs/ui/BR-17-contract.md` does not say it.
+  - The UAT seed's document in `PROCESSING`, which the sweep would process: DONE, removed from the seed (#193).
+- **Việc 2, questions about a document with two versions:**
+  - Diagnosis: DONE. It led to two fixes of the tools: the yes/no conclusion in the grader (DEC-067, #188) and the match of a trace to its item (#189).
+  - Design: DONE, `docs/design/version-retrieval.md` (#190).
+  - Part 1, look up the version that applies when retrieval missed it: DONE, `RAG_VERSION_COUNTERPART_ENABLED`, off (#191).
+  - Part 2, swap the dropped passage for its twin: not built (owner). Decided again after Việc 3.
+  - Part 3, questions about an old version: after 2026-12-30, below.
+  - A version link no longer tells a reader that a hidden old version exists: DONE (#194).
+- **Việc 3, questions typed without diacritics:** NOT STARTED. Offline options first. DEV3-058 and 059 belong to it.
+
+### After 2026-12-30 (owner, 2026-12-26 and 27)
+
+One branch and one PR each; the order is not set. Nothing here is started.
+
+- **Version part 3,** questions about an old version or comparing two: `RAG_VERSION_QUESTION_ENABLED`, default `false` (`docs/design/version-retrieval.md`, part 3). Its flag needs questions from the test team before it is turned on.
+- **Prompt hashes of the 171 dev questions on the dev stack,** `RAG_VERSION_COUNTERPART_ENABLED` off and on: retrieval only, no LLM. Ask the owner before the stack is started.
+- **A note when the answer cites a document that has ended or is ARCHIVED:** own PR, own flag, default `false`.
+  - With an end date, it names the date. An ARCHIVED document without one gets another sentence, never an invented date.
+  - It comes from the metadata and carries the citation, like the DEC-044 note. The LLM does not write it.
+  - The source line in the prompt says "in force" for an ARCHIVED document today: fix it in the same PR.
+  - It never mentions a replacing version that the asker may not read.
+  - It changes prompts, so it is measured on the dev sets under DEC-026 and DEC-067 before it is turned on.
+- **A time limit for cancelling an answer and for reading one on,** when Redis accepts connections but does not answer. Left out of #192: such a request has no limit, but holds only itself.
+- **Clean the old UAT sample from stacks seeded before #193:** rebuild the image, then delete "UAT Processing Placeholder" on the documents page (steps in #193). By hand; nothing deletes it by itself.
+- **Tables in PDF files:** the four steps under "After 2026-12-30" in `docs/ops/pilot-known-limits.md` (#175): table rows first, then chunks cut at headings, the checks, and dev items for the three patterns.
 
 ## After the pilot (owner, 2026-12-18)
 
@@ -96,6 +119,7 @@ Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the U
   - 2026-12-13: `docs/eval/heldout-v5.lock` committed again on top of #123 (only `frozen_at` changed), so the VM runs the fixed `vm.sh`; `c00d395` is superseded.
   - DONE 2026-12-13: held-out v5 ran (lock `da57040`): 61 / 12 / 7 / 0 / 0 of 80, automatic and official; read against dev `final2` 52 / 14 / 14 (DEC-056, case "place"). Report `docs/eval/heldout-v5-report.md`; v5 is spent (DEC-057).
   - DONE 2026-12-13: the test team's reading of the 19 wrong or false-refusal items found no grader error, so after reading the counts are 61 / 12 / 7 / 0 / 0. Two gold errors of their own (HO5-024, HO5-044) cancel out. Their mechanisms are in the report and below in phase B.
+  - DONE 2026-12-26: the test team read the conclusions of the 6 yes/no items graded correct (DEC-067). HO5-044 concludes nothing, so after this reading the counts are 60 / 12 / 8 / 0 / 0; the automatic 61 is not overwritten (`docs/eval/heldout-v5-report.md`).
   - The v5 rental runs dev in the order `final`, `base`, `final2` before held-out (DEC-056; owner, 2026-12-11): `final` first, with a cold cache, as held-out v5's questions will be. About 50-60 minutes.
   - DONE 2026-12-11: DEC-055's condition holds (no v9 wrong answer is a draft that base's validators block). The commands are in `docs/ops/heldout-v5-checklist.md`, with a lock template.
 - **After held-out v5, the answer unit guard:** `answer_missing_requested_unit` (`RAG_ANSWER_UNIT_GUARD_ENABLED`, on) reads number words without diacritics, so "sau ngày" counts as a number of days and "bây giờ" as hours. The guard then passes an answer that gives no number; claim validation still runs after it. Known limitation, recorded 2026-12-12; strict-xfail test `test_answer_unit_guard_reads_number_words_with_diacritics`. Fix after v5 so the measured system does not change (owner, 2026-12-12).
@@ -114,8 +138,8 @@ Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the U
     - A number the answer repeats from the question is checked only against the supporting sentence's bounds, not against the source's bound in another sentence.
     - This holds with the four Việc 9 flags off, on, and each one on alone. Held-out v5 reported one item with a number that no source gives (HO5-039, a mechanism only).
     - READY 2026-12-13 (DEC-059): the fix is behind `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED`, off. It checks every number against the cited sources and a number from the question against every cited band. Offline replay on 1,826 drafts: 0 correct items blocked wrongly, 1 wrong item blocked rightly (DEV3-023). Turn it on after the pilot, once a fresh dev run (flag on against off) confirms the 0. Known limits for the pilot report: `docs/ops/pilot-known-limits.md`.
-  - **L14, a value left out when the item needs several:** DEV3-006, 040, 041, 053.
-    - Larger models do worse exactly here: `qwen3.5-text:9b` and `qwen3:14b` leave a value out on all 4, with every required value in the prompt, where 4B on the same VM is correct.
+  - **L14, a value left out when the item needs several:** DEV3-006, 040, 053. DEV3-041 left the group with DEC-067: its answers by the larger models are correct (`docs/eval/runs/grader-conclusion-regrade.md`).
+    - Larger models do worse exactly here: `qwen3.5-text:9b` and `qwen3:14b` leave a value out on all 3, with every required value in the prompt, where 4B on the same VM is correct.
     - DEV3-040 is also in L1 (the local base leaves one of its two parts out).
 - **Eval on a rented GPU:** `scripts/cloud/`, `docs/ops/cloud-eval.md`. The machine is EzyCloudX "DEV – AI" (RTX 5080 16 GB, 16,000 CP per hour).
   - (a) DONE, rental 1 on 2026-12-10: base was not reproduced item by item.
