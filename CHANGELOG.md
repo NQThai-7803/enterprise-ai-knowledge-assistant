@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### A retrieval gate on pull requests -- 2026-12-28
+
+- **Added:** `.github/workflows/retrieval-gate.yml` with `scripts/eval/retrieval_gate.py` and its test. A pull request that touches retrieval is measured on corpus V2 and 99 UAT questions, without an LLM: which questions lost their passage, which dropped or rose in rank, Recall@5, MRR@10 and permission leaks. It is red for a leak, a baseline changed against its rule or a broken run; a drop is only reported. It has not run on Actions yet.
+- **Documented:** `docs/eval/retrieval-gate.md`, and a section in `docs/learning/rag-evaluation.md` (in Vietnamese).
+
 ### A scorecard of a saved run -- 2026-12-28
 
 - **Added:** `scripts/eval/scorecard.py` and its test: one Markdown page with the answers, the layer each failed question fails at, Recall@k, MRR and permission leaks, each with a sentence on what it means. It refuses a meta file with a gap, result files that disagree, and runs of two measurements or two gradings on one page; it warns when answers are still to read (DEC-067).
