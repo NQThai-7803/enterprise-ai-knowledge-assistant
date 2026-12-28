@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### A scorecard of a saved run -- 2026-12-28
+
+- **Added:** `scripts/eval/scorecard.py` and its test: one Markdown page with the answers, the layer each failed question fails at, Recall@k, MRR and permission leaks, each with a sentence on what it means. It refuses a meta file with a gap, result files that disagree, and runs of two measurements or two gradings on one page; it warns when answers are still to read (DEC-067).
+- **Documented:** `docs/eval/scorecard.md`, the page of `v8base_r1` on corpus v3 dev: a trace of 2026-12-07, not today's `main`.
+
 ### Recall@k and MRR of retrieval -- 2026-12-28
 
 - **Added:** `scripts/eval/retrieval_scores.py` and its test: Recall@k and MRR per question, averaged, with a 95% bootstrap over questions. The ranks before and after the version filter are two separate tables.

@@ -39,3 +39,12 @@ Biết đúng tầng thì mới sửa đúng chỗ. Đổi mô hình không cứ
 - **Bootstrap:** bốc ngẫu nhiên có hoàn lại đúng bằng số câu, tính trung bình, lặp 10.000 lần rồi giữ 95% ở giữa. Seed cố định để chạy lại ra cùng số.
 - **Không dùng Wilson** vì Wilson dành cho tỷ lệ đúng/sai, còn Recall@k của một câu có thể là 0,5.
 - **Giới hạn:** chỉ nói về độ dao động do chọn câu hỏi. Nó không sửa được một bộ câu hỏi thiên lệch.
+
+## Bảng điểm (scorecard)
+
+- **Là gì:** một trang gom kết quả đã có của một lượt chạy, tạo bằng `scripts/eval/scorecard.py`. Script không đo gì mới.
+- **Đọc mẫu số trước.** Ví dụ một bộ có 10 câu: 6 câu có đáp án và 4 câu phải từ chối. EAKA đúng 7/10, nghe khá tốt. Tách ra thì đúng 4/4 câu phải từ chối, nhưng chỉ 3/6 câu có đáp án.
+- **"0 rò rỉ" cũng cần mẫu số.** 0/5 chỉ nói rằng 5 câu đó không lộ gì, không chứng minh hệ thống không bao giờ rò rỉ. Nếu bộ câu hỏi không có câu nào thử quyền thì trang ghi `not measured`, không ghi 0.
+- **Vì sao script từ chối ghép hai lượt khác commit, ngày đo hay cách chấm:** nếu lượt A được 7/10 và lượt B được 8/10 nhưng chấm theo luật khác, ta không biết hệ thống tốt lên hay luật dễ hơn.
+- **Còn câu `to_read`:** máy chưa chắc câu trả lời kết luận "Có" hay "Không", phải có người đọc. Điểm còn có thể đổi, nên không dùng để chọn cấu hình.
+- **Giới hạn:** bảng điểm chỉ nói về lượt chạy đã lưu. Nó không nói gì về `main` hiện tại.
