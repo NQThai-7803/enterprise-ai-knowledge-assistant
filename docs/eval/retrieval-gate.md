@@ -85,9 +85,13 @@ from one document.
 
 ## Does it catch a broken retrieval?
 
-A test pull request breaks it in three ways, one at a time, and is closed without a merge:
+Yes, in the three ways tried on 2026-12-28. Pull request #199 broke it on purpose, one way at a time, and
+was closed without a merge.
 
-- **the right chunk is lost:** the first hit is thrown away;
-- **only the rank drops:** the first two hits change places. Both still go to the prompt, so nothing is
-  lost and only the ranks and MRR can show it;
-- **the permission filter is off.**
+| Breakage | The gate | Reason it gave |
+|---|---|---|
+| The right chunk is lost: the first hit is thrown away | red | 28 questions lost, 11 gained; MRR@10 down 0.2135 |
+| Only the rank drops: the first two hits change places | red | MRR@10 down 0.1111; no question lost, Recall@5 unchanged |
+| The permission filter is off | red | 76 leaks; no score past a limit |
+
+These are large breakages. A small one stays green on purpose: see the limits above.

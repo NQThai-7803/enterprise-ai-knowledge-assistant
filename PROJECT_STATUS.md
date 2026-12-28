@@ -5,8 +5,9 @@
 - **Runs on Actions, in 3 to 6 minutes:** `.github/workflows/retrieval-gate.yml` and `scripts/eval/retrieval_gate.py` measure what a pull request does to retrieval, on corpus V2 and 99 UAT questions, without an LLM. How to read it and its limits: `docs/eval/retrieval-gate.md`.
 - **First measurement, `6c9fe73`, with the `app/` of today's `main`:** 79 of 99 questions have a gold page in the prompt, Recall@5 0.889, MRR@10 0.648, 0 leaks in 135 searches with 18 of 18 permission pairs conclusive. 5 runs on three processors gave the same ranks. The gold favours EAKA: these numbers show a drop, not quality.
 - **Limits (DEC-068):** red for a net loss from the prompt of 2 questions, MRR@10 down by more than 0.015, or 3 questions lost. The baseline is `eval-data/uat/retrieval-baseline.json`.
+- **It catches a broken retrieval:** #199 broke it in three ways, one at a time (the right chunk lost; only its rank lower; no permission filter). All three were red for their own reason. Closed without a merge.
 - **In review:** #198, a draft on top of #197. Stages 1 and 2 are #196 and #197.
-- **Next:** a test pull request that breaks retrieval in three ways; all three must be red.
+- **Next:** the owner reviews and merges in the order #196, #197, #198.
 
 ## RAG evaluation, stage 2: a scorecard -- 2026-12-28
 

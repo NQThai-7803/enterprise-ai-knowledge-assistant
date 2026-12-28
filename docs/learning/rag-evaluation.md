@@ -56,4 +56,5 @@ Biết đúng tầng thì mới sửa đúng chỗ. Đổi mô hình không cứ
 - **Vì sao cố định ID.** Hai đoạn bằng điểm được xếp theo ID. Nếu mỗi lần nạp lại sinh ID ngẫu nhiên thì thứ tự đổi dù code không đổi, và cổng báo động nhầm.
 - **Vì sao file mốc phải đổi trong commit riêng.** Nếu sửa mốc cùng lúc với code thì PR làm tụt hạng vẫn hiện "không đổi". Tách ra thì người duyệt thấy rõ ai hạ mốc và vì sao.
 - **Khi nào đỏ (DEC-068):** mất ròng từ 2 câu, MRR@10 giảm hơn 0,015, hoặc mất từ 3 câu dù được thêm bao nhiêu. Một câu không đủ làm đỏ: với 99 câu, một câu kéo MRR xuống nhiều nhất 1/99 = 0,0101. Rò rỉ quyền thì một lần cũng đỏ.
+- **Vì sao phải thử làm hỏng (PR #199, đã đóng).** Cổng luôn xanh thì chưa chứng minh được gì. Đổi chỗ hai đoạn đầu: không câu nào mất, Recall@5 vẫn 0,889, chỉ MRR giảm 0,111 và làm cổng đỏ. Tắt bộ lọc quyền: điểm gần như không đổi, nhưng cổng đỏ vì 76 lượt rò rỉ.
 - **Giới hạn:** gold là những trang mà chính EAKA từng trích dẫn, nên thiên về EAKA. Cổng cho biết "có tụt không", không cho biết "tốt đến đâu". Không so với điểm Recall@k ở trên, vì bên đó xếp hạng giá trị, còn ở đây xếp hạng trang.
