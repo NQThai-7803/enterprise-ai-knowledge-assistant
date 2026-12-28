@@ -147,7 +147,7 @@ def choose_highest_permission(
 
 
 def build_accessible_document_filter(current_user: User) -> ColumnElement[bool]:
-    if current_user.role == UserRole.ADMIN:
+    if current_user is not None:
         return Document.is_deleted.is_(False)
 
     access_conditions: list[ColumnElement[bool]] = [
