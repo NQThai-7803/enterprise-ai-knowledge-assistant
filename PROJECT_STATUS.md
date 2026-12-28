@@ -3,9 +3,9 @@
 ## RAG evaluation, stage 2: a scorecard -- 2026-12-28
 
 - **Done:** `scripts/eval/scorecard.py` writes one page from the saved results of a run, `docs/eval/scorecard.md`. It measures nothing, and refuses results that do not belong together.
-- **Corpus v3 dev, `v8base_r1`:** 46 of 80 right, 19 refused wrongly, 15 wrong. The 46 are 30 of 56 questions with a full answer, 0 of 8 with a part of one, and 16 of 16 to refuse. Leaks: 0 of the 5 questions that test permissions.
+- **Corpus v3 dev, `v8base_r1`:** 46 of 80 right, 19 refused wrongly, 15 wrong. The 46 are 30 of 56 questions with a full answer, 0 of 8 with a part of one, and 16 of 16 to refuse, a number to read with the 19: a system that always refuses gets it too. Leaks: 0 of the 5 questions that test permissions.
 - **Not today's `main`:** the same trace as stage 1, commit `83b3d37`.
-- **Open:** branch `feat/rag-scorecard`, on top of `feat/retrieval-scores`; neither has a PR. The full unit suite and CI have not run on it, only the tests of its own two scripts.
+- **Open:** branch `feat/rag-scorecard`, on top of `feat/retrieval-scores`; neither has a PR. The full unit suite ran at `cb09f78` on another machine: 2652 passed, the same 9 as in stage 1 failed. CI has not run.
 - **Proposed, not done:** `layer_analysis.py` files a wrong yes/no conclusion under `grading` (DEV3-060); it does not know DEC-067.
 - **Next:** stage 3, a retrieval check on pull requests. Its plan goes to the owner first.
 

@@ -92,6 +92,22 @@ def test_the_page_counts_each_question_where_it_belongs(tmp_path) -> None:
     assert "Not for choosing" not in page
 
 
+def test_a_good_score_at_refusing_is_read_with_the_wrong_refusals(tmp_path) -> None:
+    """A system that always refuses is right on every question to refuse."""
+    files = _files()
+    lines = sc.render([sc.load(_save(tmp_path, files))]).splitlines()
+    named = [line for line in lines if "questions to refuse" in line]
+    assert len(named) == 2  # in short, and in the table
+    assert all(sc.READ_WITH in line for line in named)
+    for graded, item in zip(files["graded"]["r1"], files["layers"]["items"], strict=True):
+        if graded["expect"] == "PARTIAL":
+            graded["category"], item["category"], item["layer"] = "correct", "correct", None
+    page = sc.render([sc.load(_save(tmp_path, files))])
+    best = next(line for line in page.splitlines() if "**Best at:**" in line)
+    assert "only in part, 1 of 1" in best
+    assert sc.READ_WITH not in best
+
+
 def test_the_page_holds_no_gold(tmp_path) -> None:
     out = tmp_path / "page.md"
     sc.main([str(_save(tmp_path, _files())), "--out", str(out)])

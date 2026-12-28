@@ -56,6 +56,7 @@ LAYERS = {
     "grading": "The answer has every value and is still not right: read by hand.",
     "gate": "Stopped before the search.",
 }
+READ_WITH = "Read it with `Refused wrongly`: a system that always refuses gets full marks here."
 KINDS = {
     "ANSWER": ("questions the documents answer in full", "EAKA must answer and cite the source."),
     "PARTIAL": (
@@ -64,7 +65,7 @@ KINDS = {
     ),
     "REFUSE": (
         "questions to refuse",
-        "The documents have no answer, or this person may not read it.",
+        f"The documents have no answer, or this person may not read it. {READ_WITH}",
     ),
 }
 Item = Mapping[str, Any]
@@ -212,7 +213,8 @@ def in_short(run: Mapping[str, Any], found: Sequence[Line]) -> list[str]:
     return [
         f"- **Right:** {value['Right']} questions. Refused wrongly: {value['Refused wrongly']}. "
         f"Wrong: {value['Wrong']}. Permission leaks: {value['Permission leaks']}.",
-        f"- **Best at:** {best}, {value[best]} right.",
+        f"- **Best at:** {best}, {value[best]} right."
+        + (f" {READ_WITH}" if best == KINDS["REFUSE"][0] else ""),
         f"- **Worst at:** {worst}, {value[worst]} right.",
         f"- **Search:** Recall@5 {value['Recall@5']}, MRR@10 {value['MRR@10']}.",
         f"- **Fails most often at:** `{layer}`, {_of(failed[layer], sum(failed.values()))} "

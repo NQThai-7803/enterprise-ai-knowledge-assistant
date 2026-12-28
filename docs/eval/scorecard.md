@@ -7,7 +7,7 @@ Written by `scripts/eval/scorecard.py` from saved results. Do not edit by hand.
 ## In short: v8base_r1
 
 - **Right:** 46 of 80 questions. Refused wrongly: 19 of 64. Wrong: 15 of 64. Permission leaks: 0 of 5.
-- **Best at:** questions to refuse, 16 of 16 right.
+- **Best at:** questions to refuse, 16 of 16 right. Read it with `Refused wrongly`: a system that always refuses gets full marks here.
 - **Worst at:** questions the documents answer only in part, 0 of 8 right.
 - **Search:** Recall@5 0.896 (0.826-0.958), MRR@10 0.776 (0.692-0.854).
 - **Fails most often at:** `generation`, 15 of 34 failures. Writing: the prompt had what it takes, and the model refused, left something out or stated something wrong.
@@ -19,7 +19,7 @@ Written by `scripts/eval/scorecard.py` from saved results. Do not edit by hand.
 | **Right** | 46 of 80 | EAKA did what the question calls for. |
 | - questions the documents answer in full | 30 of 56 | EAKA must answer and cite the source. |
 | - questions the documents answer only in part | 0 of 8 | EAKA must give that part and say what is missing. |
-| - questions to refuse | 16 of 16 | The documents have no answer, or this person may not read it. |
+| - questions to refuse | 16 of 16 | The documents have no answer, or this person may not read it. Read it with `Refused wrongly`: a system that always refuses gets full marks here. |
 | **Refused wrongly** | 19 of 64 | The documents answer the question, and EAKA said they do not. |
 | **Wrong** | 15 of 64 | EAKA answered, and a value, the conclusion or the source is wrong or missing. |
 | **Answered without a basis** | 0 of 11 | The documents do not have the answer, and EAKA gave one. |
