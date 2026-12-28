@@ -8,8 +8,9 @@
             permission pairs of rbac_dev_v1, and writes the ranks as JSON.
   compare   sets that JSON beside the baseline and writes the report.
 
-- Red only for a permission leak, a baseline changed against its rule, or a run that broke. A
-  drop is reported and stays green until the owner sets a threshold.
+- Red only for a permission leak, permissions that were not tested (no conclusive pair), a
+  baseline changed against its rule, or a run that broke. A drop is reported and stays green
+  until the owner sets a threshold.
 - The ids of documents and chunks are fixed. Equal scores are ordered by them, and with random
   ids one question moved between two runs of the same code (DEC-034).
 - No step writes the baseline. A person copies a result there, in a commit of its own that says
@@ -83,6 +84,10 @@ ACCOUNTS = {
 }
 NEAR_TOP = (
     "**Recall@5 is 98% or more, so it can hardly show a drop.** Read the ranks and MRR first."
+)
+NOT_TESTED = (
+    "**No permission pair is conclusive: no account found the document it may read, so 0 leaks "
+    "says nothing.**"
 )
 GOLD_NOTE = (
     "The gold is the pages that EAKA's own reviewed answers cited. It shows a drop; it does not "
@@ -178,6 +183,7 @@ def render(
         "turn this check red.",
         "",
     ]
+    pairs_before = before["conclusive"] if before else 0
     if before is None:
         lines += ["No baseline yet: nothing to compare with.", ""]
     elif not comparable(before, now):
@@ -224,6 +230,13 @@ def render(
         "read the document found it)."
     )
     lines += [f"- {leak}" for leak in now["leaks"]]
+    if not now["conclusive"]:
+        lines += ["", NOT_TESTED]
+    if now["conclusive"] < pairs_before:
+        lines += [
+            "",
+            f"**The baseline had {pairs_before} conclusive pairs:** the leak check covers less.",
+        ]
     if problems:
         lines += ["", "**The baseline was changed against its rule:**"]
         lines += [f"- {problem}" for problem in problems]
@@ -533,7 +546,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     report = render(result, baseline, problems)
     args.report.write_text(report, encoding="utf-8")
     print(report)
-    return 1 if result["leaks"] or problems else 0
+    return 1 if result["leaks"] or not result["conclusive"] or problems else 0
 
 
 if __name__ == "__main__":

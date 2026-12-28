@@ -2,7 +2,8 @@ name: Retrieval gate
 
 # What a pull request does to retrieval, on corpus V2 and the UAT questions, without an LLM
 # (scripts/eval/retrieval_gate.py, docs/eval/retrieval-gate.md). It reports a drop and stays green;
-# it is red for a permission leak, a baseline changed against its rule, or a run that broke.
+# it is red for a permission leak, no conclusive permission pair, a baseline changed against its
+# rule, or a run that broke.
 #
 # It has no `paths` filter: were the check required one day, a workflow that never starts would
 # leave the other pull requests waiting. The filter is the step `changed`, inside the job.

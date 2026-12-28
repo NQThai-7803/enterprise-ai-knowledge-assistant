@@ -30,8 +30,8 @@ Settings are the defaults of `app/core/config.py`, so a changed default is measu
 - **Recall@5 of 98% or more:** the report says that it can hardly show a drop. The ranks and MRR decide.
 - **Chunks in the corpus:** a change of chunking shows here first.
 
-A drop does not turn the check red until the owner sets a threshold. Red means a permission leak, a
-baseline changed against its rule, or a run that broke.
+A drop does not turn the check red until the owner sets a threshold. Red means a permission leak, no
+conclusive permission pair, a baseline changed against its rule, or a run that broke.
 
 ## The baseline
 
@@ -51,7 +51,8 @@ baseline changed against its rule, or a run that broke.
   one ranks pages on corpus V2.
 - **The version filter is not tested.** No document of corpus V2 has two versions. Unit tests cover it.
 - **Permissions:** 0 leaks means none in these 135 searches. A pair whose permitted account did not find
-  the document proves nothing; the report counts the conclusive ones.
+  the document proves nothing. The report counts the conclusive ones and says when there are fewer than
+  in the baseline; with none, the check is red.
 - **Ids are fixed, the processor is not.** Equal scores are ordered by document and chunk id, so the gate
   fixes both (random ids once moved a question, DEC-034). Another CPU can still round e5 differently;
   how much that moves is measured before a threshold is proposed.

@@ -117,6 +117,20 @@ def test_leaks_are_listed_with_what_was_checked() -> None:
     assert "RBD-01: staff saw RBAC-MGR-001" in page
 
 
+def test_fewer_conclusive_pairs_than_the_baseline_are_said() -> None:
+    said = "The baseline had 18 conclusive pairs"
+    assert said in gate.render({**BASE, "conclusive": 17}, BASE)
+    # The pairs have their own questions: they compare even when the UAT gold changed.
+    assert said in gate.render({**BASE, "conclusive": 17, "inputs": "other"}, BASE)
+    assert said not in gate.render(BASE, BASE)
+    assert "conclusive pairs" not in gate.render({**BASE, "conclusive": 17}, None)
+
+
+def test_no_conclusive_pair_means_the_leaks_were_not_tested() -> None:
+    assert gate.NOT_TESTED in gate.render({**BASE, "conclusive": 0}, None)
+    assert gate.NOT_TESTED not in gate.render({**BASE, "conclusive": 1}, None)
+
+
 # --- red or green -----------------------------------------------------------------------------
 
 
@@ -141,6 +155,13 @@ def test_a_drop_is_reported_and_stays_green(tmp_path: Path, monkeypatch) -> None
 def test_a_leak_is_red(tmp_path: Path, monkeypatch) -> None:
     leaking = {**BASE, "leaks": ["RBD-01: staff saw RBAC-MGR-001"]}
     assert _compare(tmp_path, monkeypatch, leaking) == 1
+
+
+@pytest.mark.parametrize(("conclusive", "code"), [(0, 1), (1, 0)])
+def test_no_leak_is_worth_nothing_when_nobody_found_anything(
+    tmp_path: Path, monkeypatch, conclusive: int, code: int
+) -> None:
+    assert _compare(tmp_path, monkeypatch, {**BASE, "conclusive": conclusive}) == code
 
 
 def test_a_baseline_changed_against_the_rule_is_red(tmp_path: Path, monkeypatch) -> None:
