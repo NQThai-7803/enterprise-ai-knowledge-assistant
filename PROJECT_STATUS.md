@@ -1,5 +1,14 @@
 # Project Status
 
+## RAG evaluation, stage 2: a scorecard -- 2026-12-28
+
+- **Done:** `scripts/eval/scorecard.py` writes one page from the saved results of a run, `docs/eval/scorecard.md`. It measures nothing, and refuses results that do not belong together.
+- **Corpus v3 dev, `v8base_r1`:** 46 of 80 right, 19 refused wrongly, 15 wrong. The 46 are 30 of 56 questions with a full answer, 0 of 8 with a part of one, and 16 of 16 to refuse. Leaks: 0 of the 5 questions that test permissions.
+- **Not today's `main`:** the same trace as stage 1, commit `83b3d37`.
+- **Open:** branch `feat/rag-scorecard`, on top of `feat/retrieval-scores`; neither has a PR. The full unit suite and CI have not run on it, only the tests of its own two scripts.
+- **Proposed, not done:** `layer_analysis.py` files a wrong yes/no conclusion under `grading` (DEV3-060); it does not know DEC-067.
+- **Next:** stage 3, a retrieval check on pull requests. Its plan goes to the owner first.
+
 ## RAG evaluation, stage 1: Recall@k and MRR -- 2026-12-28
 
 - **Done:** `scripts/eval/retrieval_scores.py` turns the ranks of `retrieval_metrics.py` into Recall@k and MRR with 95% bootstrap intervals. No LLM.
@@ -7,8 +16,7 @@
 - **Not today's `main`:** the trace is of 2026-12-07, commit `83b3d37`. The scores of `main` are NOT_VERIFIED.
 - **Where the values are lost:** 61 of 64 questions have every required value in the top 20, 51 of 64 in the prompt.
 - **The freeze holds:** only saved traces were read; no stack, GPU or LLM.
-- **Open:** branch `feat/retrieval-scores`, no PR yet. The full unit suite and CI have not run on it.
-- **Next:** stage 2, the scorecard, when the owner says so.
+- **Open:** branch `feat/retrieval-scores`, no PR yet. The full unit suite ran at `07a44ff` on another machine: 2605 passed, 9 failed because the tokenizer could not be downloaded; the same 9 fail on `main`. CI has not run.
 
 ## Phase B, Việc 2 and the fixes beside it -- 2026-12-27
 
