@@ -8,9 +8,8 @@ One branch and one PR per stage, each approved by the owner before the next. No 
 - **Stage 1, Recall@k and MRR:** measured on a saved trace, `docs/eval/runs/retrieval-scores.md`. In review: #196.
 - **Stage 2, a scorecard:** written, `scripts/eval/scorecard.py` and `docs/eval/scorecard.md`. It refuses to set side by side numbers of two measurements or of two gradings (before and after DEC-067). In review: #197.
   - Proposed: teach `layer_analysis.py` the yes/no rule of DEC-067. A wrong conclusion is under `grading` today (DEV3-060).
-- **Stage 3, a retrieval check on pull requests, without an LLM:** plan approved and code written (`docs/eval/retrieval-gate.md`); it has not run on Actions. It reports only until the owner sets a threshold. Left, in this order, after the owner agrees to the push:
-  - run it 5 times on one commit, report what moves, commit the baseline, propose a threshold;
-  - a test pull request that breaks retrieval in two ways (the right chunk lost; only its rank lower): both must show, then it is closed without a merge.
+- **Stage 3, a retrieval check on pull requests, without an LLM:** it runs, with a baseline and the limits of DEC-068 (`docs/eval/retrieval-gate.md`). In review: #198. Left:
+  - a test pull request that breaks retrieval in three ways, one at a time (the right chunk lost; only its rank lower; no permission filter): all three must be red, then it is closed without a merge.
 - **Stage 4, the summary:** NOT STARTED.
 
 ## Phase B on `main` (owner, 2026-12-25, DEC-066)

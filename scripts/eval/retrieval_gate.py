@@ -8,9 +8,8 @@
             permission pairs of rbac_dev_v1, and writes the ranks as JSON.
   compare   sets that JSON beside the baseline and writes the report.
 
-- Red only for a permission leak, permissions that were not tested (no conclusive pair), a
-  baseline changed against its rule, or a run that broke. A drop is reported and stays green
-  until the owner sets a threshold.
+- Red for a permission leak, permissions that were not tested (no conclusive pair), a drop past
+  one of the three limits of DEC-068, a baseline changed against its rule, or a run that broke.
 - The ids of documents and chunks are fixed. Equal scores are ordered by them, and with random
   ids one question moved between two runs of the same code (DEC-034).
 - No step writes the baseline. A person copies a result there, in a commit of its own that says
@@ -82,6 +81,10 @@ ACCOUNTS = {
     "staff": ("STAFF", "UAT-KNOWLEDGE"),
     "ops": ("STAFF", "UAT-OPS"),
 }
+# DEC-068: red from this many questions, and above this drop
+NET_LOST = 2
+LOST = 3
+MRR_DROP = 0.015
 NEAR_TOP = (
     "**Recall@5 is 98% or more, so it can hardly show a drop.** Read the ranks and MRR first."
 )
@@ -173,16 +176,43 @@ def comparable(before: Mapping[str, Any], now: Mapping[str, Any]) -> bool:
     return before["inputs"] == now["inputs"] and before["rank"].keys() == now["rank"].keys()
 
 
+def red(
+    now: Mapping[str, Any], before: Mapping[str, Any] | None, problems: Sequence[str] = ()
+) -> list[str]:
+    """Why the check is red; empty when it is green."""
+    why = []
+    if now["leaks"]:
+        why.append(f"Permission leaks: {len(now['leaks'])}")
+    if not now["conclusive"]:
+        why.append("No conclusive permission pair, so the leaks were not tested")
+    if before and comparable(before, now):
+        moved = moves(before, now)
+        lost, net = len(moved["lost"]), len(moved["lost"]) - len(moved["gained"])
+        # Rounded: a drop of exactly the limit must not pass it by a floating-point error.
+        fell = round(scores(before)["MRR@10"] - scores(now)["MRR@10"], 9)
+        if net >= NET_LOST:
+            why.append(f"Net loss from the prompt: {net} questions (red from {NET_LOST})")
+        if fell > MRR_DROP:
+            why.append(f"MRR@10 fell by {fell:.4f} (red above {MRR_DROP})")
+        if lost >= LOST:
+            why.append(
+                f"Lost from the prompt: {lost} questions, whatever was gained (red from {LOST})"
+            )
+    return [*why, *problems]
+
+
 def render(
     now: Mapping[str, Any], before: Mapping[str, Any] | None, problems: Sequence[str] = ()
 ) -> str:
     lines = [
         "# Retrieval gate",
         "",
-        f"{len(now['rank'])} UAT questions over corpus V2, no LLM. Report only: a drop does not "
-        "turn this check red.",
+        f"{len(now['rank'])} UAT questions over corpus V2, no LLM.",
         "",
     ]
+    why = red(now, before, problems)
+    lines += ["**Red, because:**", *(f"- {reason}" for reason in why)] if why else ["**Green.**"]
+    lines.append("")
     pairs_before = before["conclusive"] if before else 0
     if before is None:
         lines += ["No baseline yet: nothing to compare with.", ""]
@@ -237,9 +267,6 @@ def render(
             "",
             f"**The baseline had {pairs_before} conclusive pairs:** the leak check covers less.",
         ]
-    if problems:
-        lines += ["", "**The baseline was changed against its rule:**"]
-        lines += [f"- {problem}" for problem in problems]
     return "\n".join([*lines, "", GOLD_NOTE, ""])
 
 
@@ -546,7 +573,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     report = render(result, baseline, problems)
     args.report.write_text(report, encoding="utf-8")
     print(report)
-    return 1 if result["leaks"] or not result["conclusive"] or problems else 0
+    return 1 if red(result, baseline, problems) else 0
 
 
 if __name__ == "__main__":

@@ -148,8 +148,81 @@ def _compare(tmp_path: Path, monkeypatch, result: dict, commits=()) -> int:
     return code
 
 
-def test_a_drop_is_reported_and_stays_green(tmp_path: Path, monkeypatch) -> None:
-    assert _compare(tmp_path, monkeypatch, _result(dict.fromkeys(BASE["rank"]))) == 0
+def _hundred(moved: dict[int, int | None] | None = None, out=(), questions: int = 100) -> dict:
+    """Every question at rank 1 and in the prompt, except those named."""
+    ranks = dict.fromkeys(range(questions), 1) | (moved or {})
+    return _result({f"Q{n}": r for n, r in ranks.items()}, tuple(f"Q{n}" for n in out))
+
+
+# Lost and gained at an unchanged rank, so the MRR limit stays out of it.
+@pytest.mark.parametrize(
+    ("lost", "gained", "limits"),
+    [
+        (1, 0, []),
+        (2, 1, []),
+        (2, 0, ["net"]),
+        (3, 2, ["lost"]),
+        (3, 1, ["net", "lost"]),
+        (5, 5, ["lost"]),
+    ],
+)
+def test_the_limits_on_lost_questions(lost: int, gained: int, limits: list[str]) -> None:
+    before, now = _hundred(out=range(50, 50 + gained)), _hundred(out=range(lost))
+    said = {
+        "net": f"Net loss from the prompt: {lost - gained} questions (red from 2)",
+        "lost": f"Lost from the prompt: {lost} questions, whatever was gained (red from 3)",
+    }
+    assert gate.red(now, before) == [said[limit] for limit in limits]
+
+
+@pytest.mark.parametrize(
+    ("questions", "moved", "is_red"),
+    [
+        (100, {0: 2, 1: 2, 2: 2}, False),  # exactly 0.015: the limit is "more than"
+        (99, {0: 2, 1: 2, 2: 2}, True),  # 0.01515
+        (99, {0: None}, False),  # one question alone cannot do it: 0.0101
+        (99, {0: None, 1: 2}, True),
+    ],
+)
+def test_the_limit_on_mrr(questions: int, moved: dict, is_red: bool) -> None:
+    before, now = _hundred(questions=questions), _hundred(moved, questions=questions)
+    why = gate.red(now, before)
+    assert len(why) == is_red
+    assert all(reason.startswith("MRR@10 fell by 0.0152 (red above 0.015)") for reason in why)
+
+
+def test_a_gain_is_not_red() -> None:
+    assert gate.red(_hundred(), _hundred({n: None for n in range(9)})) == []
+
+
+def test_the_limits_need_a_baseline_to_compare_with() -> None:
+    nothing = _result(dict.fromkeys(BASE["rank"]))
+    assert gate.red(nothing, None) == []
+    assert gate.red({**nothing, "inputs": "other"}, BASE) == []
+    assert len(gate.red(nothing, BASE)) == 3
+
+
+def test_the_report_says_first_why_it_is_red() -> None:
+    now = {**_result(dict.fromkeys(BASE["rank"])), "leaks": ["RBD-01: staff saw X"]}
+    top = gate.render(now, BASE, ["1111111 gives no reason"]).split("| |")[0]
+    assert "**Red, because:**" in top
+    for reason in ("Permission leaks: 1", "Net loss", "MRR@10 fell", "Lost from", "1111111 gives"):
+        assert f"\n- {reason}" in top
+    assert "No conclusive permission pair" in gate.render({**BASE, "conclusive": 0}, BASE)
+    green = gate.render(BASE, BASE)
+    assert "**Green.**" in green
+    assert "Red, because" not in green
+
+
+def test_a_small_drop_is_reported_and_stays_green(tmp_path: Path, monkeypatch) -> None:
+    now = _result(BASE["rank"], out_of_prompt=("Q3",))
+    assert _compare(tmp_path, monkeypatch, now) == 0
+    report = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert _row(report, "Lost from the prompt") == "| Lost from the prompt | 1 | Q3 (3 to 3) |"
+
+
+def test_a_large_drop_is_red(tmp_path: Path, monkeypatch) -> None:
+    assert _compare(tmp_path, monkeypatch, _result(dict.fromkeys(BASE["rank"]))) == 1
 
 
 def test_a_leak_is_red(tmp_path: Path, monkeypatch) -> None:

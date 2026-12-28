@@ -3,8 +3,8 @@
 Does a pull request change what retrieval finds? `.github/workflows/retrieval-gate.yml` answers it on
 GitHub Actions with PostgreSQL and e5, without an LLM (`scripts/eval/retrieval_gate.py`).
 
-**State (2026-12-28):** written, with unit tests. It has not run on Actions yet, so there is no
-baseline and no score: everything measured is NOT_VERIFIED.
+**State (2026-12-28):** it runs, in 3 to 6 minutes. Baseline: commit `6c9fe73`, which has the same `app/`
+as `main` at `1f3670a`.
 
 ## What it does
 
@@ -30,8 +30,16 @@ Settings are the defaults of `app/core/config.py`, so a changed default is measu
 - **Recall@5 of 98% or more:** the report says that it can hardly show a drop. The ranks and MRR decide.
 - **Chunks in the corpus:** a change of chunking shows here first.
 
-A drop does not turn the check red until the owner sets a threshold. Red means a permission leak, no
-conclusive permission pair, a baseline changed against its rule, or a run that broke.
+## When it is red
+
+The report says first which of these it is.
+
+- **A drop past a limit of DEC-068:** a net loss from the prompt of 2 questions or more; MRR@10 down by
+  more than 0.015; or 3 questions or more lost from the prompt, whatever was gained.
+- A permission leak, or no conclusive permission pair.
+- A baseline changed against its rule, or a run that broke.
+
+A smaller drop is listed and stays green. Red asks for a look: an accepted drop gets a new baseline.
 
 ## The baseline
 
@@ -42,6 +50,22 @@ conclusive permission pair, a baseline changed against its rule, or a run that b
 - No step writes it: `measure` refuses that path, and `compare` only reads it.
 - When the questions, the gold or the corpus manifest change, nothing is compared until there is a new
   baseline.
+
+## The first measurement
+
+5 runs of `6c9fe73` on 2026-12-28, on three processors (Intel Xeon 6975P-C, Intel Xeon Platinum 8573C, AMD
+EPYC 7763). Every question had the same rank in all five.
+
+| | Each of the 5 runs |
+|---|---|
+| Gold page in the prompt | 79 of 99 |
+| Recall@5 | 0.889 |
+| MRR@10 | 0.648 |
+| Permission leaks | 0 in 135 searches |
+| Conclusive permission pairs | 18 of 18 |
+
+In 11 questions a gold page is in the first 5 chunks and not in the prompt, which takes at most 2 chunks
+from one document.
 
 ## Limits
 
@@ -54,14 +78,16 @@ conclusive permission pair, a baseline changed against its rule, or a run that b
   the document proves nothing. The report counts the conclusive ones and says when there are fewer than
   in the baseline; with none, the check is red.
 - **Ids are fixed, the processor is not.** Equal scores are ordered by document and chunk id, so the gate
-  fixes both (random ids once moved a question, DEC-034). Another CPU can still round e5 differently;
-  how much that moves is measured before a threshold is proposed.
+  fixes both (random ids once moved a question, DEC-034). Another CPU can still round e5 differently; the
+  three above did not move a rank.
+- **Without a comparison there is no limit:** when a pull request changes the questions, the gold or the
+  corpus manifest, no drop can turn it red until it brings a new baseline.
 
-## Before it can be trusted
+## Does it catch a broken retrieval?
 
-1. Run it 5 times on one commit and report what moves.
-2. Commit the baseline, then propose a threshold to the owner.
-3. Open a test pull request that breaks retrieval in two ways, in turn, and is closed without a merge:
-   - **the right chunk is lost:** the first fused hit is thrown away;
-   - **only the rank drops:** the first two fused hits change places. Both still go to the prompt, so
-     nothing is lost and only the ranks and MRR can show it.
+A test pull request breaks it in three ways, one at a time, and is closed without a merge:
+
+- **the right chunk is lost:** the first hit is thrown away;
+- **only the rank drops:** the first two hits change places. Both still go to the prompt, so nothing is
+  lost and only the ranks and MRR can show it;
+- **the permission filter is off.**

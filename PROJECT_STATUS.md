@@ -2,10 +2,11 @@
 
 ## RAG evaluation, stage 3: a retrieval gate -- 2026-12-28
 
-- **Written, not run:** `.github/workflows/retrieval-gate.yml` and `scripts/eval/retrieval_gate.py` measure what a pull request does to retrieval, on corpus V2 and 99 UAT questions, without an LLM. How to read it and its limits: `docs/eval/retrieval-gate.md`.
-- **NOT_VERIFIED:** the part that needs PostgreSQL and e5 has never run, here or on Actions. There is no baseline and no score. Only the unit tests of its own logic ran.
-- **Open:** branch `feat/retrieval-gate`, on top of `feat/rag-scorecard`, not pushed. Stages 1 and 2 are in review as #196 and #197.
-- **Next:** the owner agrees to the push; then 5 runs on one commit, a baseline, and a proposed threshold.
+- **Runs on Actions, in 3 to 6 minutes:** `.github/workflows/retrieval-gate.yml` and `scripts/eval/retrieval_gate.py` measure what a pull request does to retrieval, on corpus V2 and 99 UAT questions, without an LLM. How to read it and its limits: `docs/eval/retrieval-gate.md`.
+- **First measurement, `6c9fe73`, with the `app/` of today's `main`:** 79 of 99 questions have a gold page in the prompt, Recall@5 0.889, MRR@10 0.648, 0 leaks in 135 searches with 18 of 18 permission pairs conclusive. 5 runs on three processors gave the same ranks. The gold favours EAKA: these numbers show a drop, not quality.
+- **Limits (DEC-068):** red for a net loss from the prompt of 2 questions, MRR@10 down by more than 0.015, or 3 questions lost. The baseline is `eval-data/uat/retrieval-baseline.json`.
+- **In review:** #198, a draft on top of #197. Stages 1 and 2 are #196 and #197.
+- **Next:** a test pull request that breaks retrieval in three ways; all three must be red.
 
 ## RAG evaluation, stage 2: a scorecard -- 2026-12-28
 
