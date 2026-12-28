@@ -1,6 +1,15 @@
 
 # Implementation Tasks
 
+## RAG evaluation (owner, 2026-12-28)
+
+One branch and one PR per stage, each approved by the owner before the next. No change to `app/`.
+
+- **Stage 1, Recall@k and MRR:** measured on a saved trace, `docs/eval/runs/retrieval-scores.md`. Left: the full unit suite, then the PR.
+- **Stage 2, a scorecard:** NOT STARTED. One page from saved results; it refuses to set side by side numbers of two measurements or of two gradings (before and after DEC-067).
+- **Stage 3, a retrieval check on pull requests, without an LLM:** NOT STARTED. The plan goes to the owner first; it reports only until the owner sets a threshold.
+- **Stage 4, the summary:** NOT STARTED.
+
 ## Phase B on `main` (owner, 2026-12-25, DEC-066)
 
 One branch and one PR per task, each approved by the owner before the next. No dev stack, eval or GPU from 22:00 on 2026-12-27 to the end of 2026-12-30.

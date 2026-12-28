@@ -1,5 +1,15 @@
 # Project Status
 
+## RAG evaluation, stage 1: Recall@k and MRR -- 2026-12-28
+
+- **Done:** `scripts/eval/retrieval_scores.py` turns the ranks of `retrieval_metrics.py` into Recall@k and MRR with 95% bootstrap intervals. No LLM.
+- **Corpus v3 dev, 64 questions, after the version filter:** Recall@5 0.896 (0.826-0.958), MRR@10 0.776 (0.692-0.854). All scores and limits: `docs/eval/runs/retrieval-scores.md`.
+- **Not today's `main`:** the trace is of 2026-12-07, commit `83b3d37`. The scores of `main` are NOT_VERIFIED.
+- **Where the values are lost:** 61 of 64 questions have every required value in the top 20, 51 of 64 in the prompt.
+- **The freeze holds:** only saved traces were read; no stack, GPU or LLM.
+- **Open:** branch `feat/retrieval-scores`, no PR yet. The full unit suite and CI have not run on it.
+- **Next:** stage 2, the scorecard, when the owner says so.
+
 ## Phase B, Việc 2 and the fixes beside it -- 2026-12-27
 
 - **Versions, part 1:** built behind `RAG_VERSION_COUNTERPART_ENABLED`, off (#191; design #190). The 171 dev prompts, rebuilt from saved traces, are equal to those of `main` with the flag off and on. Turning it on waits for the same check on the dev stack, after 2026-12-30.

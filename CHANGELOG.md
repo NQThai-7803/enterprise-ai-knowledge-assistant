@@ -6,6 +6,12 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Recall@k and MRR of retrieval -- 2026-12-28
+
+- **Added:** `scripts/eval/retrieval_scores.py` and its test: Recall@k and MRR per question, averaged, with a 95% bootstrap over questions. The ranks before and after the version filter are two separate tables.
+- **Added:** `value_ranks_applied` in the `--out` rows of `scripts/diagnostics/retrieval_metrics.py`, the rank after the version filter. Its other fields are equal on all 64 rows of the measured trace.
+- **Documented:** the first scores, on a trace of 2026-12-07 and not on today's `main` (`docs/eval/runs/retrieval-scores.md`), and the metrics explained with made-up examples (`docs/learning/rag-evaluation.md`, in Vietnamese).
+
 ### A version link no longer reveals a hidden old version -- 2026-12-27
 
 - **Security:** `supersedes_document_id` is `null` in every document response when the caller cannot view the old version. It told every reader of the new version that the old one exists (#194).
