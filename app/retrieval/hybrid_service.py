@@ -235,7 +235,7 @@ def _merge_variant_fusions(results: list[tuple[object, int, int]], *, top_k: int
     # The concrete result is constructed by the caller; this small object keeps the
     # fusion helper independent from branch result accounting.
     return _MergedFusion(
-        hits=hits[1:],
+        hits=(*hits[1:2], *hits[:1], *hits[2:]),
         fused_candidate_count=fused_count,
         semantic_candidate_count=semantic_count,
         keyword_candidate_count=keyword_count,
