@@ -145,6 +145,7 @@ describe("DocumentDetailPage", () => {
     ["INVALID_PDF", "Tệp PDF bị hỏng hoặc không hợp lệ.", /lưu lại thành một tệp PDF mới/],
     ["PDF_NO_USABLE_TEXT", "Không đọc được chữ nào trong tệp.", /quét lại cho rõ nét/],
     ["PDF_PAGE_LIMIT_EXCEEDED", "Tài liệu dài hơn mức hệ thống xử lý được.", /Tách tài liệu/],
+    ["DOCUMENT_PROCESSING_INTERRUPTED", "Việc xử lý tệp bị gián đoạn nhiều lần.", /tách thành nhiều tệp nhỏ hơn/],
     ["EMBEDDING_PROVIDER_UNAVAILABLE", "Hệ thống chưa xử lý được tệp này.", /Mở thử tệp trên máy/],
   ])("explains a failure by its code (%s)", async (code, reason, fix) => {
     withStatus("FAILED", "Password-protected PDF files are not supported. (wording that may change)", code);
