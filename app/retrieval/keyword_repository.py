@@ -131,6 +131,7 @@ class KeywordRetrievalRepository:
         top_k: int,
         min_keyword_rank: float,
         document_ids: frozenset[UUID] | None = None,
+        question: str | None = None,
     ) -> tuple[KeywordRetrievalRow, ...]:
         return await search_permitted_chunks_by_keyword(
             session,
@@ -139,6 +140,7 @@ class KeywordRetrievalRepository:
             top_k=top_k,
             min_keyword_rank=min_keyword_rank,
             document_ids=document_ids,
+            question=question,
         )
 
 
@@ -150,6 +152,7 @@ async def search_permitted_chunks_by_keyword(
     top_k: int,
     min_keyword_rank: float,
     document_ids: frozenset[UUID] | None = None,
+    question: str | None = None,
 ) -> tuple[KeywordRetrievalRow, ...]:
     text_vector = func.to_tsvector(_TEXT_SEARCH_CONFIG, _KEYWORD_TEXT)
     text_query = func.websearch_to_tsquery(_TEXT_SEARCH_CONFIG, query)
@@ -187,7 +190,7 @@ async def search_permitted_chunks_by_keyword(
         min_keyword_rank=min_keyword_rank,
         match_expression=match_expression,
         keyword_rank=keyword_rank,
-        prefer_current_authority=not is_historical_query(query),
+        prefer_current_authority=not is_historical_query(query, question=question),
         document_ids=document_ids,
     )
     if len(primary_rows) >= top_k:
@@ -231,7 +234,7 @@ async def search_permitted_chunks_by_keyword(
         min_keyword_rank=min_keyword_rank,
         match_expression=fallback_match_expression,
         keyword_rank=fallback_rank,
-        prefer_current_authority=not is_historical_query(query),
+        prefer_current_authority=not is_historical_query(query, question=question),
         document_ids=document_ids,
     )
     return _merge_keyword_rows(primary_rows, fallback_rows, top_k=top_k)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import UTC, date, datetime
 from uuid import UUID
 
@@ -20,11 +22,36 @@ _HISTORICAL_CUES = (
     "truoc day",
     "nam ",
 )
+
+
+def _old_version_phrases(document: str) -> str:
+    return (
+        rf"(?:{document}) (?:cũ(?! thể\b)|đã hết hiệu lực|(?:đã )?bị (?:thay thế|bãi bỏ))"
+        r"|trước đây|lịch sử (?:phiên bản|sửa đổi|thay đổi|cập nhật|ban hành)"
+        r"|(?:old|older|previous|prior|superseded|archived)"
+        r" (?:versions?|polic(?:y|ies)|documents?|regulations?)"
+    )
+
+
+_DOCUMENT_NOUNS = (
+    "phiên bản|version|văn bản|quy định|quy chế|quy trình|chính sách|nội quy|tài liệu|hướng dẫn"
+)
+# RAG_STRICT_HISTORICAL_CUES_ENABLED: whole words, with their diacritics or typed without any.
+# "bản cũ" counts only with them: "ban cu" is also "bạn cũ".
+_STRICT_HISTORICAL_CUES = re.compile(
+    rf"\b(?:{_old_version_phrases('bản|' + _DOCUMENT_NOUNS)}"
+    rf"|{fold_text(_old_version_phrases(_DOCUMENT_NOUNS))})\b"
+)
 # A DRAFT document ranks as an ACTIVE one; RAG_DRAFT_DOCUMENT_POLICY=exclude removes it instead.
 _ISSUED_OR_DRAFT = (DocumentLifecycleStatus.ACTIVE, DocumentLifecycleStatus.DRAFT)
 
 
-def is_historical_query(query: str) -> bool:
+def is_historical_query(query: str, *, question: str | None = None) -> bool:
+    """Does it ask about an old version? `question` is what the user typed, when `query` is a form
+    of it made for the search: with the strict cues it decides, for its diacritics."""
+    if get_settings().rag_strict_historical_cues_enabled:
+        text = unicodedata.normalize("NFC", question or query).casefold()
+        return _STRICT_HISTORICAL_CUES.search(" ".join(text.split())) is not None
     folded = f" {fold_text(query)} "
     return any(cue in folded for cue in _HISTORICAL_CUES)
 

@@ -37,6 +37,7 @@ class KeywordSearchRepository(Protocol):
         top_k: int,
         min_keyword_rank: float,
         document_ids: frozenset[UUID] | None = None,
+        question: str | None = None,
     ) -> tuple[KeywordRetrievalRow, ...]: ...
 
 
@@ -60,6 +61,7 @@ class KeywordRetrievalService:
         top_k: int | None = None,
         min_keyword_rank: float | None = None,
         document_ids: frozenset[UUID] | None = None,
+        question: str | None = None,
     ) -> KeywordRetrievalResult:
         validate_active_retrieval_user(current_user)
         normalized_query = validate_retrieval_query(
@@ -86,6 +88,7 @@ class KeywordRetrievalService:
                     top_k=resolved_top_k,
                     min_keyword_rank=resolved_min_rank,
                     document_ids=document_ids,
+                    question=question,
                 )
                 fts_ms = int((perf_counter() - fts_started) * 1000)
         except RetrievalError:

@@ -298,6 +298,7 @@ RAG_RESTORE_SOURCE_DIACRITICS_ENABLED=true
 RAG_DEDUPE_CLAIM_ANSWERS_ENABLED=true
 RAG_VERSION_AWARE_ENABLED=true
 RAG_VERSION_COUNTERPART_ENABLED=false
+RAG_STRICT_HISTORICAL_CUES_ENABLED=false
 ```
 
 Retrieval variable rules:
@@ -344,6 +345,16 @@ Retrieval variable rules:
   - `enterprise_ai_rag_answer_branch_total` counts the lookups as `simple_version_counterpart`.
   - Changes no answer while it is off. Turning it on is a separate decision (DEC-026, DEC-027).
   - **Eval:** `EVAL_VERSION_COUNTERPART` in `scripts/eval/compose.uat-eval.yaml`, `false` by default; `true` measures the lookup.
+- `RAG_STRICT_HISTORICAL_CUES_ENABLED` (boolean, default `false`, 2026-12-29): which questions count as asking about an old version (`app/retrieval/authority.py`).
+  - **What it can change:** only the order of two chunks with the same keyword rank. Between them the keyword branch prefers the document in force, except for such a question. A better match stays first either way, and the semantic branch does not use it.
+  - `false`: a cue anywhere in the text counts, so "một năm", "Việt Nam" or "lịch sử dụng" do.
+  - `true`: whole phrases only.
+    - a document noun (phiên bản, bản, version, văn bản, quy định, quy chế, quy trình, chính sách, nội quy, tài liệu, hướng dẫn) with "cũ", "đã hết hiệu lực", "(đã) bị thay thế" or "(đã) bị bãi bỏ";
+    - "trước đây"; "lịch sử" with phiên bản, sửa đổi, thay đổi, cập nhật or ban hành;
+    - old, older, previous, prior, superseded or archived, with version, policy, document or regulation.
+  - **The question as typed decides,** also for the form without diacritics that retrieval searches with it.
+  - **Typed without diacritics,** the same phrases count, with two choices where a phrase has two readings: "ban cu" ("bản cũ" or "bạn cũ") does not count; "quy dinh cu" ("quy định cũ" or "quy định cử") does.
+  - **Eval:** `EVAL_STRICT_HISTORICAL_CUES` in `scripts/eval/compose.uat-eval.yaml`.
 - `RAG_DETERMINISTIC_ROUTE_MODE` (`legacy`, `strict` or `off`; default `strict` since FIX 1, DEC-010; set `legacy` to roll back): the condition copier `_structured_condition_value_answer`, before and after the LLM. `strict` matches cues as whole words on text that keeps its diacritics and requires the chosen source span to share the question's topic. `off` removes this branch. The other deterministic branches are not affected.
 - `RAG_REPAIR_AFTER_LLM_REFUSAL_ENABLED` (boolean, default `false` since DEC-011; FIX 2 group 1): `true` restores the old behaviour. `false` stops the deterministic repair once the LLM has refused in the request. A repair after the validator rejects an LLM answer still runs.
 - `RAG_ANSWER_UNIT_GUARD_ENABLED` (boolean, default `true` since DEC-011; FIX 2 group 2): `false` restores the old behaviour. With `true`, "đồng ý" no longer makes a question a money question, and an answer to "bao nhiêu <unit>" must hold a number with that unit, on every route. An answer saying the documents do not specify the value is exempt.

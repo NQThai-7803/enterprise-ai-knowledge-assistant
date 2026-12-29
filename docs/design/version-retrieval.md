@@ -158,7 +158,7 @@ No LLM. The document meant is the one with the highest-ranked chunk.
 - **Without diacritics, only phrases with one reading count:** "phien ban cu", "so voi ban truoc", "phien ban 1.0". "ban moi" is not one: it is also "bạn mới".
 - **In doubt, the question is an ordinary one.** A missed question gets today's answer. A false hit puts an outdated rule in front of someone who did not ask for it, which is worse.
 - **Prototype:** it recognises the 6 invented version questions, none of the 8 invented look-alikes, and none of the 276 distinct questions of nine dev sets. No dev question asks about versions, so this measures false hits only.
-- **`is_historical_query` cannot be reused.** Its cue "nam " matches "năm" (year, five). It fires on 12 of the 73 distinct corpus v3 dev questions, and on 1 of the 6 invented version questions. It stays as it is: it only breaks ties in the keyword branch.
+- **`is_historical_query` cannot be reused.** Its cue "nam " matches "năm" (year, five). It fires on 12 of the 73 distinct corpus v3 dev questions, and on 1 of the 6 invented version questions. It only breaks ties in the keyword branch. Since 2026-12-29 `RAG_STRICT_HISTORICAL_CUES_ENABLED` (off) makes it read whole phrases; the signals of part 3 stay separate, because they decide which version is retrieved.
 - **Left out: a date in the question** ("hồi năm 2029"). A year is often part of the subject, not a version. To be added only if the test team's questions show the need.
 
 ### Answering

@@ -3,12 +3,15 @@ from __future__ import annotations
 import asyncio
 import inspect
 from collections.abc import Coroutine
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import get_settings
 from app.models import DocumentAccessScope, UserRole
+from app.retrieval import authority
 from app.retrieval.keyword_repository import (
     KeywordRetrievalRow,
     search_permitted_chunks_by_keyword,
@@ -477,5 +480,53 @@ def _run_query_safety_case(
 
             assert all(row.document_id != hidden.id for row in rows)
             assert_marker_absent(rows, HIDDEN_MARKER, caplog.text)
+
+    run_async(scenario())
+
+
+@pytest.mark.parametrize(
+    ("strict", "question", "first"),
+    [
+        (False, "một năm được nghỉ mấy ngày", "ended"),  # "năm" taken for a question on the past
+        (True, "một năm được nghỉ mấy ngày", "current"),
+        (True, "bản cũ cho nghỉ mấy ngày", "ended"),  # no preference: the document id decides
+    ],
+)
+def test_strict_historical_cues_decide_only_between_equal_ranks(
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    strict: bool,
+    question: str,
+    first: str,
+) -> None:
+    settings = get_settings().model_copy(update={"rag_strict_historical_cues_enabled": strict})
+    monkeypatch.setattr(authority, "get_settings", lambda: settings)
+
+    async def scenario() -> None:
+        async with async_session_factory_for_tests() as session:
+            admin = await create_user(session, "keyword-cues-admin", role=UserRole.ADMIN)
+            created = [
+                await create_document(session, f"keyword-cues-{n}", uploader=admin)
+                for n in range(3)
+            ]
+            # Equal ranks fall back to the document id, so the ended document has the lower one.
+            ended, current, better = sorted(created, key=lambda document: document.id)
+            for document in (ended, better):
+                document.effective_to = datetime.now(UTC).date() - timedelta(days=2)
+            await session.commit()
+            for document, text in (
+                (ended, "Nhân viên được nghỉ 12 ngày."),
+                (current, "Nhân viên được nghỉ 12 ngày."),
+                (better, "Được nghỉ 12 ngày. Được nghỉ thêm 3 ngày."),
+            ):
+                await create_chunk(session, f"cues-{document.id}", document=document, text=text)
+
+            rows = await keyword_rows(session, user=admin, query=question)
+
+            names = {ended.id: "ended", current.id: "current", better.id: "better"}
+            order = [names[row.document_id] for row in rows]
+            # The better match stays first, although its document has ended.
+            assert order[:2] == ["better", first]
+            assert rows[1].keyword_rank == rows[2].keyword_rank
 
     run_async(scenario())
