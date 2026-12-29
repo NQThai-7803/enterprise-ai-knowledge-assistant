@@ -48,3 +48,13 @@ Biết đúng tầng thì mới sửa đúng chỗ. Đổi mô hình không cứ
 - **Vì sao script từ chối ghép hai lượt khác commit, ngày đo hay cách chấm:** nếu lượt A được 7/10 và lượt B được 8/10 nhưng chấm theo luật khác, ta không biết hệ thống tốt lên hay luật dễ hơn.
 - **Còn câu `to_read`:** máy chưa chắc câu trả lời kết luận "Có" hay "Không", phải có người đọc. Điểm còn có thể đổi, nên không dùng để chọn cấu hình.
 - **Giới hạn:** bảng điểm chỉ nói về lượt chạy đã lưu. Nó không nói gì về `main` hiện tại.
+
+## Cổng kiểm tra truy hồi (retrieval gate)
+
+- **Là gì:** mỗi PR chạm vào phần truy hồi được hỏi lại cùng một bộ câu hỏi, rồi so với kết quả đã lưu (file mốc, baseline). Không gọi LLM, vì chỉ cần biết đoạn đúng đứng ở đâu.
+- **Vì sao không chỉ đếm câu bị mất.** Ví dụ 4 câu có đoạn đúng ở hạng 1, 2, 3 và không tìm thấy. Một PR đẩy câu đầu từ hạng 1 xuống hạng 4. Recall@5 vẫn là 0,75, không câu nào mất, nhưng MRR giảm từ 0,458 xuống 0,271. Hạng báo động sớm hơn.
+- **Vì sao cố định ID.** Hai đoạn bằng điểm được xếp theo ID. Nếu mỗi lần nạp lại sinh ID ngẫu nhiên thì thứ tự đổi dù code không đổi, và cổng báo động nhầm.
+- **Vì sao file mốc phải đổi trong commit riêng.** Nếu sửa mốc cùng lúc với code thì PR làm tụt hạng vẫn hiện "không đổi". Tách ra thì người duyệt thấy rõ ai hạ mốc và vì sao.
+- **Khi nào đỏ (DEC-069):** mất ròng từ 2 câu, MRR@10 giảm hơn 0,015, hoặc mất từ 3 câu dù được thêm bao nhiêu. Một câu không đủ làm đỏ: với 99 câu, một câu kéo MRR xuống nhiều nhất 1/99 = 0,0101. Rò rỉ quyền thì một lần cũng đỏ.
+- **Vì sao phải thử làm hỏng (PR #199, đã đóng).** Cổng luôn xanh thì chưa chứng minh được gì. Đổi chỗ hai đoạn đầu: không câu nào mất, Recall@5 vẫn 0,889, chỉ MRR giảm 0,111 và làm cổng đỏ. Tắt bộ lọc quyền: điểm gần như không đổi, nhưng cổng đỏ vì 76 lượt rò rỉ.
+- **Giới hạn:** gold là những trang mà chính EAKA từng trích dẫn, nên thiên về EAKA. Cổng cho biết "có tụt không", không cho biết "tốt đến đâu". Không so với điểm Recall@k ở trên, vì bên đó xếp hạng giá trị, còn ở đây xếp hạng trang.

@@ -1859,3 +1859,21 @@ Each one can still be set to `false`.
 - **DEC-054 stands by its rule.** The 9B model's lead in false answers + wrong grows from 2 to 4, and it still loses on false refusals by 1.
 - **Not changed:** a set without the field is graded as before. That includes held-out v5 and v6, which were not opened; the test team reads the six yes/no items of v5 itself.
 - **From now on:** numbers graded with this rule are not compared with numbers graded before it. The report above gives both for the saved runs.
+
+## DEC-069 — The retrieval gate: when a drop is red (2026-12-28)
+
+**Owner decision, 2026-12-28.** The gate (`docs/eval/retrieval-gate.md`) compares a pull request with `eval-data/uat/retrieval-baseline.json`. It is red when one of these holds:
+
+1. **Net loss from the prompt of 2 questions or more:** questions that lost their gold page from the prompt, less those that gained one.
+2. **MRR@10 falls by more than 0.015.**
+3. **3 questions or more lost from the prompt,** whatever was gained.
+
+It is red as before for a permission leak, no conclusive permission pair, a baseline changed against its rule, or a broken run.
+
+- **What the limits rest on:** 5 runs of commit `6c9fe73` on three processors gave the same rank for all 99 questions. No noise was seen; 5 runs do not rule out a rare one.
+- **Why 2 and not 1:** one question is the tolerance of DEC-013, and one moved between two runs before the ids were fixed (DEC-034). The gold is by page, so a chunk cut elsewhere can move one question alone.
+- **Why 0.015:** one question moves MRR@10 by 0.0101 at most (1 of 99), so it cannot turn the gate red alone. Three questions that fall from rank 1 to 2 can (0.0152). This limit sees a worse order before anything is lost.
+- **Why the third limit:** the first two are net. A change that loses 5 questions and gains 5 would pass them.
+- **Recall@5 has no limit:** what matters of it, a passage that leaves the prompt, is in the first and third.
+- **Red is not a refusal.** It asks the owner to look. An accepted drop gets a new baseline, in a commit of its own with the reason.
+- **Not a measure of quality:** the gold is the pages that EAKA's own answers cited. DEC-026 still chooses between configurations.

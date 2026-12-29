@@ -1,0 +1,120 @@
+name: Retrieval gate
+
+# What a pull request does to retrieval, on corpus V2 and the UAT questions, without an LLM
+# (scripts/eval/retrieval_gate.py, docs/eval/retrieval-gate.md). It is red for a drop past a limit
+# of DEC-069, a permission leak, no conclusive permission pair, a baseline changed against its rule,
+# or a run that broke.
+#
+# It has no `paths` filter: were the check required one day, a workflow that never starts would
+# leave the other pull requests waiting. The filter is the step `changed`, inside the job.
+on:
+  pull_request:
+    branches:
+      - "**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retrieval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  retrieval:
+    name: Retrieval gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.6-pg17@sha256:cf134a767f474095eeba57e0117be8e568e011a63f33fbf252f14c9b760f8e6f
+        env:
+          POSTGRES_DB: retrieval_gate
+          POSTGRES_USER: app_user
+          POSTGRES_PASSWORD: ci-postgres-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app_user -d retrieval_gate"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Only where things are. Every retrieval setting keeps its default in app/core/config.py, so a
+    # pull request that changes a default is measured with it.
+    env:
+      APP_ENV: test
+      SECRET_KEY: ci-local-only-secret-key-000000000000000000000000
+      DATABASE_URL: postgresql+asyncpg://app_user:ci-postgres-password@127.0.0.1:5432/retrieval_gate
+      EMBEDDING_MODEL_CACHE_PATH: ${{ github.workspace }}/.ci-data/models
+      HF_HOME: ${{ github.workspace }}/.ci-data/models/huggingface
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the base branch, and the commits that touch the baseline
+
+      - name: Does this pull request touch retrieval?
+        id: changed
+        run: |
+          set -euo pipefail
+          python3 scripts/eval/retrieval_gate.py changed | tee -a "$GITHUB_OUTPUT"
+
+      - name: Setup Python 3.12
+        if: steps.changed.outputs.run == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      - name: Install the locked dependencies and Tesseract, as the Dockerfile does
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install --no-deps --index-url https://download.pytorch.org/whl/cpu \
+            -c requirements.lock torch
+          python -m pip install --no-deps -r requirements.lock \
+            --extra-index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --force-reinstall --no-deps --index-url https://pypi.org/simple \
+            -c requirements.lock typing_extensions
+          python -m pip check
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            tesseract-ocr tesseract-ocr-eng tesseract-ocr-vie fonts-dejavu-core
+
+      - name: Migrate the database
+        if: steps.changed.outputs.run == 'true'
+        run: python -m alembic upgrade head
+
+      - name: Measure retrieval
+        if: steps.changed.outputs.run == 'true'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          lscpu | grep "Model name" # e5 rounds differently on another CPU
+          mkdir -p out
+          python scripts/eval/retrieval_gate.py measure --commit "${HEAD_SHA::7}" --out out/result.json
+
+      - name: Compare with the baseline
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          status=0
+          python scripts/eval/retrieval_gate.py compare out/result.json --report out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload the result
+        if: always() && steps.changed.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: retrieval-gate-${{ github.run_attempt }} # one per re-run of the same commit
+          if-no-files-found: warn
+          path: out/

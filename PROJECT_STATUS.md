@@ -1,13 +1,21 @@
 # Project Status
 
+## RAG evaluation, stage 3: a retrieval gate -- 2026-12-28
+
+- **Runs on Actions, in 3 to 6 minutes:** `.github/workflows/retrieval-gate.yml` and `scripts/eval/retrieval_gate.py` measure what a pull request does to retrieval, on corpus V2 and 99 UAT questions, without an LLM. How to read it and its limits: `docs/eval/retrieval-gate.md`.
+- **First measurement, `6c9fe73`, with the `app/` of today's `main`:** 79 of 99 questions have a gold page in the prompt, Recall@5 0.889, MRR@10 0.648, 0 leaks in 135 searches with 18 of 18 permission pairs conclusive. 5 runs on three processors gave the same ranks. The gold favours EAKA: these numbers show a drop, not quality.
+- **Limits (DEC-069):** red for a net loss from the prompt of 2 questions, MRR@10 down by more than 0.015, or 3 questions lost. The baseline is `eval-data/uat/retrieval-baseline.json`.
+- **It catches a broken retrieval:** #199 broke it in three ways, one at a time (the right chunk lost; only its rank lower; no permission filter). All three were red for their own reason. Closed without a merge.
+- **In review:** #198, a draft on top of #197. Stages 1 and 2 are #196 and #197.
+- **Next:** the owner reviews and merges in the order #196, #197, #198.
+
 ## RAG evaluation, stage 2: a scorecard -- 2026-12-28
 
 - **Done:** `scripts/eval/scorecard.py` writes one page from the saved results of a run, `docs/eval/scorecard.md`. It measures nothing, and refuses results that do not belong together.
 - **Corpus v3 dev, `v8base_r1`:** 46 of 80 right, 19 refused wrongly, 15 wrong. The 46 are 30 of 56 questions with a full answer, 0 of 8 with a part of one, and 16 of 16 to refuse, a number to read with the 19: a system that always refuses gets it too. Leaks: 0 of the 5 questions that test permissions.
 - **Not today's `main`:** the same trace as stage 1, commit `83b3d37`.
-- **Open:** branch `feat/rag-scorecard`, on top of `feat/retrieval-scores`; neither has a PR. The full unit suite ran at `cb09f78` on another machine: 2652 passed, the same 9 as in stage 1 failed. CI has not run.
+- **In review:** #197, on top of #196. The full unit suite ran at `cb09f78` on another machine: 2652 passed, the same 9 as in stage 1 failed. CI: see the PR.
 - **Proposed, not done:** `layer_analysis.py` files a wrong yes/no conclusion under `grading` (DEV3-060); it does not know DEC-067.
-- **Next:** stage 3, a retrieval check on pull requests. Its plan goes to the owner first.
 
 ## RAG evaluation, stage 1: Recall@k and MRR -- 2026-12-28
 
@@ -16,7 +24,7 @@
 - **Not today's `main`:** the trace is of 2026-12-07, commit `83b3d37`. The scores of `main` are NOT_VERIFIED.
 - **Where the values are lost:** 61 of 64 questions have every required value in the top 20, 51 of 64 in the prompt.
 - **The freeze holds:** only saved traces were read; no stack, GPU or LLM.
-- **Open:** branch `feat/retrieval-scores`, no PR yet. The full unit suite ran at `07a44ff` on another machine: 2605 passed, 9 failed because the tokenizer could not be downloaded; the same 9 fail on `main`. CI has not run.
+- **In review:** #196. The full unit suite ran at `07a44ff` on another machine: 2605 passed, 9 failed because the tokenizer could not be downloaded; the same 9 fail on `main`. CI: see the PR.
 
 ## Phase B, Việc 2 and the fixes beside it -- 2026-12-27
 

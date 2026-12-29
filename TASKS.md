@@ -5,10 +5,10 @@
 
 One branch and one PR per stage, each approved by the owner before the next. No change to `app/`.
 
-- **Stage 1, Recall@k and MRR:** measured on a saved trace, `docs/eval/runs/retrieval-scores.md`. Left: the PR.
-- **Stage 2, a scorecard:** written, `scripts/eval/scorecard.py` and `docs/eval/scorecard.md`. It refuses to set side by side numbers of two measurements or of two gradings (before and after DEC-067). Left: the PR.
+- **Stage 1, Recall@k and MRR:** measured on a saved trace, `docs/eval/runs/retrieval-scores.md`. In review: #196.
+- **Stage 2, a scorecard:** written, `scripts/eval/scorecard.py` and `docs/eval/scorecard.md`. It refuses to set side by side numbers of two measurements or of two gradings (before and after DEC-067). In review: #197.
   - Proposed: teach `layer_analysis.py` the yes/no rule of DEC-067. A wrong conclusion is under `grading` today (DEV3-060).
-- **Stage 3, a retrieval check on pull requests, without an LLM:** NOT STARTED. The plan goes to the owner first; it reports only until the owner sets a threshold.
+- **Stage 3, a retrieval check on pull requests, without an LLM:** it runs, with a baseline and the limits of DEC-069 (`docs/eval/retrieval-gate.md`). A test pull request (#199, closed without a merge) broke retrieval in three ways and all three were red. In review: #198.
 - **Stage 4, the summary:** NOT STARTED.
 
 ## Phase B on `main` (owner, 2026-12-25, DEC-066)
