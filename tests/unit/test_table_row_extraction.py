@@ -12,6 +12,7 @@ from app.document_processing.extractors.pymupdf_extractor import (
     PyMuPDFTextExtractor,
     create_pdf_text_extractor,
 )
+from app.document_processing.extractors.table_rows import table_role
 from app.document_processing.tokenization.tiktoken_counter import TiktokenTokenCounter
 
 ROW = 22.0
@@ -27,7 +28,6 @@ def _table(
     merge_down: set[tuple[int, int]] = frozenset(),
     merge_right: set[tuple[int, int]] = frozenset(),
     height: float = ROW,
-    font: pymupdf.Font | None = None,
 ) -> float:
     """Draw a ruled table; (r, c) in merge_down joins cell r,c with the cell below, in merge_right
     with the cell to its right (no rule between them). Returns the bottom of the table."""
@@ -47,11 +47,7 @@ def _table(
                 page.draw_line((xs[c], top + r * height), (xs[c], top + (r + 1) * height))
     for r, row in enumerate(rows):
         for c, text in enumerate(row):
-            if text and font:
-                writer = pymupdf.TextWriter(page.rect)
-                writer.append((xs[c] + 3, top + r * height + 15), text, font=font, fontsize=9)
-                writer.write_text(page)
-            elif text:
+            if text:
                 name = "hebo" if r == 0 and bold_header else "helv"
                 page.insert_text(
                     (xs[c] + 3, top + r * height + 15), text, fontname=name, fontsize=9
@@ -333,14 +329,29 @@ def test_a_row_split_into_two_closed_rows_gives_no_row(repeat_header: bool) -> N
 def test_document_control_and_version_history_rows_are_marked() -> None:
     def build(document: pymupdf.Document) -> None:
         page = document.new_page()
-        rows = [["Mã tài liệu", "XX-01"], ["Phiên bản", "1.0"], ["Chủ sở hữu", "Nhóm A"]]
-        _table(page, 110, [150, 200], rows, bold_header=False, font=pymupdf.Font("notos"))
+        rows = [["Document code", "XX-01"], ["Version", "1.0"], ["Owner", "Team A"]]
+        _table(page, 110, [150, 200], rows, bold_header=False)
         rows = [["Version", "Date", "Change"], ["1.0", "01/02/2030", "First issue"]]
         _table(page, 300, [100, 100, 200], rows)
         _table(page, 500, [120, 120, 220], [HEADER, *BODY])
 
     rows = _pages(_pdf(build))[0].table_rows
     assert [row.role for row in rows] == ["control"] * 3 + ["history"] + ["data"] * 3
+
+
+@pytest.mark.parametrize(
+    ("columns", "body", "role"),
+    [
+        (["", ""], [["Mã tài liệu", "XX-01"], ["Phiên bản / trạng thái", "1.0"]], "control"),
+        (["", ""], [["Phiên bản ứng dụng", "4.2"], ["Hệ điều hành", "11"]], "data"),
+        (["Phiên bản", "Ngày ban hành", "Nội dung"], [["1.0", "01/02/2030", "Mới"]], "history"),
+        (["Mã tài liệu", "Phiên bản"], [["XX-01", "1.0"]], "data"),
+    ],
+)
+def test_the_role_of_a_table_with_vietnamese_labels(
+    columns: list[str], body: list[list[str]], role: str
+) -> None:
+    assert table_role(columns, body) == role
 
 
 def test_a_table_on_a_rotated_page_keeps_its_rows() -> None:

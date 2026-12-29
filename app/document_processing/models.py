@@ -12,6 +12,9 @@ class TableRow:
     text: str
     search_text: str
     cells: tuple[str, ...]
+    # "control" (document-control block) or "history" (version history): rows like the others,
+    # marked so that a measurement can leave them out.
+    role: str = "data"
 
 
 @dataclass(frozen=True, slots=True)

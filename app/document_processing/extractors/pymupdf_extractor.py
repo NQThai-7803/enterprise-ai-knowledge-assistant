@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pymupdf
 
 from app.core.config import Settings, get_settings
 from app.document_processing.errors import PDFExtractionError, PDFExtractionFailureCode
-from app.document_processing.extractors.table_rows import page_table_rows
-from app.document_processing.models import ExtractedPage, ExtractionResult, TableRow
+from app.document_processing.extractors.table_rows import document_table_rows
+from app.document_processing.models import ExtractedPage, ExtractionResult
 from app.document_processing.normalization import (
     count_usable_characters,
     normalize_extracted_text,
@@ -59,15 +59,11 @@ class PyMuPDFTextExtractor:
             raise PDFExtractionError(PDFExtractionFailureCode.PDF_PAGE_LIMIT_EXCEEDED)
 
         pages: list[ExtractedPage] = []
-        carried = None  # a data table that may continue on the next page (table_rows only)
         for index in range(page_count):
             page_number = index + 1
             page = document.load_page(index)
-            rows: tuple[TableRow, ...] = ()
             try:
                 raw_text = page.get_text("text", sort=self.sort_text) or ""
-                if self.table_rows:  # DEC-034: extra row units, the page text unchanged
-                    rows, carried = page_table_rows(page, carried, sort=self.sort_text)
             except Exception as exc:
                 logger.warning(
                     "PDF page text extraction failed.",
@@ -85,9 +81,16 @@ class PyMuPDFTextExtractor:
                     raw_character_count=len(raw_text),
                     normalized_character_count=len(normalized_text),
                     usable_character_count=count_usable_characters(normalized_text),
+                )
+            )
+
+        if self.table_rows:  # DEC-034: extra row units, the page text unchanged
+            pages = [
+                replace(
+                    page,
                     table_rows=tuple(
-                        TableRow(
-                            table=row.table,
+                        replace(
+                            row,
                             text=normalize_extracted_text(row.text),
                             search_text=normalize_extracted_text(row.search_text),
                             cells=tuple(map(normalize_extracted_text, row.cells)),
@@ -95,7 +98,10 @@ class PyMuPDFTextExtractor:
                         for row in rows
                     ),
                 )
-            )
+                for page, rows in zip(
+                    pages, document_table_rows(document, sort=self.sort_text), strict=True
+                )
+            ]
 
         result = ExtractionResult(
             page_count=page_count,
