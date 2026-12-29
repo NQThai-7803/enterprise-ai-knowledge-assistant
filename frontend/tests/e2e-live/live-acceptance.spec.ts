@@ -208,14 +208,14 @@ test("document processing, direct permissions and authorization", async ({ page,
   test.setTimeout(300_000);
   await loginThroughUi(page, accounts.admin);
 
-  // The form refuses a non-PDF before any request (the valid form upload is covered by smoke.spec.ts).
+  // The form refuses an unsupported file before any request (the valid form upload is covered by smoke.spec.ts).
   await page.goto("/documents/upload");
   const invalidPath = testInfo.outputPath(`uat-live-invalid-${uniqueSuffix}.txt`);
   await writeFile(invalidPath, "This is intentionally not a PDF.");
-  await page.getByLabel("Tệp PDF", { exact: true }).setInputFiles(invalidPath);
+  await page.getByLabel("Tệp tài liệu", { exact: true }).setInputFiles(invalidPath);
   await page.getByLabel("Tiêu đề").fill(`UAT Invalid Upload ${uniqueSuffix}`);
   await page.getByRole("button", { name: "Tải lên" }).click();
-  await expect(page.getByText("Chỉ nhận tệp PDF.")).toBeVisible();
+  await expect(page.getByText("Chỉ nhận PDF, PNG, JPEG.")).toBeVisible();
 
   // The document under test is created through the API, then processed by the real worker.
   const title = `UAT Live Upload ${uniqueSuffix}`;

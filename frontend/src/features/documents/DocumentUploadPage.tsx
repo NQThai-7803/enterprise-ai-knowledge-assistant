@@ -18,7 +18,21 @@ import { lifecycleLabels } from "../../lib/labels";
 import { useAuth } from "../auth/AuthProvider";
 import { useRunningAnswers } from "../chat/runningAnswers";
 
-const fileRule = (maxMb: number) => `Chỉ nhận PDF · tối đa ${maxMb} MB`;
+// The types the server accepts (app/document_processing/document_types.py): each extension with its one MIME type.
+const MIME_BY_EXTENSION: Partial<Record<string, string>> = {
+  ".pdf": "application/pdf",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+};
+const FILE_ACCEPT = Object.entries(MIME_BY_EXTENSION).flat().join(",");
+const FILE_TYPE_TEXT = "Chỉ nhận PDF, PNG, JPEG";
+
+const fileExtension = (name: string) => /\.[^.]+$/.exec(name)?.[0].toLowerCase() ?? "";
+/** The server's rule: a known extension, and the MIME type that belongs to it. */
+const isSupportedFile = (file: File) => file.type !== "" && MIME_BY_EXTENSION[fileExtension(file.name)] === file.type;
+
+const fileRule = (maxMb: number) => `${FILE_TYPE_TEXT} · tối đa ${maxMb} MB`;
 const tooLargeText = (maxMb: number) => `Tệp vượt giới hạn ${maxMb} MB. Hãy nén hoặc tách tệp rồi chọn lại.`;
 const EFFECTIVE_ORDER_TEXT = "Ngày hết hiệu lực không được trước ngày bắt đầu hiệu lực.";
 
@@ -36,11 +50,8 @@ const uploadSchema = (maxMb: number) =>
       lifecycle_status: z.enum(["ACTIVE", "SUPERSEDED", "ARCHIVED", "DRAFT"]),
       supersedes_document_id: z.string().optional(),
       file: z
-        .custom<FileList>((value) => value instanceof FileList && value.length === 1, "Chọn một tệp PDF.")
-        .refine(
-          (files) => files[0]?.type === "application/pdf" || files[0]?.name.toLowerCase().endsWith(".pdf"),
-          "Chỉ nhận tệp PDF.",
-        )
+        .custom<FileList>((value) => value instanceof FileList && value.length === 1, "Chọn một tệp.")
+        .refine((files) => isSupportedFile(files[0]), `${FILE_TYPE_TEXT}.`)
         .refine((files) => files[0]?.size <= maxMb * 1024 * 1024, tooLargeText(maxMb)),
     })
     .superRefine((values, context) => {
@@ -275,11 +286,11 @@ export function DocumentUploadPage() {
           onSubmit={onSubmit}
           noValidate
         >
-          <FieldWrapper id="file" label="Tệp PDF" error={errors.file?.message}>
+          <FieldWrapper id="file" label="Tệp tài liệu" error={errors.file?.message}>
             {selectedFile ? (
               <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-elevated px-4 py-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-token bg-danger/10 text-[11px] font-semibold text-danger">
-                  PDF
+                  {isSupportedFile(selectedFile) ? fileExtension(selectedFile.name).slice(1).toUpperCase() : "?"}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{selectedFile.name}</p>
@@ -300,7 +311,7 @@ export function DocumentUploadPage() {
                 className={`rounded-xl border border-dashed p-6 text-center transition ${dragActive ? "border-accent bg-accent/10" : "border-border bg-elevated"}`}
                 role="button"
                 tabIndex={0}
-                aria-label="Chọn tệp PDF"
+                aria-label="Chọn tệp"
                 onClick={() => fileInputRef.current?.click()}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -326,7 +337,7 @@ export function DocumentUploadPage() {
                 }}
               >
                 <Upload className="mx-auto h-7 w-7 text-accent" aria-hidden="true" />
-                <p className="mt-2 text-sm font-medium text-ink">Kéo thả tệp PDF vào đây hoặc bấm để chọn</p>
+                <p className="mt-2 text-sm font-medium text-ink">Kéo thả tệp vào đây hoặc bấm để chọn</p>
                 <p className="mt-1 text-xs text-muted">{fileRule(maxMb)} · một tệp mỗi lần</p>
               </div>
             )}
@@ -335,7 +346,7 @@ export function DocumentUploadPage() {
               id="file"
               className="sr-only"
               type="file"
-              accept="application/pdf,.pdf"
+              accept={FILE_ACCEPT}
               name={fileRegister.name}
               onBlur={fileRegister.onBlur}
               onChange={(event) => {
@@ -547,7 +558,7 @@ export function DocumentUploadPage() {
             Sau khi tải lên
           </h2>
           <ol className="list-decimal space-y-2 pl-5 text-ink/80">
-            <li>Kiểm tra định dạng PDF, kích thước và tệp trùng.</li>
+            <li>Kiểm tra định dạng, kích thước và tệp trùng.</li>
             <li>Trích xuất văn bản theo trang, chia đoạn và tạo embedding.</li>
             <li>Khi trạng thái là Sẵn sàng, tài liệu được dùng để trả lời cho người có quyền.</li>
           </ol>
@@ -577,7 +588,7 @@ function uploadErrorMessage(error: unknown, maxMb: number): string {
     return tooLargeText(maxMb);
   }
   if (error.status === 415) {
-    return "Chỉ nhận tệp PDF.";
+    return `${FILE_TYPE_TEXT}.`;
   }
   return safeErrorMessage(error);
 }

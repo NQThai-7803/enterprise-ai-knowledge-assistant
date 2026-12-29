@@ -6,6 +6,11 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### The upload page takes PNG and JPEG -- 2026-12-29
+
+- **Changed:** the upload page accepts PDF, PNG, JPG and JPEG, as the API already did. It checks the server's rule before sending: a known extension, and the MIME type that belongs to it.
+- **Documented:** DOC-01, `API_SPEC.md` and `SECURITY.md` name the three types.
+
 ### Recall@k and MRR of retrieval -- 2026-12-28
 
 - **Added:** `scripts/eval/retrieval_scores.py` and its test: Recall@k and MRR per question, averaged, with a 95% bootstrap over questions. The ranks before and after the version filter are two separate tables.

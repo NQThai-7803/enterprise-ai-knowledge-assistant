@@ -143,7 +143,7 @@ test("manager: upload limited to PRIVATE or the own department, others refused b
 
   // A real PRIVATE upload through the form, then clean it up.
   await page.getByRole("radio", { name: /^Riêng tư/ }).check();
-  await page.getByLabel("Tệp PDF", { exact: true }).setInputFiles({
+  await page.getByLabel("Tệp tài liệu", { exact: true }).setInputFiles({
     name: "smoke-private.pdf",
     mimeType: "application/pdf",
     buffer: await makePdf(context, `smoke manager private ${Date.now()}`),
