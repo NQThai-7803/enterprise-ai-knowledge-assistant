@@ -333,6 +333,22 @@ def test_a_row_split_into_two_closed_rows_gives_no_row(repeat_header: bool) -> N
     ]
 
 
+def test_the_rest_of_a_contents_row_takes_no_row_from_the_table_above() -> None:
+    def build(document: pymupdf.Document) -> None:
+        first = document.new_page()
+        first.insert_text((50, 90), "10. Leaving", fontname="hebo", fontsize=11)
+        _table(first, 100, [150, 150], [["Step", "Owner"], ["Notice", "Staff"], ["Pay", "Desk"]])
+        first.insert_text((50, 640), "Table of contents", fontname="hebo", fontsize=11)
+        contents = [["Part", "Content", "Page"], ["I", "Rules", "3"], ["II", "Hours", "4"]]
+        _table(first, 650, [60, 300, 60], contents)
+        rest = [["", "and breaks", ""], ["III", "Leave", "6"]]
+        _table(document.new_page(), 60, [60, 300, 60], rest, bold_header=False)
+
+    pages = _pages(_pdf(build))
+    assert [row.cells for row in pages[0].table_rows] == [("Notice", "Staff"), ("Pay", "Desk")]
+    assert pages[1].table_rows == ()
+
+
 def test_document_control_and_version_history_rows_are_marked() -> None:
     def build(document: pymupdf.Document) -> None:
         page = document.new_page()
