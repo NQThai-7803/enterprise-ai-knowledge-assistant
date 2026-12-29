@@ -34,7 +34,7 @@ Settings are the defaults of `app/core/config.py`, so a changed default is measu
 
 The report says first which of these it is.
 
-- **A drop past a limit of DEC-068:** a net loss from the prompt of 2 questions or more; MRR@10 down by
+- **A drop past a limit of DEC-069:** a net loss from the prompt of 2 questions or more; MRR@10 down by
   more than 0.015; or 3 questions or more lost from the prompt, whatever was gained.
 - A permission leak, or no conclusive permission pair.
 - A baseline changed against its rule, or a run that broke.

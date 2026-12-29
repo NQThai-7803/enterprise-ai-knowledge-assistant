@@ -2,7 +2,7 @@ name: Retrieval gate
 
 # What a pull request does to retrieval, on corpus V2 and the UAT questions, without an LLM
 # (scripts/eval/retrieval_gate.py, docs/eval/retrieval-gate.md). It is red for a drop past a limit
-# of DEC-068, a permission leak, no conclusive permission pair, a baseline changed against its rule,
+# of DEC-069, a permission leak, no conclusive permission pair, a baseline changed against its rule,
 # or a run that broke.
 #
 # It has no `paths` filter: were the check required one day, a workflow that never starts would

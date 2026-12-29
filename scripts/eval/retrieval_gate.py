@@ -9,7 +9,7 @@
   compare   sets that JSON beside the baseline and writes the report.
 
 - Red for a permission leak, permissions that were not tested (no conclusive pair), a drop past
-  one of the three limits of DEC-068, a baseline changed against its rule, or a run that broke.
+  one of the three limits of DEC-069, a baseline changed against its rule, or a run that broke.
 - The ids of documents and chunks are fixed. Equal scores are ordered by them, and with random
   ids one question moved between two runs of the same code (DEC-034).
 - No step writes the baseline. A person copies a result there, in a commit of its own that says
@@ -81,7 +81,7 @@ ACCOUNTS = {
     "staff": ("STAFF", "UAT-KNOWLEDGE"),
     "ops": ("STAFF", "UAT-OPS"),
 }
-# DEC-068: red from this many questions, and above this drop
+# DEC-069: red from this many questions, and above this drop
 NET_LOST = 2
 LOST = 3
 MRR_DROP = 0.015

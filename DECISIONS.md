@@ -1860,7 +1860,7 @@ Each one can still be set to `false`.
 - **Not changed:** a set without the field is graded as before. That includes held-out v5 and v6, which were not opened; the test team reads the six yes/no items of v5 itself.
 - **From now on:** numbers graded with this rule are not compared with numbers graded before it. The report above gives both for the saved runs.
 
-## DEC-068 — The retrieval gate: when a drop is red (2026-12-28)
+## DEC-069 — The retrieval gate: when a drop is red (2026-12-28)
 
 **Owner decision, 2026-12-28.** The gate (`docs/eval/retrieval-gate.md`) compares a pull request with `eval-data/uat/retrieval-baseline.json`. It is red when one of these holds:
 
