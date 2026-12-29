@@ -50,7 +50,7 @@ One branch and one PR each; the order is not set. Nothing here is started.
 
 Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the UI, the analyses, T10. The pilot stack is not upgraded before T13 (2026-12-26).
 
-- **T13, the final demo build:** DONE on 2026-12-21, ahead of its date, with `docs/ops/t13-demo-checklist.md` (#167, #168). Rebuilt the same day at `100148f` with the fixes #171-#173; frozen there through 2026-12-30 (DEC-066).
+- **T13, the final demo build:** DONE on 2026-12-21, ahead of its date, with `docs/ops/t13-demo-checklist.md` (#167, #168). Rebuilt the same day at `100148f` with the fixes #171-#173; frozen there by DEC-066. DEC-068 allows updates until the end of 2027-01-14.
 - **T23 moves for the owner (DEC-060):** DONE: one moved citation in 44 dev runs; the owner judged it right, and the flag is on by default (#158).
 - **Upload body limit (BR-19, second part):** DONE (PR). Reaches the pilot at T13.
 - **BR-18, own rating in the history:** DONE (PR), backend. The UI sets the buttons from `my_feedback`.
