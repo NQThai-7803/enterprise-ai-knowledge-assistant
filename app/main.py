@@ -80,6 +80,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             max_upload_size_mb=settings.max_upload_size_mb,
         ),
     )
+    application.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.trusted_hosts)
+    application.add_middleware(SecurityHeadersMiddleware, settings=settings)
+    application.add_middleware(RequestObservabilityMiddleware, settings=settings)
+    # Added last, so it is the outermost: a response of any middleware above gets the CORS headers.
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -87,9 +91,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=settings.cors_allowed_methods,
         allow_headers=settings.cors_allowed_headers,
     )
-    application.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.trusted_hosts)
-    application.add_middleware(SecurityHeadersMiddleware, settings=settings)
-    application.add_middleware(RequestObservabilityMiddleware, settings=settings)
     application.add_exception_handler(ApplicationError, application_error_handler)
     application.add_exception_handler(RequestValidationError, request_validation_error_handler)
     application.add_exception_handler(Exception, unhandled_exception_handler)
