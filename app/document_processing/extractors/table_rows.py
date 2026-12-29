@@ -304,8 +304,6 @@ def page_table_rows(
     """The body rows of the page's data tables, the context of a data table that may continue on
     the next page (None when the page does not end in one), and whether the page starts with the
     rest of the previous page's last row."""
-    if page.rotation:
-        page.remove_rotation()  # the drawings, cells and text below must share one orientation
     paths = _table_paths(page, running)
     regions = sorted(
         page.find_tables(paths=[path for path, _ in paths]).tables, key=lambda t: t.bbox[1]
@@ -365,6 +363,9 @@ def page_table_rows(
 
 def document_table_rows(document: Any, *, sort: bool = True) -> list[tuple[TableRow, ...]]:
     """The table rows of every page. Read the page text first: a rotated page is turned upright."""
+    for page in document:
+        if page.rotation:
+            page.remove_rotation()  # drawings, cells and text must share one orientation
     running = running_parts(document)
     pages: list[list[TableRow]] = []
     carried = None

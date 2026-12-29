@@ -85,6 +85,13 @@ class PyMuPDFTextExtractor:
             )
 
         if self.table_rows:  # DEC-034: extra row units, the page text unchanged
+            try:
+                rows_by_page = document_table_rows(document, sort=self.sort_text)
+            except Exception as exc:
+                logger.warning("PDF table row extraction failed.")
+                raise PDFExtractionError(
+                    PDFExtractionFailureCode.PDF_PAGE_EXTRACTION_FAILED
+                ) from exc
             pages = [
                 replace(
                     page,
@@ -98,9 +105,7 @@ class PyMuPDFTextExtractor:
                         for row in rows
                     ),
                 )
-                for page, rows in zip(
-                    pages, document_table_rows(document, sort=self.sort_text), strict=True
-                )
+                for page, rows in zip(pages, rows_by_page, strict=True)
             ]
 
         result = ExtractionResult(
