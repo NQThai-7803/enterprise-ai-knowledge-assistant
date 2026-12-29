@@ -389,7 +389,7 @@ Same flag, still off. The page text, the chunker, the database and `app/retrieva
 
 `TableRow.role` marks the rows of the document-control block (`control`) and of the version history (`history`). They are still returned; a measurement can leave them out. It is not stored in the database.
 
-**Rows before (`main`) and after**, GitHub Actions run 52568477989, PyMuPDF 1.28.2:
+**Rows before (`main`) and after**, GitHub Actions run 52569296489, PyMuPDF 1.28.2:
 
 | | V3 before | V3 after | V2 before | V2 after |
 |---|---|---|---|---|
