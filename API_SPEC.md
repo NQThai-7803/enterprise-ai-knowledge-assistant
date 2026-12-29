@@ -504,7 +504,7 @@ Implemented in TASK-010. Requires view access. Missing or inaccessible Documents
 
 ### GET `/documents/{document_id}/status`
 
-Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, `error_code`, and `updated_at`. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
+Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, `error_code`, `updated_at`, and `can_reprocess` (2026-12-29): `true` when the Document is `FAILED` and the caller can manage it, so `POST /documents/{document_id}/reprocess` would accept them. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
 
 `error_code` (BR-7, 2026-12-19) is `null` unless `status` is `FAILED`, and also `null` for documents that failed before then. Match on the code, not on `error_message`, whose words may change. The codes a user can act on:
 
@@ -518,6 +518,22 @@ Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `sta
 | `DOCUMENT_PROCESSING_INTERRUPTED` | the worker died three times while processing it (often a very large scan); delete the document and upload it again, in smaller files. Uploading without deleting is a `409` |
 
 Others are internal (`PDF_PAGE_EXTRACTION_FAILED`, `PDF_EXTRACTION_FAILED`, the `DOCUMENT_OCR_*`, `DOCUMENT_IMAGE_*`, `DOCUMENT_PDF_*` and `DOCUMENT_EXTRACT*` codes of the extraction router, chunking and `EMBEDDING_*` codes, `DOCUMENT_PROCESSING_FAILED`, `DOCUMENT_PROCESSING_TRANSIENT_FAILED`): show a general failure and offer a retry.
+
+### POST `/documents/{document_id}/reprocess`
+
+2026-12-29. Sends a `FAILED` Document through the pipeline again, from the stored file. No request body. Requires manage permission.
+
+The Document becomes `UPLOADED`, its `error_code` and `error_message` are cleared, and `documents.process_document` is queued. The response is `202 Accepted` with the body of `GET /documents/{document_id}/status`; follow the processing with that endpoint.
+
+| Error | When |
+|---|---|
+| `403 FORBIDDEN` | the caller can view the Document but not manage it; Staff always |
+| `404 RESOURCE_NOT_FOUND` | the Document is missing, deleted, or not visible to the caller |
+| `409 DOCUMENT_ALREADY_PROCESSING` | it is `UPLOADED` or `PROCESSING`. Of two requests at once, one gets this and one job is queued |
+| `409 DOCUMENT_NOT_FAILED` | it is `READY` or `ARCHIVED` |
+| `503 DOCUMENT_QUEUE_UNAVAILABLE` | the queue refused the job; the Document is `FAILED` again, with the error it had |
+
+Audit: `DOCUMENT_REPROCESSED`, written in the transaction that changes the status. A refusal by the queue adds a second event with outcome `FAILURE`.
 
 ### GET `/documents/{document_id}/download`
 
@@ -585,7 +601,6 @@ Direct grant changes take effect immediately because document access is read fro
 
 Not implemented yet:
 
-- Reprocess endpoint.
 - PDF extraction.
 - Celery processing task dispatch.
 - Document chunks.
@@ -1116,6 +1131,7 @@ The stable `event_type` values (`app/audit/events.py`, `AuditEventType`). The fi
 | `DEPARTMENT_CREATED` / `DEPARTMENT_UPDATED` / `DEPARTMENT_DELETED` | Department changes | `DEPARTMENT` |
 | `DOCUMENT_UPLOADED` / `DOCUMENT_UPDATED` / `DOCUMENT_DELETED` | Document changes (metadata `supersedes_document_id_before` on an update that replaced a version link its caller could not see) | `DOCUMENT` |
 | `DOCUMENT_DOWNLOADED` | a download, or a preview (`/documents/{id}/preview`) | `DOCUMENT` |
+| `DOCUMENT_REPROCESSED` | a `FAILED` Document is queued again (metadata `status_before`, `status_after`); once more with outcome `FAILURE` and `error_code` when the queue refused it | `DOCUMENT` |
 | `DOCUMENT_PERMISSION_GRANTED` / `DOCUMENT_PERMISSION_UPDATED` / `DOCUMENT_PERMISSION_REVOKED` | direct grant changes | `DOCUMENT_PERMISSION` |
 | `CHAT_SESSION_CREATED` / `CHAT_SESSION_DELETED` | chat session changes | `CHAT_SESSION` |
 | `CHAT_QUESTION_SUBMITTED` | a question is stored | `CHAT_MESSAGE` |

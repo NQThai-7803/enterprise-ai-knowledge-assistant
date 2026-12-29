@@ -16,9 +16,12 @@ from app.audit import AuditEventType, AuditTargetType
 from app.core.exceptions import (
     ApplicationError,
     BusinessValidationError,
+    DocumentAlreadyProcessingError,
     DocumentFilenameInvalidError,
     DocumentFileSignatureInvalidError,
     DocumentFileUnavailableError,
+    DocumentNotFailedError,
+    DocumentQueueUnavailableError,
     DuplicateDocumentError,
     EmptyFileError,
     FileTooLargeError,
@@ -523,6 +526,78 @@ class DocumentService:
             await self.session.rollback()
             raise
 
+    async def can_reprocess(self, document: Document, *, current_user: User) -> bool:
+        return document.status == DocumentStatus.FAILED and can_manage_document(
+            current_user,
+            document,
+            await self._get_effective_direct_permission(
+                document=document, current_user=current_user
+            ),
+        )
+
+    async def reprocess_document(
+        self,
+        *,
+        document_id: UUID,
+        current_user: User,
+        audit_context: AuditContext | None = None,
+    ) -> Document:
+        """A FAILED Document back to the queue. If the queue refuses it, it is FAILED again, with
+        the error it had."""
+        audit = {
+            "actor_user_id": current_user.id,
+            "event_type": AuditEventType.DOCUMENT_REPROCESSED,
+            "target_type": AuditTargetType.DOCUMENT,
+            "target_id": document_id,
+            "context": audit_context,
+        }
+        try:
+            document = await self._get_viewable_document_or_404(
+                document_id=document_id,
+                current_user=current_user,
+            )
+            direct_permission = await self._get_effective_direct_permission(
+                document=document,
+                current_user=current_user,
+            )
+            if not can_manage_document(current_user, document, direct_permission):
+                raise PermissionDeniedError()
+            # Of two requests at once, the second waits here and then no longer sees FAILED.
+            await self.session.refresh(document, with_for_update=True)
+            if document.is_deleted:
+                raise ResourceNotFoundError()
+            if document.status in (DocumentStatus.UPLOADED, DocumentStatus.PROCESSING):
+                raise DocumentAlreadyProcessingError()
+            if document.status != DocumentStatus.FAILED:
+                raise DocumentNotFailedError()
+            error_code, error_message = document.error_code, document.error_message
+            document.status = DocumentStatus.UPLOADED
+            document.error_code = document.error_message = None
+            await AuditService(self.session).record_success(
+                **audit,
+                metadata={
+                    "status_before": DocumentStatus.FAILED,
+                    "status_after": DocumentStatus.UPLOADED,
+                },
+            )
+            await self.session.commit()
+
+            queued = await self._try_enqueue_processing(document_id)
+            await self.session.refresh(document, with_for_update=not queued)
+            # Past UPLOADED, a worker has it: the message arrived although the publish timed out.
+            if not queued and document.status == DocumentStatus.UPLOADED:
+                refused = DocumentQueueUnavailableError()
+                document.status = DocumentStatus.FAILED
+                document.error_code, document.error_message = error_code, error_message
+                await AuditService(self.session).record_failure(**audit, error_code=refused.code)
+                await self.session.commit()
+                raise refused
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+        return document
+
     async def _validate_upload_scope(
         self,
         *,
@@ -752,9 +827,9 @@ class DocumentService:
         finally:
             document.is_deleted = was_deleted
 
-    async def _try_enqueue_processing(self, document_id: UUID) -> None:
+    async def _try_enqueue_processing(self, document_id: UUID) -> bool:
         if self.enqueue_processing is None:
-            return
+            return False
         try:
             enqueued = await enqueue_in_thread(self.enqueue_processing, document_id)
         except Exception as exc:  # noqa: BLE001 - upload result must not leak broker details.
@@ -762,12 +837,13 @@ class DocumentService:
                 "Document processing enqueue failed after upload commit.",
                 extra={"document_id": str(document_id), "error_type": exc.__class__.__name__},
             )
-            return
+            return False
         if not enqueued:
             logger.warning(
                 "Document processing enqueue failed after upload commit.",
                 extra={"document_id": str(document_id)},
             )
+        return enqueued
 
     async def _cleanup_saved_file(self, storage_key: str, original_error: BaseException) -> None:
         storage = self._require_storage()

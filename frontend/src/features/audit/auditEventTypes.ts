@@ -1,4 +1,4 @@
-// BR-9: the 23 stable event_type values of API_SPEC §10 ("Audit event types"), grouped for the filter.
+// BR-9: the 24 stable event_type values of API_SPEC §10 ("Audit event types"), grouped for the filter.
 export const AUDIT_EVENT_GROUPS = [
   { label: "Xác thực", types: ["AUTH_LOGIN_SUCCEEDED", "AUTH_LOGIN_FAILED"] },
   {
@@ -6,7 +6,10 @@ export const AUDIT_EVENT_GROUPS = [
     types: ["USER_CREATED", "USER_UPDATED", "USER_STATUS_CHANGED", "USER_DEACTIVATED", "USER_REACTIVATED"],
   },
   { label: "Phòng ban", types: ["DEPARTMENT_CREATED", "DEPARTMENT_UPDATED", "DEPARTMENT_DELETED"] },
-  { label: "Tài liệu", types: ["DOCUMENT_UPLOADED", "DOCUMENT_UPDATED", "DOCUMENT_DOWNLOADED", "DOCUMENT_DELETED"] },
+  {
+    label: "Tài liệu",
+    types: ["DOCUMENT_UPLOADED", "DOCUMENT_UPDATED", "DOCUMENT_DOWNLOADED", "DOCUMENT_DELETED", "DOCUMENT_REPROCESSED"],
+  },
   {
     label: "Quyền tài liệu",
     types: ["DOCUMENT_PERMISSION_GRANTED", "DOCUMENT_PERMISSION_UPDATED", "DOCUMENT_PERMISSION_REVOKED"],

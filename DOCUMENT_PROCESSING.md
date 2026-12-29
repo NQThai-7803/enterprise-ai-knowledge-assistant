@@ -89,7 +89,8 @@ The intended lifecycle remains:
 UPLOADED -> PROCESSING -> READY
 PROCESSING -> FAILED
 PROCESSING -> UPLOADED        (retry, or its worker died)
-READY | FAILED -> UPLOADED    (reprocessing)
+READY | FAILED -> UPLOADED    (reprocessing; the API takes FAILED only)
+UPLOADED -> FAILED            (the API could not queue a reprocessing)
 UPLOADED | READY | FAILED -> ARCHIVED
 ```
 
@@ -244,7 +245,6 @@ TASK-014 persists chunk text and embeddings through the internal service. TASK-0
 
 ### Not implemented
 
-- Reprocess API.
 - PROCESSING watchdog or recovery scheduler.
 - Dead-letter queue.
 - OCR.

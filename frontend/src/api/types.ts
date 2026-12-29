@@ -117,6 +117,8 @@ export interface DocumentStatusResponse {
   /** BR-7 (#151): why a FAILED document failed; null otherwise, and for failures before it. */
   error_code?: string | null;
   updated_at: string;
+  /** The caller may call `documents.reprocess` now: the document is FAILED and theirs to manage. */
+  can_reprocess?: boolean;
 }
 
 export interface DocumentPermission {
