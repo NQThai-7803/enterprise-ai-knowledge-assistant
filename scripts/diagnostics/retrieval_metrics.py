@@ -8,6 +8,8 @@ For each item with required values, from the recorded top 20 (permission-filtere
 marked whether its version applies at the item's date):
 - gold rank: the rank of the first chunk of an item document, of a version that applies, that
   holds a required value (as the grader reads it);
+- value ranks: the same for each required value, and value_ranks_applied, counted after the
+  chunks of versions that do not apply are left out (scripts/eval/retrieval_scores.py);
 - whether every required value is in those 20 (only an item document's chunk counts: the
   grader wants an item document cited);
 - whether every required value reached the prompt as the run packed it ("as_run": the chunks it
@@ -83,6 +85,11 @@ def measure(item: Mapping[str, Any], trace: Mapping[str, Any],
         "gold_rank": next((c["rank"] for c, f in zip(applying, found, strict=True) if f), None),
         "value_ranks": {
             str(n): next((c["rank"] for c, f in zip(applying, found, strict=True) if v in f), None)
+            for n, v in enumerate(values)
+        },
+        # the rank among the chunks whose version applies: the order the prompt selection gets
+        "value_ranks_applied": {
+            str(n): next((i for i, f in enumerate(found, 1) if v in f), None)
             for n, v in enumerate(values)
         },
         "all_top20": {v for f in found for v in f} == set(values),

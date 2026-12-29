@@ -37,3 +37,19 @@ def test_a_pair_asked_from_two_accounts_gets_its_own_record(monkeypatch, tmp_pat
     monkeypatch.setattr(rm, "summarize", lambda rows: {})
     rm.main(["--set", "s.yaml", "--trace", "t.jsonl", "--out", str(tmp_path / "o.json")])
     assert got == {"X-2": records[1]}
+
+
+def test_ranks_before_and_after_the_version_filter(monkeypatch) -> None:
+    """A chunk of a version that does not apply takes a place before the filter only."""
+    monkeypatch.setattr(rm, "required_values", lambda item: ["a", "b", "c"])
+    monkeypatch.setattr(rm, "stated", lambda value, text, question: value in text)
+    top = [
+        {"rank": 1, "code": "A", "applies": False, "text": "a"},
+        {"rank": 2, "code": "B", "applies": True, "text": "x"},
+        {"rank": 3, "code": "A", "applies": True, "text": "a b"},
+    ]
+    item = {"id": "X-1", "question": "Hỏi?", "documents": ["A"]}
+    row = rm.measure(item, {"question": {"top": top}})
+    assert row["gold_rank"] == 3
+    assert row["value_ranks"] == {"0": 3, "1": 3, "2": None}
+    assert row["value_ranks_applied"] == {"0": 2, "1": 2, "2": None}
