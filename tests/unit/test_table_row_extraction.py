@@ -343,6 +343,22 @@ def test_document_control_and_version_history_rows_are_marked() -> None:
     assert [row.role for row in rows] == ["control"] * 3 + ["history"] + ["data"] * 3
 
 
+def test_a_table_on_a_rotated_page_keeps_its_rows() -> None:
+    def build(document: pymupdf.Document) -> None:
+        source = pymupdf.open()
+        upright = source.new_page(width=842, height=595)
+        upright.insert_text((50, 100), "11. Wide", fontname="hebo", fontsize=11)
+        _table(upright, 110, [120, 120, 220], [HEADER, *BODY])
+        page = document.new_page(width=595, height=842)
+        page.show_pdf_page(page.rect, source, 0, rotate=90)
+        page.set_rotation(90)
+        source.close()
+
+    rows = _pages(_pdf(build))[0].table_rows
+    assert [row.cells for row in rows] == [tuple(row) for row in BODY]
+    assert rows[0].text.startswith("11. Wide | Plan: Inpatient; ")
+
+
 def test_merged_cells_fill_down_and_are_written_once_across() -> None:
     def build(document: pymupdf.Document) -> None:
         page = document.new_page()
