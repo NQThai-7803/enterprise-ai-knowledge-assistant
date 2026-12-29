@@ -1,11 +1,6 @@
 
 # Implementation Tasks
 
-## Fixes before the demo of 2027-01-18 (DEC-068)
-
-- **PNG and JPEG on the upload page (DOC-01, F15):** code and tests done on `fix/upload-png-jpeg`, waiting for review.
-- **Delete hidden for Staff (F16):** NOT STARTED. Its branch starts after #201 is merged, which changes the same page.
-
 ## RAG evaluation (owner, 2026-12-28)
 
 One branch and one PR per stage, each approved by the owner before the next. No change to `app/`.
