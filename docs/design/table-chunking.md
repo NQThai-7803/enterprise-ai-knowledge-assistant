@@ -371,3 +371,83 @@ The owner approved adjustments 1-4 above on 2026-11-18. They are implemented und
 - **Exclude, measured in the same jobs:**
   - It removes every template chunk from the 5. There were 53 such hits on UAT and 15 on natural without it.
   - UAT gains Q027 and Q055 in both jobs. Nothing is lost.
+
+## Version 3 (2026-12-29): two-column tables, no rows from frames, notes and cut rows
+
+Same flag, still off. The page text, the chunker, the database and `app/retrieval` are not touched. The owner approved points 1-3 after a survey of corpus V3 (14 PDFs, 111 tables, 579 body rows): all its tables have ruling lines, so missing lines were not the cause. The 3-column rule left out 64 two-column tables, and the white page background joined tables with the page header.
+
+**What changed in `table_rows.py`:**
+
+1. A white fill with no stroke is not a table frame.
+2. A table has at least 2 columns and 2 rows (3 and 3 before).
+3. A column name may have 100 characters (60 before). A running header or footer is never a title.
+4. **A row cut by a page break gives no row.** Two signs: its frame passes the visible area by more than 4 points, or the next page starts with a rest whose label is empty or that has one filled cell. Its words stay in the page text.
+5. Three rules that points 1-3 need, found on corpus V2:
+   - drawings at the same place in the top or bottom 12% of at least 60% of the pages are a running header, not a table;
+   - one cell over 90% of the table's width is a note, not a row;
+   - a table of contents gives no rows.
+
+`TableRow.role` marks the rows of the document-control block (`control`) and of the version history (`history`). They are still returned; a measurement can leave them out. It is not stored in the database.
+
+**Rows before (`main`) and after**, GitHub Actions run 52568477989, PyMuPDF 1.28.2:
+
+| | V3 before | V3 after | V2 before | V2 after |
+|---|---|---|---|---|
+| Tables in the documents | 111 | 111 | 76 | 76 |
+| Tables with a right row | 40 | 110 | 19 | 76 |
+| Body rows in the documents | 579 | 579 | 358 | 358 |
+| Rows returned | 226 | 573 | 108 | 362 |
+| Right | 167 | 573 | 77 | 358 |
+| Wrong | 59 | **0** | 31 | **4** |
+
+- **How "right" is judged.** V3: every cell equals the row in the Markdown source of the PDF. V2 has no source: tables, rows and headers were counted by eye on the page images, and the cell text is what PyMuPDF reads in each cell. This count leaves out tables of contents, notes and the chart, so it is not the 77 tables and 380 rows above.
+- **Right rows lost to rule 4:** 4 on V3 (points 1-3 alone give 577 right and 8 wrong). 2 more rows are cut in the middle and were wrong before. So 6 of 579 rows are missing: ND-HR-003 and its v2.1 (version 1.0 of the history), ND-HR-006 (2), ND-ORG-001 (2).
+- **The 4 wrong rows on V2** are the organisation chart of ND-CORP-001 page 6, drawn as cells. `main` returns the same 4. No rule was added for it: V2 is the check of rules chosen on V3. That check is only partly independent, since rule 5 comes from V2.
+- **Column names:** 572 of 573 rows on V3. The history row of ND-HR-011 has none (its header is cut), so its role is `data`.
+- **Roles on V3:** 148 control, 19 history, 406 data.
+- **Flag off:** page text and the 166 text chunks of the 14 PDFs are byte for byte those of `main`. With the flag on, the text chunks are the same too.
+- **Time** for all 66 pages of V3: 1.1 s with the flag off, 7.3 s with it on.
+
+**Known limits:**
+
+- **The title is the nearest line above, not the heading.** 15 of the 116 table parts of V3 carry a line of body text, 5 of them the end of a sentence. The rule is that of version 2.
+- A word processor may split a row so that every cell goes on over the page. The rest then looks like a whole row and is returned.
+- The part of a table that has only one row on a page, without a header, gives no row.
+- Tables without ruling lines are not found. Neither corpus has one.
+
+### Plan for measuring retrieval (written before any run; not run)
+
+**Question:** do rows bring more of the required values into the prompt, without pushing out what is there today?
+
+**Crowding.** On V3 there are 573 row chunks beside 166 text chunks. Semantic and keyword search each cut their list at 40 candidates in SQL. `one_per_group` joins a text chunk with its rows only afterwards, so the rows of a few tables can fill the 40. A larger `HYBRID_CANDIDATE_MULTIPLIER` cannot solve this: semantic search is capped at 50 (`RETRIEVAL_MAX_TOP_K`).
+
+| Variant | How the candidates are cut |
+|---|---|
+| C0 | as now |
+| C1 | two lists, 40 text chunks and 40 rows, each with its own ranks, then fused. No text candidate of today can be lost. |
+| C2 | one hit per group (the best of a text chunk and its rows), then the best 40 groups |
+
+C1 and C2 are patches in the measuring script (as `scripts/diagnostics/ablation_patches.py`). `app/retrieval` changes only after a win and the owner's approval.
+
+**Configurations:**
+
+- Stage 1: R0 (no rows), R1 (all rows) with C0, C1 and C2.
+- Stage 2, with the best variant of stage 1: R2 (no control rows), R3 (no history rows), R4 (neither).
+
+**Sets:** `corpus_v3_dev` (80 items, 64 with required values, 19 of them on tables), `natural_dev_v1` (20, corpus V2) and the permission pairs of `rbac_dev_v1`. The 5 dev sets of plain text once, as a control. UAT is reported, not used to choose. No held-out set.
+
+**Counted per question:** the required values in the prompt (5 sources, 2 per document), their ranks, the text candidates of R0 that are lost, and permission leaks.
+
+**Rule:**
+
+1. A permission leak drops the configuration.
+2. On every dev set, no fewer questions with all required values in the prompt than R0, in both rounds.
+3. Then the most of the 19 table questions, then the most of all questions. On a tie, the fewest row chunks.
+4. A difference counts when both rounds show it (DEC-027). Chunk ids are fixed, so ties are ordered the same way in every load.
+5. If no configuration beats R0 on the table questions, the flag stays off and the work stops. A win allows a measurement with the LLM under DEC-026, not a change of the default.
+
+**Where, time and memory:** GitHub Actions with PostgreSQL and e5-small on the CPU; no LLM, no GPU, no stack.
+
+- 7 configurations in 2 rounds are 14 jobs.
+- Estimate: 5 to 8 minutes a job, about 20 minutes for both stages with the jobs of a stage in parallel. Basis: the retrieval gate of PR #198 on corpus V2 took under 4 minutes, 94 s of it for loading the corpus and asking (run 52467306012). V3 with rows has about five times as many chunks to embed.
+- Peak memory is not measured yet; each job will record it.
