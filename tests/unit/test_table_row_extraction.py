@@ -7,6 +7,7 @@ import pytest
 
 from app.core.config import Settings
 from app.document_processing.chunking.page_aware_chunker import PageAwareTokenChunker
+from app.document_processing.errors import PDFExtractionError, PDFExtractionFailureCode
 from app.document_processing.extraction_router import create_extraction_router
 from app.document_processing.extractors.pymupdf_extractor import (
     PyMuPDFTextExtractor,
@@ -206,10 +207,12 @@ def test_a_table_of_contents_gives_no_rows() -> None:
     assert _rows(_pdf(build)) == []
 
 
-def test_a_running_header_band_is_neither_a_table_nor_a_title() -> None:
+@pytest.mark.parametrize("rotated", [False, True])
+def test_a_running_header_band_is_neither_a_table_nor_a_title(rotated: bool) -> None:
     def build(document: pymupdf.Document) -> None:
+        source = pymupdf.open() if rotated else document
         for n in range(3):
-            page = document.new_page()
+            page = source.new_page()
             for x0, x1, text in ((60, 300, "MADE-UP LTD"), (300, 540, "STAFF PAPERS")):
                 page.draw_rect((x0, 25, x1, 46), color=None, fill=(0.1, 0.2, 0.4))
                 page.insert_text((x0 + 5, 40), text, fontname="hebo", fontsize=9)
@@ -218,6 +221,10 @@ def test_a_running_header_band_is_neither_a_table_nor_a_title() -> None:
                 page.draw_rect((x0, 46, x1, depth), color=None, fill=(0.1, 0.6, 0.5))
                 page.insert_text((x0 + 5, 60), text, fontname="hebo", fontsize=9)
             _table(page, depth + 15, [120, 120, 220], [HEADER, *BODY])
+        for n in range(3 if rotated else 0):  # the same pages, stored lying on their side
+            page = document.new_page(width=842, height=595)
+            page.show_pdf_page(page.rect, source, n, rotate=90)
+            page.set_rotation(90)
 
     for page in _pages(_pdf(build)):
         assert [row.cells for row in page.table_rows] == [tuple(row) for row in BODY]
@@ -368,6 +375,18 @@ def test_a_table_on_a_rotated_page_keeps_its_rows() -> None:
     rows = _pages(_pdf(build))[0].table_rows
     assert [row.cells for row in rows] == [tuple(row) for row in BODY]
     assert rows[0].text.startswith("11. Wide | Plan: Inpatient; ")
+
+
+def test_a_failure_in_the_table_search_is_a_page_extraction_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*args: object, **kwargs: object) -> None:
+        raise ValueError("no table finder")
+
+    monkeypatch.setattr(pymupdf.Page, "find_tables", broken)
+    with pytest.raises(PDFExtractionError) as error:
+        _pages(_pdf(_benefits_page))
+    assert error.value.code == PDFExtractionFailureCode.PDF_PAGE_EXTRACTION_FAILED
 
 
 def test_merged_cells_fill_down_and_are_written_once_across() -> None:
