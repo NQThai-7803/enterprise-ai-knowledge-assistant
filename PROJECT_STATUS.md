@@ -1,5 +1,11 @@
 # Project Status
 
+## The demo moves to 2027-01-18 (DEC-068) -- 2026-12-29
+
+- **Demo:** `eaka-pilot` still runs `100148f`. It may be updated until the end of 2027-01-14 and is frozen from 2027-01-15 through the demo.
+- **Next build, `demo-2026-12-30-r2`:** the tag `demo-2026-12-30` plus four fixes and #194. Two of the fixes, #200 and #201, wait for review; the other two have no PR yet. Nothing is tagged or built before all four are merged.
+- **Redis of `eaka-pilot` repaired on 2026-12-29:** it could not start, because its append-only file ended in 608 zero bytes. The backup came first, then `redis-check-aof --fix` removed those bytes and nothing else. Afterwards: six containers healthy, a login, a cited answer, and a test upload to `READY`, then deleted.
+
 ## RAG evaluation, stage 1: Recall@k and MRR -- 2026-12-28
 
 - **Done:** `scripts/eval/retrieval_scores.py` turns the ranks of `retrieval_metrics.py` into Recall@k and MRR with 95% bootstrap intervals. No LLM.

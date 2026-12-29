@@ -1825,6 +1825,8 @@ Each one can still be set to `false`.
 
 **Owner, 2026-12-25.** The demo stays as it is on the stack `eaka-pilot`, and `main` goes on with phase B.
 
+**The freeze of the demo is replaced by DEC-068 (2026-12-29):** the demo is on 2027-01-18, and the stack may be updated until the end of 2027-01-14.
+
 - **`main` is open again from 2026-12-25:** the code freeze on `main` ends. The freeze on the demo holds through 2026-12-30 (rehearsal 2026-12-28, defence 2026-12-30).
 - **The demo is pinned at the tag `demo-2026-12-30`,** on `100148f` (the merge of #173). The containers of `eaka-pilot` run `eaka-backend:demo-100148f` and `eaka-frontend:demo-100148f`, checked with `docker ps` on 2026-12-25; migration head `20261219_0018`. A fix for what blocks the defence branches from the tag, never from `main`.
 - **What phase B leaves alone:**
@@ -1859,3 +1861,20 @@ Each one can still be set to `false`.
 - **DEC-054 stands by its rule.** The 9B model's lead in false answers + wrong grows from 2 to 4, and it still loses on false refusals by 1.
 - **Not changed:** a set without the field is graded as before. That includes held-out v5 and v6, which were not opened; the test team reads the six yes/no items of v5 itself.
 - **From now on:** numbers graded with this rule are not compared with numbers graded before it. The report above gives both for the saved runs.
+
+## DEC-068 — The demo moves to 2027-01-18: updates allowed, frozen again from 2027-01-15 (2026-12-29)
+
+**Owner, 2026-12-29. Replaces the part of DEC-066 that freezes the demo. The rest of DEC-066 stands.**
+
+- **The demo is on 2027-01-18,** no longer on 2026-12-30.
+- **The demo stack `eaka-pilot` may be updated again,** until the end of 2027-01-14. From 2027-01-15 through the demo it is frozen.
+- **The next build is `demo-2026-12-30-r2`.** The branch `release/demo-2026-12-30-r2` starts from the tag `demo-2026-12-30`, never from `main`, and takes only:
+  - the four fixes: PNG and JPEG upload, Delete hidden for Staff, the CORS middleware order (#200), and a failed document processed again (#201);
+  - the version link that no longer reveals a hidden old version (#194).
+- **Order:** the branch and the tag are made only when all four fixes are merged, and the tag only when CI is green on the branch. The owner agrees before the stack is updated. The database is backed up first, and the images get new names.
+- **The way back stays:** the tag `demo-2026-12-30` and the `demo-*` images are neither removed nor overwritten. No `docker image prune`, `docker system prune`, `down -v` or volume removal.
+- **Unchanged from DEC-066:**
+  - held-out v5 and v6 are spent: not opened, not run again, not used to design;
+  - an answer-changing change sits behind a flag, default `false`, turned on only under DEC-026 and DEC-027;
+  - the laptop runs one stack at a time, and a dev stack or an eval starts only after the owner agrees;
+  - Ollama on the laptop, its models and its parameters do not change.
