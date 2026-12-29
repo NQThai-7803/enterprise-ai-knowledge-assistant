@@ -340,7 +340,8 @@ def page_table_rows(
             if body and not body[0].cut and _is_row_tail(body[0]):
                 starts_with_tail = carried.ends_whole
                 body = body[1:]
-        if not _is_contents(title, columns, body):
+        is_contents = _is_contents(title, columns, body)
+        if not is_contents:
             role = table_role(columns, [row.cells for row in body])
             whole = [row.cells for row in body if not row.cut]
             for row, text in zip(whole, render_rows(title, columns, whole), strict=True):
@@ -357,7 +358,8 @@ def page_table_rows(
         low = table.bbox[3] >= page.rect.height * CONTINUE_FROM
         context = None
         if low and not text_after:
-            context = TableContext(title, tuple(columns), bool(body) and not body[-1].cut)
+            ends_whole = bool(body) and not body[-1].cut and not is_contents
+            context = TableContext(title, tuple(columns), ends_whole)
     return units, context, starts_with_tail
 
 
