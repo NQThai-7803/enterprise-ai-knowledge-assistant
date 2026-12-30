@@ -444,7 +444,7 @@ C1 and C2 are patches in the measuring script (as `scripts/diagnostics/ablation_
 
 | | GitHub Actions | The owner's laptop |
 |---|---|---|
-| Sets | only those published in this repository: `natural_dev_v1` (20) and UAT (98 with gold pages) on corpus V2; the 5 dev sets of plain text (RBAC with its permission pairs, relevance, false refusal v1 and v2, compound) on their own documents | `corpus_v3_dev` (80 items, 64 with required values) on corpus V3 |
+| Sets | only those published in this repository: `natural_dev_v1` (20) and UAT (99 of 100 with gold pages) on corpus V2; the 5 dev sets of plain text (RBAC with its permission pairs, relevance, false refusal v1 and v2, compound) on their own documents | `corpus_v3_dev` (80 items, 64 with required values) on corpus V3 |
 | Runs | PostgreSQL and e5-small on the CPU | the same: a temporary PostgreSQL container and one Python process |
 | Not used | LLM, GPU | LLM, GPU, Ollama, the network, any existing stack or volume |
 | Results | job summary | `C:/dev/eaka-private` only; this repository gets counts and item ids |
@@ -455,17 +455,32 @@ C1 and C2 are patches in the measuring script (as `scripts/diagnostics/ablation_
 
 **Measured for each question:**
 
-1. All required values are in the prompt (5 sources, 2 per document). UAT has gold pages only, so there it is the gold page.
+1. All required values are in the prompt (5 sources, 2 per document). UAT has gold pages only, so there it is the gold page. 99 UAT questions have one: Q100 has no answer in the documents. The 98 of the older tables above is from before Q018 got its page (DEC-037).
 2. **The right row with its column names is in the prompt:** one source holds the label of the row and `column name: value` for every value asked. This is the gain that rows are for.
+   - A question with two or more gold rows counts only when all of them are there, each in a source of its own.
+   - A table without column names gives rows written `label: value`. Such a row counts, since its label names the value.
 3. For the same questions, how the row is there otherwise: as a plain line of a text chunk that also holds the header line; or not at all, while another row of the same table is.
 4. Ranks of the values, text candidates of R0 that are lost, permission leaks.
 
 **Which questions measure 2 counts.**
 
 - `corpus_v3_dev`: **18**. The set has 19 answerable table questions; the answer of one is in running text, not in a table. The 18 have 19 gold rows, taken from the section that the set names and checked against the Markdown sources. The list was fixed before any run and is private (sha256 `630ac7660bb4d97c...`). None of the 6 rows missing on V3 is among them.
-- `natural_dev_v1`: about 11 of 20 have a table row in their gold excerpt (first count). This list is committed with the script, before the run. It is reported beside the 18.
+  - All 19 have column names. None is of the `label: value` kind.
+  - One question has two gold rows. They are in two documents, so both can be in the prompt.
+- `natural_dev_v1`: **13** of 20, with 26 gold rows. The answer, or a point of it, is a row of the gold's source excerpt. The list is committed with the script, before the run. It is reported beside the 18 and does not decide.
+  - 6 of the 26 rows are of the `label: value` kind (ND-003 and ND-011).
+  - ND-008 is not in the list: its three divisions are in the organisation chart, which gives wrong rows.
 
-**R0 scores 0 on measure 2 by definition**, since it has no rows. So "it rises" alone would pass with one question. Proposed threshold, for the owner to set before the run: **at least 9 of the 18**.
+**The most that measure 2 can reach.** All rows of one table on one page share one text chunk, and `one_per_group` keeps one hit of it. A question whose gold rows share a text chunk can therefore never count.
+
+| Set | Questions | Can count | Cannot |
+|---|---|---|---|
+| `corpus_v3_dev` | 18 | **18** | none |
+| `natural_dev_v1` | 13 | 10 | ND-001 (6 rows), ND-003 (5) and ND-015 (5): each asks for a whole table |
+
+The script checks this again from the chunks it loads.
+
+**Threshold: at least 9 of the 18.** The owner set it on 2026-12-30, before any run, and it does not change afterwards. R0 has no rows, so it scores 0 on measure 2 by definition; without a threshold, one question would pass.
 
 **Rule:**
 
