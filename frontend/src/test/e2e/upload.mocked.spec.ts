@@ -5,23 +5,23 @@ const NOW = "2026-12-17T08:00:00Z";
 const document_ = {
   id: "doc-9", title: "Quy định công tác phí", description: null, document_code: null, document_version: null,
   effective_from: null, effective_to: null, lifecycle_status: "ACTIVE", supersedes_document_id: null,
-  original_filename: "cong-tac-phi.pdf", mime_type: "application/pdf", file_size: 8, status: "UPLOADED",
+  original_filename: "cong-tac-phi.png", mime_type: "image/png", file_size: 8, status: "UPLOADED",
   access_scope: "PRIVATE", department_id: null, uploaded_by: "manager-1", uploaded_by_me: true, created_at: NOW, updated_at: NOW,
 };
 
 /** Made in the page: sending 25 MB to it through setInputFiles takes most of the test's time. */
-const choosePdf = (page: Page, name: string, size: number) =>
-  page.getByLabel("Tệp PDF", { exact: true }).evaluate(
+const chooseFile = (page: Page, name: string, size: number, type = "application/pdf") =>
+  page.getByLabel("Tệp tài liệu", { exact: true }).evaluate(
     (input: HTMLInputElement, file) => {
       const chosen = new DataTransfer();
-      chosen.items.add(new File([new Uint8Array(file.size)], file.name, { type: "application/pdf" }));
+      chosen.items.add(new File([new Uint8Array(file.size)], file.name, { type: file.type }));
       input.files = chosen.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     },
-    { name, size },
+    { name, size, type },
   );
 
-test("a manager uploads a PDF and follows its processing; a file over the server's limit is never sent", async ({ page }) => {
+test("a manager uploads an image and follows its processing; a file over the server's limit is never sent", async ({ page }) => {
   await page.addInitScript(() => {
     sessionStorage.setItem("enterprise_ai_access_token", "test-access-token");
     sessionStorage.setItem("enterprise_ai_refresh_token", "test-refresh-token");
@@ -51,15 +51,18 @@ test("a manager uploads a PDF and follows its processing; a file over the server
   });
 
   await page.goto("/documents/upload");
-  await expect(page.getByText("Chỉ nhận PDF · tối đa 20 MB.")).toBeVisible();
-  await choosePdf(page, "lon.pdf", 20 * 1024 * 1024 + 1);
+  await expect(page.getByText("Chỉ nhận PDF, PNG, JPEG · tối đa 20 MB.")).toBeVisible();
+  await chooseFile(page, "hop-dong.docx", 8, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  await expect(page.getByText("Chỉ nhận PDF, PNG, JPEG.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Bỏ tệp đã chọn" }).click();
+  await chooseFile(page, "lon.pdf", 20 * 1024 * 1024 + 1);
   await expect(page.getByText("Tệp vượt giới hạn 20 MB. Hãy nén hoặc tách tệp rồi chọn lại.")).toBeVisible();
   await page.getByLabel("Tiêu đề").fill("Quy định công tác phí");
   await page.getByRole("button", { name: "Tải lên" }).click();
   expect(uploads).toBe(0);
 
   await page.getByRole("button", { name: "Bỏ tệp đã chọn" }).click();
-  await choosePdf(page, "cong-tac-phi.pdf", 8);
+  await chooseFile(page, "cong-tac-phi.png", 8, "image/png");
   await page.getByRole("button", { name: "Tải lên" }).click();
 
   await expect(page).toHaveURL(/\/documents\/doc-9$/);
