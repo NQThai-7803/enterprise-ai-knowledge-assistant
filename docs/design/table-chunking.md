@@ -514,13 +514,17 @@ The script reads the free memory before each load and each configuration, and st
 
 ### A second private set: `table_dev_v1` (2026-12-30, written before any run on it)
 
-15 questions about tables of corpus V3, `BANG-01` to `BANG-15`, from the owner. The set is outside this repository with its lock (sha256 `8336ddfa920356fd...`); this repository has its salted fingerprints only.
+15 questions about tables of corpus V3, `BANG-01` to `BANG-15`, from the owner. The set is outside this repository with its lock (sha256 `7054da3c16f3bf6a...`); this repository has its salted fingerprints only.
 
 - It is not part of the 18 questions, and the threshold of 9 does not count it. It is for the measurement with the LLM.
 - In the retrieval step it is reported beside `corpus_v3_dev` and drops or chooses nothing. The one exception is rule 1: a permission leak drops a configuration wherever it is found.
 - Compared by word 4-grams, no question repeats one of the held-out sets that have fingerprints (v1, v2, v3, v3.1) or of the dev sets. Held-out v5, v6 and v7 have none here, so they are not checked.
 
 **`BANG-11` to `BANG-15` need several parts.** No document states their result. It is computed from two or three rows of one table, or from one row and a rule below the table. `one_per_group` keeps one hit of a text chunk and its rows, so a row that wins can push out the other parts. These five are a group of their own in the report, against R0: how many parts of each question are in the prompt, and how many questions have all of them.
+
+Checked on the chunks, without any search: for each of the five, one text chunk holds every part, and the rows belong to that same chunk. So R0 has all parts when it brings that chunk, and a configuration with rows has at most one part when a row takes its place. The rule of `BANG-14` is in no row at all.
+
+**The other ten need one row each**, and each row matches one row chunk. For `BANG-04`, `BANG-05` and `BANG-06` the PDF breaks the cell over two lines, so the plain text never holds the value in one piece, and "all required values" is too low for R0 there. For these ten the report's table "Where the gold rows are" is the one to read. `corpus_v3_dev` does not have this problem: each of its 64 counted questions has every value whole in a text chunk of its documents.
 
 **Grading these five with the LLM.** Three counts, never added together:
 
