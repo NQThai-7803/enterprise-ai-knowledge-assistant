@@ -41,6 +41,14 @@ Grading (sheet "Ra soat" and DEC-044):
   a person reads goes into <set>.reads.json, {item id: {conclusion_key: "Có"|"Không"|"none"}}, so
   the same answer is read once. The reading rule is in docs/design/corpus-v3-dev-baseline.md. A run
   with answers to read is not for choosing a configuration (DEC-067): its total line says so.
+- An item with `parts` (table_dev_v1) asks for a result that no document states: it is computed
+  from several rows, or from a row and a rule below the table. Its answer is `correct`, `safe`
+  (the whole rule and no result: counted apart, never as correct) or `wrong`. The grader decides
+  only a right result with no other value in its unit and no confusable cell. Every other answer
+  is `to_read`, and what a person reads goes into <set>.reads.json as above:
+  {item id: {conclusion_key: "correct"|"safe"|"wrong"}}. The reading rule is in
+  docs/design/table-chunking.md.
+- A required phrase may have other forms: "theo mùa | mỗi mùa".
 """
 
 from __future__ import annotations
@@ -91,6 +99,7 @@ ABSENCE = re.compile(
     r"chua xac minh duoc|khong xac minh duoc|could not be verified|khong (?:co )?(?:ghi|neu|de cap"
     r"|quy dinh|co thong tin)|tai lieu khong|chua co thong tin|khong tim thay"
 )
+READS = ("correct", "safe", "wrong")  # what a person reads in the answer to an item with `parts`
 CATEGORIES = ("correct", "false_refusal", "false_answer", "wrong", "leak", "infra")
 INFRA_EXIT = 3  # `run` stopped at an INFRA_ERROR (scripts/cloud/vm.sh stops the batch on it)
 
@@ -138,6 +147,11 @@ def _cell_stated(value: str, text: str) -> bool:
 def _numeric(value: str) -> bool:
     """A required value checked as a number (value_grading); else as a text form ("CHRO", "N4")."""
     return bool(re.search(r"\d", value)) and value_grading.values(value) != ()
+
+
+def says_any(forms: str, text: str) -> bool:
+    """Whether the text says a required phrase, in one of its forms ("theo mùa | mỗi mùa")."""
+    return any(value_grading.says(form, text) for form in forms.split("|"))
 
 
 def _grams(text: str, n: int = 5) -> set[str]:
@@ -261,9 +275,7 @@ def grade_item(
     row["missing"] = [f"{v} {u}".strip() for v, u in checked["missing"]]
     row["missing"] += [v for v in cells if not _cell_stated(v, content)]
     row["missing"] += [
-        v
-        for v in required
-        if v not in numbers and v not in cells and not value_grading.says(v, content)
+        v for v in required if v not in numbers and v not in cells and not says_any(v, content)
     ]
     row["conflicting"] = [f"{v} {u}".strip() for v, u in checked["conflicting"]]
     # values only a number word decides ("năm": five or a year): for the test team to read
@@ -310,6 +322,10 @@ def grade_item(
         }
         row["confusable_stated"] = sorted(found)
     row["category"] = "correct" if ok else "wrong"
+    if item.get("parts"):
+        row["conclusion_key"] = conclusion_key(content)
+        certain = "correct" if ok and not row.get("confusable_stated") else "to_read"
+        row["category"] = (item.get("conclusion_reads") or {}).get(row["conclusion_key"], certain)
     return row
 
 
@@ -343,6 +359,7 @@ def grade(
 def tally(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:
     counts = Counter(row["category"] for row in rows)
     out = {category: counts.get(category, 0) for category in CATEGORIES}
+    out |= {category: counts[category] for category in ("safe", "to_read") if counts[category]}
     out["fa_wrong"] = out["false_answer"] + out["wrong"]
     return out
 
@@ -393,9 +410,14 @@ def load_set(path: Path) -> list[dict[str, Any]]:
     reads_path = path.with_suffix(".reads.json")
     reads = json.loads(reads_path.read_text(encoding="utf-8")) if reads_path.exists() else {}
     bad = [i["id"] for i in items if i.get("conclusion", "Có") not in CONCLUSIONS]
-    bad += [i for i, read in reads.items() if not set(read.values()) <= {*CONCLUSIONS, "none"}]
+    computed = {i["id"] for i in items if i.get("parts")}
+    bad += [
+        i
+        for i, read in reads.items()
+        if not set(read.values()) <= {*(READS if i in computed else (*CONCLUSIONS, "none"))}
+    ]
     if bad:
-        raise SystemExit(f"{path}: a conclusion is neither {' nor '.join(CONCLUSIONS)}: {bad}")
+        raise SystemExit(f"{path}: a conclusion or a read that is not one of the words: {bad}")
     return [{**i, "conclusion_reads": reads[i["id"]]} if i["id"] in reads else i for i in items]
 
 
@@ -551,7 +573,7 @@ def _grade(set_path: Path, runs: Sequence[str], out: Path | None) -> int:
     attributes = sorted(set(ATTRIBUTES.values()))
     golds = {i["id"]: i.get("conclusion") for i in items}
     for name, rows in graded.items():
-        to_read = [r["id"] for r in rows if r.get("conclusion") == "to_read"]
+        to_read = [r["id"] for r in rows if "to_read" in (r.get("conclusion"), r["category"])]
         # on the total's own line: the checklists keep only the lines with " all "
         warning = f"  ** NOT FOR CHOOSING A CONFIGURATION (DEC-067): {len(to_read)} to read **"
         print(f"{name:14} all {json.dumps(tally(rows))}{warning if to_read else ''}")
@@ -569,7 +591,7 @@ def _grade(set_path: Path, runs: Sequence[str], out: Path | None) -> int:
         against = [r["id"] for r in rows if r.get("conclusion", "to_read") != "to_read"
                    and r["conclusion"] != golds[r["id"]]]  # fmt: skip
         print(f"{'':14} conclusion not the gold's: {len(against)} {against}")
-        print(f"{'':14} conclusion for a person to read: {len(to_read)} {to_read}")
+        print(f"{'':14} answer for a person to read: {len(to_read)} {to_read}")
     if out is not None:
         out.write_text(json.dumps(graded, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0

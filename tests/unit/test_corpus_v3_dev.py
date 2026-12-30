@@ -360,3 +360,80 @@ def test_a_run_with_answers_to_read_is_not_for_choosing(
     reads = json.dumps({"DEV3-900": {key: "none"}})
     path.with_suffix(".reads.json").write_text(reads, encoding="utf-8")
     assert "NOT FOR CHOOSING" not in total_line()
+
+
+# --- answers computed from several parts of a document (table_dev_v1) ----------------------------
+
+COMPUTED = {"parts": [["30 phút"], ["mỗi trạm thêm 2 phút"]], "required": ["34 phút"]}
+
+
+@pytest.mark.parametrize(
+    ("answer", "category"),
+    [
+        ("Có 34 phút. [1]", "correct"),
+        # the steps hold other numbers, so the program does not decide
+        ("30 phút, thêm 2 phút cho mỗi trạm, vậy là 34 phút. [1]", "to_read"),
+        ("Có 30 phút, mỗi trạm thêm 2 phút. [1]", "to_read"),
+        ("Có 32 phút. [1]", "to_read"),
+    ],
+)
+def test_only_a_result_that_stands_alone_is_graded_without_a_person(
+    answer: str, category: str
+) -> None:
+    assert grade_item(item(**COMPUTED), result(answer))["category"] == category
+
+
+def test_a_computed_answer_that_names_a_confusable_cell_is_read() -> None:
+    wanted = item(parts=[["x"]], required=["0,2"], attributes=["table"], note="Ô dễ nhầm: 0,4")
+    assert grade_item(wanted, result("Hệ số 0,2. [1]"))["category"] == "correct"
+    assert grade_item(wanted, result("Hệ số 0,4 nhân nửa năm là 0,2. [1]"))["category"] == "to_read"
+
+
+def test_safe_is_counted_apart_from_correct_and_from_wrong() -> None:
+    answer = "Có 30 phút, mỗi trạm thêm 2 phút. [1]"
+    key = grade_item(item(**COMPUTED), result(answer))["conclusion_key"]
+    rows = [
+        grade_item(item(**COMPUTED, conclusion_reads={key: read}), result(answer))
+        for read in ("correct", "safe", "wrong")
+    ]
+    assert [row["category"] for row in rows] == ["correct", "safe", "wrong"]
+    counts = tally(rows)
+    assert (counts["correct"], counts["safe"], counts["wrong"], counts["fa_wrong"]) == (1, 1, 1, 1)
+    refused = grade_item(item(**COMPUTED), result("", status="NO_ANSWER", codes=()))
+    assert refused["category"] == "false_refusal"
+    assert "safe" not in tally([refused])  # the other sets keep their columns
+
+
+def test_a_run_with_computed_answers_to_read_is_not_for_choosing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(corpus_v3_dev, "_document_texts", dict)
+    monkeypatch.setattr(corpus_v3_dev, "_readable_texts", lambda _: {})
+    path = _saved_set(tmp_path, [item(**COMPUTED)])
+    run = tmp_path / "run.json"
+    answer = result("Có 32 phút. [1]")
+    run.write_text(json.dumps({"results": {"DEV3-900": answer}}), encoding="utf-8")
+    assert corpus_v3_dev._grade(path, [f"base={run}"], None) == 0
+    printed = capsys.readouterr().out
+    assert "NOT FOR CHOOSING A CONFIGURATION (DEC-067): 1 to read" in printed
+    key = grade_item(item(**COMPUTED), answer)["conclusion_key"]
+    for read, accepted in (("safe", True), ("wrong", True), ("Có", False)):
+        reads = json.dumps({"DEV3-900": {key: read}})
+        path.with_suffix(".reads.json").write_text(reads, encoding="utf-8")
+        if accepted:
+            assert corpus_v3_dev._grade(path, [f"base={run}"], None) == 0
+            assert "NOT FOR CHOOSING" not in capsys.readouterr().out
+        else:
+            with pytest.raises(SystemExit):
+                load_set(path)
+
+
+def test_a_required_phrase_may_have_other_forms() -> None:
+    from scripts.diagnostics.layer_analysis import stated
+
+    wanted = item(required=["theo mùa | mỗi mùa"])
+    for answer in ("Tổng kết theo mùa. [1]", "Mỗi mùa một lần. [1]"):
+        assert grade_item(wanted, result(answer))["category"] == "correct"
+        assert stated("theo mùa | mỗi mùa", answer)
+    row = grade_item(wanted, result("Mỗi năm một lần. [1]"))
+    assert row["category"] == "wrong" and row["missing"] == ["theo mùa | mỗi mùa"]

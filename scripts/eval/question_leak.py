@@ -6,10 +6,16 @@ usage (repo root, project venv):
   python scripts/eval/question_leak.py overlap
   python scripts/eval/question_leak.py scan <folder>   # an artifact about to be uploaded (DEC-039)
   python scripts/eval/question_leak.py add corpus_v3_dev <set.yaml>   # a set kept outside the repo
+  python scripts/eval/question_leak.py heldout <workbook.xlsx>   # run by the person who holds it
 
 `build` reads only the question of each dev and held-out item and writes
 scripts/eval/question_fingerprints.json: salted hashes, never question or gold text. `check` and
 `overlap` read only that file, so they need neither artifacts/ nor docs/eval/.
+
+`heldout` is for a held-out set that nobody on the development side may open. Its holder runs it on
+their own machine: it writes the fingerprints beside the workbook, compares them with every set
+here, and ends with the lines that may be sent. They name no held-out question. The fingerprints
+stay with the holder: the salt is public, so anyone who has them can test a guessed phrase.
 
 Exit codes: 0 clean, 1 match found, 2 no usable question source or a usage/git error.
 """
@@ -65,12 +71,13 @@ EXPECTED_COUNTS = {
     "heldout_v3_1": 17,
     "corpus_v3_dev": 80,
     "repro_hv4_dev": 11,
+    "table_dev_v1": 15,
 }
 # Sets whose text stays outside the public repository (corpus_v3_dev.py): `add` fingerprints
 # them from the private file, and `build`, which cannot read them, keeps their fingerprints.
 # repro_hv4_dev (2026-12-03) is in the repository but fingerprinted with `add` too, so adding it
 # did not need `build`, which reads the held-out files.
-PRIVATE_SOURCES = ("corpus_v3_dev", "repro_hv4_dev")
+PRIVATE_SOURCES = ("corpus_v3_dev", "repro_hv4_dev", "table_dev_v1")
 OVERLAP_LIMIT = 0.60
 # What `check` reads: the code and every Markdown file, but not the corpus documents, whose
 # sentences share words with the questions about them.
@@ -319,6 +326,57 @@ def source_overlap(
     return result
 
 
+def _heldout(workbook: Path) -> int:
+    """The sheet "Cau hoi" of the corpus v3 template; a row whose ID does not start with HO is an
+    example."""
+    if not workbook.is_file():
+        raise QuestionSourceError("the workbook is not there")
+    if ROOT in workbook.resolve().parents:
+        raise QuestionSourceError("move the workbook out of the repository first")
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts.eval import heldout_v3
+
+    try:
+        head, *rows = heldout_v3.read_sheet(workbook, "Cau hoi")
+        case_id, question = head.index("ID"), head.index("Câu hỏi")
+    except (StopIteration, ValueError) as exc:
+        raise QuestionSourceError(
+            'no sheet "Cau hoi" with the columns ID and Câu hỏi in row 1'
+        ) from exc
+    items = {
+        row[case_id]: fingerprint(row[question])
+        for row in rows
+        if len(row) > question and row[case_id].startswith("HO") and row[question].strip()
+    }
+    if not items:
+        raise QuestionSourceError("no question whose ID starts with HO")
+    sources = load_fingerprints()["sources"]
+    workbook.with_suffix(".fingerprints.json").write_text(
+        json.dumps({"gram_size": GRAM_SIZE, "count": len(items), "items": items}, indent=0) + "\n",
+        encoding="utf-8",
+    )
+    print(f"{len(items)} questions; fingerprints written beside the workbook")
+    lines, clean = [], True
+    for name, data in sources.items():
+        pairs = [
+            (len(set(left) & set(right)) / (len(set(left) | set(right)) or 1), left_id, right_id)
+            for left_id, left in items.items()
+            for right_id, right in data["items"].items()
+        ]
+        repeated = [pair for pair in pairs if pair[0] >= OVERLAP_LIMIT]
+        for value, left_id, right_id in repeated:
+            clean = False
+            print(f"  {left_id} {name} {right_id} {value:.3f}")
+        ids = ", ".join(sorted({right_id for _, _, right_id in repeated})) or "none"
+        lines.append(
+            f"{name}: largest overlap {max(pairs, default=(0.0,))[0]:.3f}, repeated: {ids}"
+        )
+    print("Send only the lines below; keep the workbook, the .json file and the lines above.")
+    print("\n".join(lines))
+    return 0 if clean else 1
+
+
 def _build(output: Path) -> int:
     import yaml
 
@@ -507,10 +565,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub.add_parser("scan", help="an artifact folder about to be uploaded").add_argument(
         "folder", type=Path
     )
+    sub.add_parser("heldout", help="for the holder of a held-out set").add_argument(
+        "workbook", type=Path
+    )
     args = parser.parse_args(argv)
     try:
         if args.mode == "build":
             return _build(args.output)
+        if args.mode == "heldout":
+            return _heldout(args.workbook)
         if args.mode == "scan":
             return _scan(args.folder)
         if args.mode == "add":

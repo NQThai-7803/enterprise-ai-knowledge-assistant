@@ -3,6 +3,7 @@ question counts only when all of its rows are in the prompt. No database, no emb
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import Counter
 from dataclasses import dataclass
@@ -498,3 +499,69 @@ def test_the_choice_is_printed(
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     with pytest.raises(SystemExit, match="GitHub Actions"):
         trr.main([str(part) for part in command])
+
+
+# --- table_dev_v1: reported, never used to choose ------------------------------------------------
+
+
+def test_the_table_set_is_reported_and_does_not_choose() -> None:
+    sets = {trr.PRIVATE: (5, 0), trr.TABLE: (9, 0), trr.TABLE_PARTS: (9, 0)}
+    worse = {trr.PRIVATE: (5, 9), trr.TABLE: (1, 9), trr.TABLE_PARTS: (0, 0)}
+    better = {trr.PRIVATE: (5, 9), trr.TABLE: (9, 9), trr.TABLE_PARTS: (9, 0)}
+    lost = rounds({"R0": sets, "R1-C0": worse, "R1-C1": worse})
+    assert trr.verdict(lost) == {"R1-C0": [], "R1-C1": []}
+    kept = rounds({"R0": sets, "R1-C0": worse, "R1-C1": better})
+    assert trr.choose([ACTIONS, kept]) == trr.choose([ACTIONS, lost])
+    text = trr.render(kept)
+    assert f"| {trr.TABLE_PARTS} | R1-C0 | 0 / 10 | 0 / 10 |" in text
+
+
+def test_every_part_must_be_in_the_prompt_and_each_in_one_chunk() -> None:
+    parts = (("Loại A", "30 phòng"), ("mỗi tầng thêm 2 phòng",))
+    item = trr.Item(trr.TABLE_PARTS, "x", "staff", "?", {"D": frozenset()}, parts, True)
+    table = ("D", (1,), "Loại A 30 phòng\nLoại B 40 phòng\nCứ mỗi tầng\nthêm 2 phòng")
+    row, other = ("D", (1,), "Loại: Loại A; Số: 30 phòng"), ("D", (1,), "Loại: Loại B; Số: 30")
+    assert trr.ranks_of(item, [table]) == [1, 1]
+    assert trr.ranks_of(item, [other, row]) == [2, None]  # the row took the place of its chunk
+
+
+def test_the_report_says_how_many_parts_of_each_question_are_there() -> None:
+    one = result({"R0": {trr.TABLE_PARTS: (1, 0)}, "R1-C1": {trr.TABLE_PARTS: (0, 0)}})
+    for config, held in (("R0", 2), ("R1-C1", 1)):
+        for answer in one["configs"][config]["items"].values():
+            answer["held"], answer["ranks"] = held, [1, 2]
+    text = trr.render([one, one])
+    assert f"| {trr.TABLE_PARTS}-0 | 2 / 2 | 1 / 2 |" in text
+
+
+def test_the_table_set_joins_the_private_run_under_its_lock(tmp_path: Path) -> None:
+    (tmp_path / "set.yaml").write_text("items: []", "utf-8")
+    (tmp_path / "rows.tsv").write_text("id\n", "utf-8")
+    asked = {"question": "?", "account": "staff", "as_of": "2026-12-15", "required": ["2 kg"]}
+    items = [
+        {"id": "T-1", "documents": ["ND-HR-003"], "row": ["Loại: x", "Mức: 2 kg"], **asked},
+        {"id": "T-2", "documents": ["ND-HR-004"], "parts": [["a", "b"], ["c"]], **asked},
+    ]
+    table = tmp_path / "table.yaml"
+    table.write_text(json.dumps({"items": items}), "utf-8")
+    lock = {"sha256": hashlib.sha256(table.read_bytes()).hexdigest()}
+    table.with_suffix(".lock").write_text(json.dumps(lock), "utf-8")
+    paths = (tmp_path / "set.yaml", tmp_path / "rows.tsv", table)
+    corpus = trr.corpus_v3(*paths)
+    assert [(i.set, i.id, i.facts, i.counted) for i in corpus.items] == [
+        (trr.TABLE, "T-1", (("2 kg",),), True),
+        (trr.TABLE_PARTS, "T-2", (("a", "b"), ("c",)), True),
+    ]
+    assert corpus.gold == [trr.GoldRow("T-1", "ND-HR-003", ("Loại: x", "Mức: 2 kg"))]
+    table.write_text(json.dumps({"items": items[:1]}), "utf-8")
+    with pytest.raises(SystemExit, match="does not match its lock"):
+        trr.corpus_v3(*paths)
+
+
+def test_the_table_set_comes_only_with_the_private_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    with pytest.raises(SystemExit, match="needs both"):
+        trr.main(["measure", "--round", "1", "--out", str(tmp_path / "out.json"),
+                  "--table-set", str(tmp_path / "table.yaml")])  # fmt: skip

@@ -217,3 +217,65 @@ def test_stale_held_out_v3_1_lock_fails(tmp_path: Path) -> None:
         leak.load_fingerprints(path, lock, expected, lock_v3_1=lock_v31)
     lock_v31.write_text(json.dumps({"sha256": "v31"}), encoding="utf-8")
     assert leak.load_fingerprints(path, lock, expected, lock_v3_1=lock_v31)
+
+
+# --- the person who holds a held-out set checks it on their own machine --------------------------
+
+
+@pytest.fixture
+def workbook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    from scripts.eval import heldout_v3
+
+    rows = [
+        ["ID", "Câu hỏi", "Nhóm"],
+        ["VD-01", "một hai ba bốn năm sáu bảy tám", ""],  # an example row
+        ["HO9-001", "Mot hai ba bon nam sau bay tam", ""],
+        ["HO9-002", "không giống câu nào ở đây cả", ""],
+    ]
+    monkeypatch.setattr(heldout_v3, "read_sheet", lambda path, name: rows)
+    monkeypatch.setattr(leak, "load_fingerprints", _payload)
+    path = tmp_path / "heldout_v9.xlsx"
+    path.write_bytes(b"")
+    return path
+
+
+def test_the_holder_of_a_held_out_set_gets_ids_and_a_file_without_text(
+    workbook: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert leak.main(["heldout", str(workbook)]) == 1
+    printed = capsys.readouterr().out
+    kept, _, to_send = printed.partition("Send only the lines below")
+    assert "2 questions" in kept and "HO9-001 dev D1 1.000" in kept
+    assert "dev: largest overlap 1.000, repeated: D1" in to_send
+    assert "heldout: largest overlap 0.000, repeated: none" in to_send
+    assert "HO9" not in to_send  # which held-out question it is stays with the holder
+    written = workbook.with_suffix(".fingerprints.json").read_text(encoding="utf-8")
+    assert json.loads(written)["items"].keys() == {"HO9-001", "HO9-002"}
+    for word in ("bon", "bốn", "khong", "không"):
+        assert word not in printed and word not in written
+
+
+def test_a_held_out_set_that_repeats_nothing_passes(
+    workbook: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(leak, "load_fingerprints", lambda: _payload(dev=HELDOUT))
+    assert leak.main(["heldout", str(workbook)]) == 0
+
+
+def test_a_held_out_workbook_stays_outside_the_repository(
+    workbook: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert leak.main(["heldout", str(tmp_path / "absent.xlsx")]) == 2
+    monkeypatch.setattr(leak, "ROOT", tmp_path)
+    assert leak.main(["heldout", str(workbook)]) == 2
+    assert not workbook.with_suffix(".fingerprints.json").exists()
+
+
+def test_a_workbook_without_its_questions_proves_nothing(
+    workbook: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.eval import heldout_v3
+
+    for rows in ([["ID", "Nhóm"], ["HO9-001", "A"]], [["ID", "Câu hỏi"], ["VD-01", "ví dụ"]]):
+        monkeypatch.setattr(heldout_v3, "read_sheet", lambda path, name, rows=rows: rows)
+        assert leak.main(["heldout", str(workbook)]) == 2
