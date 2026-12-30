@@ -3,6 +3,7 @@ question counts only when all of its rows are in the prompt. No database, no emb
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
@@ -13,6 +14,7 @@ import pytest
 from app.core.config import Settings
 from app.document_processing.chunking.factory import create_document_chunker
 from app.document_processing.extractors.pymupdf_extractor import create_pdf_text_extractor
+from app.embeddings.models import EmbeddingBatch, EmbeddingVector
 from scripts.eval import table_rows_retrieval as trr
 
 
@@ -91,12 +93,122 @@ def test_the_guards_let_a_private_set_through_elsewhere(
         trr.main([*private, "--out", str(tmp_path / "out.json")])
 
 
-def test_a_private_run_stops_when_memory_is_low(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_private_run_takes_only_the_fixed_list_of_gold_rows(
+    private: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    (tmp_path / "set.yaml").write_text("items: []", "utf-8")
+    (tmp_path / "rows.tsv").write_text("id\n", "utf-8")
+    with pytest.raises(SystemExit, match="not the list fixed before any run"):
+        trr.main([*private, "--out", str(tmp_path / "out.json")])
+
+
+# --- an interrupted run --------------------------------------------------------------------------
+
+
+class Bench:
+    """In place of the database: it answers every question, and breaks at one of them."""
+
+    def __init__(self, break_at: tuple[str, ...] = ()) -> None:
+        self.break_at, self.asked, self.rows = break_at, [], ""
+
+    async def load(self, corpus: trr.Corpus, rows: str) -> trr.Loaded:
+        self.rows = rows
+        return trr.Loaded(names={trr.fixed_id("c"): ("c", "c")})
+
+    async def ask(self, corpus: trr.Corpus, variant: str, loaded: trr.Loaded) -> dict:
+        now = (corpus.name, self.rows, variant)
+        if now == self.break_at:
+            raise KeyboardInterrupt
+        self.asked.append(now)
+        kept = "R0" if self.rows == "R0" else f"{self.rows}-{variant}"
+        return {item.id: {"set": item.set, "by": kept} for item in corpus.items}
+
+
+CORPORA = [
+    trr.Corpus(name, {}, (), (trr.Item(name, f"{name}-1", "staff", "?"),)) for name in ("a", "b")
+]
+STAGE_1 = trr.STAGE_1.split(",")
+
+
+@pytest.mark.anyio
+async def test_an_interrupted_run_goes_on_after_the_last_finished_configuration(
+    tmp_path: Path,
+) -> None:
+    whole, broken = tmp_path / "whole.json", tmp_path / "broken.json"
+    await trr.run(CORPORA, STAGE_1, whole, trr.open_result(whole, 1, "x"), Bench())
+    with pytest.raises(KeyboardInterrupt):
+        bench = Bench(break_at=("b", "R1", "C1"))
+        await trr.run(CORPORA, STAGE_1, broken, trr.open_result(broken, 1, "x"), bench)
+    assert json.loads(broken.read_text("utf-8"))["done"][-1] == "b R1-C0"
+
+    bench = Bench()
+    await trr.run(CORPORA, STAGE_1, broken, trr.open_result(broken, 1, "x"), bench)
+    assert bench.asked == [("b", "R1", "C1"), ("b", "R1", "C2")]
+    assert json.loads(broken.read_text("utf-8")) == json.loads(whole.read_text("utf-8"))
+
+
+@pytest.mark.anyio
+async def test_stage_2_goes_into_the_result_of_stage_1(tmp_path: Path) -> None:
+    path = tmp_path / "out.json"
+    await trr.run(CORPORA, STAGE_1, path, trr.open_result(path, 1, "x"), Bench())
+    bench, configs = Bench(), ["R0", "R1-C1", "R2-C1", "R3-C1"]
+    await trr.run(CORPORA, configs, path, trr.open_result(path, 1, "x"), bench)
+    assert bench.asked == [
+        ("a", "R2", "C1"),
+        ("a", "R3", "C1"),
+        ("b", "R2", "C1"),
+        ("b", "R3", "C1"),
+    ]
+    assert list(trr.open_result(path, 1, "x")["configs"]) == [*STAGE_1, "R2-C1", "R3-C1"]
+
+
+@pytest.mark.parametrize(("number", "inputs"), [(2, "x"), (1, "y")])
+def test_a_run_does_not_go_on_from_a_result_of_something_else(
+    tmp_path: Path, number: int, inputs: str
+) -> None:
+    path = tmp_path / "out.json"
+    trr.save(path, trr.open_result(path, 1, "x"))
+    with pytest.raises(SystemExit, match="another round, script or set"):
+        trr.open_result(path, number, inputs)
+
+
+@pytest.mark.anyio
+async def test_a_private_run_stops_when_memory_is_low_and_keeps_what_is_done(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     assert 0 < trr.free_gb() < 4096
-    monkeypatch.setattr(trr, "free_gb", lambda: 0.99)
-    with pytest.raises(SystemExit, match="memory"):
-        trr.stop_when_memory_is_low([trr.Item(trr.PRIVATE, "x", "staff", "?")])
-    trr.stop_when_memory_is_low([trr.Item(trr.NATURAL, "x", "staff", "?")])
+    corpus = trr.Corpus("p", {}, (), (trr.Item(trr.PRIVATE, "p-1", "staff", "?"),))
+    path, free = tmp_path / "out.json", iter([3.0, 3.0, 3.0, 0.99])
+    monkeypatch.setattr(trr, "free_gb", lambda: next(free))
+    with pytest.raises(SystemExit, match="memory"):  # before R0, its questions, R1 and R1-C0
+        await trr.run([corpus], STAGE_1, path, trr.open_result(path, 1, "x"), Bench())
+    assert json.loads(path.read_text("utf-8"))["done"] == ["p R0"]
+    monkeypatch.setattr(trr, "free_gb", lambda: 0.99)  # a public run does not ask
+    await trr.run(CORPORA, STAGE_1, path, trr.open_result(path, 1, "x"), Bench())
+
+
+def test_vectors_are_kept_for_the_next_run(tmp_path: Path) -> None:
+    class Provider:
+        model_name, calls = "m", 0
+
+        def embed_query(self, text: str) -> EmbeddingVector:
+            self.calls += 1
+            return EmbeddingVector((0.1, 1 / 3), 2, True, "m")
+
+        def embed_passages(self, texts: list[str]) -> EmbeddingBatch:
+            vectors = tuple(self.embed_query(text) for text in texts)
+            return EmbeddingBatch(vectors, len(vectors), 2, True, "m")
+
+    provider, path = Provider(), tmp_path / "vectors.json"
+    first = trr._Vectors(provider, path)
+    asked = (first.embed_passages(["a", "b", "a"]), first.embed_query("a"))
+    assert provider.calls == 3
+    first.keep()
+    again = trr._Vectors(provider, path)
+    assert (again.embed_passages(["a", "b", "a"]), again.embed_query("a")) == asked
+    assert provider.calls == 3
+    assert "a" not in json.loads(path.read_text("utf-8"))["passages"]  # by digest, not by text
 
 
 # --- the row list of natural_dev_v1 --------------------------------------------------------------
@@ -250,7 +362,12 @@ async def test_c2_keeps_the_best_hit_of_each_group_before_the_cut() -> None:
 # --- the rule ------------------------------------------------------------------------------------
 
 
-def result(measured: dict[str, dict[str, tuple[int, int]]], leaks: dict | None = None) -> dict:
+def result(
+    measured: dict[str, dict[str, tuple[int, int]]],
+    leaks: dict | None = None,
+    rows: dict[str, int] | None = None,
+    number: int = 1,
+) -> dict:
     """{config: {set: (questions with all values, questions with the right rows)}} of 10 each."""
     configs: dict = {}
     for config, sets in measured.items():
@@ -262,10 +379,14 @@ def result(measured: dict[str, dict[str, tuple[int, int]]], leaks: dict | None =
             for name, (values, right) in sets.items() for n in range(10)
         }  # fmt: skip
         next(iter(items.values()))["leaks"] = (leaks or {}).get(config, [])
-        configs[config] = {"chunks": 9, "rows": 5 * (config != "R0"), "items": items}
+        configs[config] = {"chunks": 9, "rows": (rows or {}).get(config, 5), "items": items}
     gold = {f"{name}-{n}": [[f"D/{n}#x", f"D/{n}", True]] for name in measured["R0"]
             for n in range(10)}  # fmt: skip
-    return {"gold": gold, "configs": configs}
+    return {"round": number, "gold": gold, "configs": configs}
+
+
+def rounds(measured: dict, second: dict | None = None, **kwargs: dict) -> list[dict]:
+    return [result(measured, **kwargs), result(second or measured, **kwargs, number=2)]
 
 
 def test_a_configuration_below_r0_on_one_set_in_one_round_is_dropped() -> None:
@@ -301,3 +422,79 @@ def test_the_report_names_no_question() -> None:
     text = trr.render([one, one])
     assert "| a | R1-C0 | 6 / 10 | 6 / 10 | 4 / 10 | 4 / 10 |" in text
     assert "gained a-5" in text
+
+
+# --- rule 4: which configuration, from the results of both places ---------------------------------
+
+ACTIONS = rounds({"R0": {"a": (5, 0), "uat": (5, 0)}, "R1-C0": {"a": (5, 9), "uat": (9, 0)},
+                  "R1-C1": {"a": (5, 0), "uat": (1, 0)}})  # fmt: skip
+
+
+def laptop(c0: tuple[int, int], c1: tuple[int, int], **kwargs: dict) -> list[dict]:
+    sets = {"R0": (5, 0), "R1-C0": c0, "R1-C1": c1}
+    return rounds({config: {trr.PRIVATE: counts} for config, counts in sets.items()}, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("private", "chosen"),
+    [
+        (laptop((9, 9), (5, 10)), ["R1-C1"]),  # the right rows come before the values
+        (laptop((6, 9), (5, 9)), ["R1-C0"]),  # a tie on the rows: the values
+        (laptop((6, 9), (6, 9), rows={"R1-C0": 5, "R1-C1": 4}), ["R1-C1"]),  # then fewer rows
+        (laptop((6, 9), (6, 9)), ["R1-C0", "R1-C1"]),  # the rule does not separate them
+        (laptop((9, 8), (5, 9)), ["R1-C1"]),  # under the threshold
+        (laptop((4, 10), (5, 9)), ["R1-C1"]),  # below R0
+        (laptop((9, 8), (4, 10)), []),  # none passes
+    ],
+)
+def test_rule_4(private: list[dict], chosen: list[str]) -> None:
+    assert trr.choose([ACTIONS, private]) == chosen
+
+
+def test_rule_4_takes_the_lower_round_and_the_drops_of_either_place() -> None:
+    private = [laptop((5, 10), (5, 9))[0], laptop((5, 9), (6, 9))[1]]
+    assert trr.choose([ACTIONS, private]) == ["R1-C0", "R1-C1"]  # 9 and 9, 5 and 5
+    dropped = rounds({"R0": {"a": (5, 0)}, "R1-C0": {"a": (5, 0)}, "R1-C1": {"a": (4, 0)}})
+    assert trr.choose([dropped, laptop((5, 9), (9, 10))]) == ["R1-C0"]
+    leak = rounds({c: {"a": (5, 0)} for c in ("R0", "R1-C0", "R1-C1")}, leaks={"R1-C1": ["D"]})
+    assert trr.choose([leak, laptop((5, 9), (9, 10))]) == ["R1-C0"]
+
+
+def test_a_configuration_measured_in_one_place_only_is_not_chosen() -> None:
+    both = {"R0": {trr.PRIVATE: (5, 0)}, "R1-C1": {trr.PRIVATE: (5, 9)}}
+    assert trr.choose([ACTIONS, rounds({**both, "R2-C1": {trr.PRIVATE: (9, 10)}})]) == ["R1-C1"]
+
+
+def test_nothing_is_chosen_without_the_private_set_or_with_one_round_twice() -> None:
+    with pytest.raises(SystemExit, match="corpus_v3_dev"):
+        trr.choose([ACTIONS])
+    with pytest.raises(SystemExit, match="round 1 and round 2"):
+        trr.choose([ACTIONS, laptop((5, 9), (5, 9))[:1] * 2])
+
+
+@pytest.mark.parametrize(
+    ("private", "says"),
+    [
+        (laptop((6, 9), (5, 9)), "Chosen: R1-C0."),
+        (laptop((6, 9), (6, 9)), "A tie the rule does not break: R1-C0, R1-C1. The owner decides."),
+        (laptop((9, 8), (4, 10)), "None passes: the flag stays off and the work stops."),
+    ],
+)
+def test_the_choice_is_printed(
+    private: list[dict], says: str, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    paths = []
+    for name, found in (("a1", ACTIONS[0]), ("a2", ACTIONS[1]), ("l1", private[0]),
+                        ("l2", private[1])):  # fmt: skip
+        paths.append(tmp_path / name)
+        paths[-1].write_text(json.dumps(found), "utf-8")
+    command = ["choose", "--actions", *paths[:2], "--laptop", *paths[2:]]
+    assert trr.main([str(part) for part in command]) == 0
+    printed = capsys.readouterr().out
+    assert says in printed
+    assert trr.PRIVATE + "-" not in printed  # counts only, no question
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    with pytest.raises(SystemExit, match="GitHub Actions"):
+        trr.main([str(part) for part in command])

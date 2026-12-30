@@ -9,8 +9,13 @@ usage:
       loads each corpus into an empty database (APP_ENV=test) and asks every question up to the
       point where the prompt would be built. Without --private-set: the sets of this repository.
       --configs starts with R0,R1: R1 tells where the gold rows are.
+      The result is written after each configuration. The same command goes on after the last one
+      written; with more --configs it adds them (stage 2). A run that was killed leaves documents
+      behind: give it a new empty database.
   report <round 1.json> <round 2.json>
-      sets each configuration beside R0 of its own round and applies the rule.
+      sets each configuration beside R0 of its own round and applies rules 1 to 3.
+  choose --actions <round 1.json> <round 2.json> --laptop <round 1.json> <round 2.json>
+      applies rules 4 and 5 to the results of both places.
 
 - A configuration is <rows>-<candidates>. Rows: R0 none, R1 all, R2 without the control block, R3
   without the version history, R4 without both. Candidates: C0 as the app does it, C1 one list of
@@ -21,7 +26,8 @@ usage:
 - Ids of documents and chunks are fixed, so equal scores are ordered the same way in every load
   (DEC-034). Every text is embedded once and its vector is used for all configurations of a run.
 - Results hold question ids, chunk names, ranks and counts: no question, answer or document text.
-- With a private set it stops when less than 1 GB of memory is free (the owner's laptop).
+- With a private set it stops when less than 1 GB of memory is free (the owner's laptop), and
+  keeps the vectors in vectors.json beside the result, for the other round and for stage 2.
 """
 
 from __future__ import annotations
@@ -68,6 +74,8 @@ PRIVATE = "corpus_v3_dev"
 REPORTED_ONLY = "uat"
 # Of the 18 questions of corpus_v3_dev. Set by the owner on 2026-12-30, before any run.
 THRESHOLD = 9
+# The 19 gold rows of those questions, fixed before any run (docs/design/table-chunking.md).
+GOLD_ROWS_SHA256 = "630ac7660bb4d97c6780e929e028d60a30dc97f4c8f0b30504d8b2cb347d27b0"
 FREE_GB = 1.0
 STAGE_1 = "R0,R1-C0,R1-C1,R1-C2"
 ROWS = {  # the roles whose rows are left out; None: the flag is off
@@ -88,9 +96,13 @@ ACCOUNTS = {
 }
 
 
-def guard_private(out: Path) -> None:
+def not_on_github() -> None:
     if "GITHUB_ACTIONS" in os.environ:
-        raise SystemExit("a private set must not run on GitHub Actions")
+        raise SystemExit("a private set must not be on GitHub Actions")
+
+
+def guard_private(out: Path) -> None:
+    not_on_github()
     folders = out.resolve().parents
     if ROOT in folders or any((folder / ".git").exists() for folder in folders):
         raise SystemExit(f"{out} is inside a repository: results of a private set stay outside")
@@ -142,8 +154,7 @@ class Place:
 def name_of(document: str, row: Row) -> tuple[str, str]:
     """The names of a row and of its group. By its text, not its number: the numbers move when
     the rows of a role are left out."""
-    digest = hashlib.sha256(row.text.encode("utf-8")).hexdigest()[:8]
-    name = f"{document}/{'-' if row.parent is None else row.parent}#{digest}"
+    name = f"{document}/{'-' if row.parent is None else row.parent}#{_digest(row.text)[:8]}"
     return name, name if row.parent is None else f"{document}/{row.parent}"
 
 
@@ -525,29 +536,55 @@ class _Prompt(BaseException):
 
 
 class _Vectors:
-    """An embedding provider that embeds each text once."""
+    """An embedding provider that embeds each text once. With a file it keeps the vectors, by the
+    digest of the text."""
 
-    def __init__(self, provider: Any) -> None:
-        self.provider, self.passages, self.queries = provider, {}, {}
+    def __init__(self, provider: Any, path: Path | None = None) -> None:
+        self.provider, self.path = provider, path
+        self.passages: dict[str, tuple[float, ...]] = {}
+        self.queries: dict[str, tuple[float, ...]] = {}
+        if path and path.exists():
+            kept = json.loads(path.read_text(encoding="utf-8"))
+            if kept["model"] != provider.model_name:
+                raise SystemExit(f"{path} has the vectors of another model")
+            self.passages, self.queries = (
+                {key: tuple(values) for key, values in kept[kind].items()}
+                for kind in ("passages", "queries")
+            )
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.provider, name)
 
+    def keep(self) -> None:
+        if self.path:
+            kept = {"passages": self.passages, "queries": self.queries}
+            save(self.path, {"model": self.provider.model_name, **kept})
+
+    def _vector(self, values: tuple[float, ...]) -> Any:
+        from app.embeddings.models import EmbeddingVector
+
+        return EmbeddingVector(values, len(values), True, self.provider.model_name)
+
     def embed_passages(self, texts: Sequence[str]) -> Any:
         from app.embeddings.models import EmbeddingBatch
 
-        new = [text for text in dict.fromkeys(texts) if text not in self.passages]
+        new = {_digest(text): text for text in texts if _digest(text) not in self.passages}
         if new:
-            vectors = self.provider.embed_passages(new).vectors
-            self.passages.update(zip(new, vectors, strict=True))
-        vectors = tuple(self.passages[text] for text in texts)
+            vectors = self.provider.embed_passages(list(new.values())).vectors
+            self.passages |= {k: v.values for k, v in zip(new, vectors, strict=True)}
+        vectors = tuple(self._vector(self.passages[_digest(text)]) for text in texts)
         one = vectors[0]
         return EmbeddingBatch(vectors, len(vectors), one.dimensions, one.normalized, one.model_name)
 
     def embed_query(self, text: str) -> Any:
-        if text not in self.queries:
-            self.queries[text] = self.provider.embed_query(text)
-        return self.queries[text]
+        key = _digest(text)
+        if key not in self.queries:
+            self.queries[key] = self.provider.embed_query(text).values
+        return self._vector(self.queries[key])
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 @dataclass
@@ -726,38 +763,78 @@ async def _ask(
     return answers
 
 
-async def measure(corpora: Sequence[Corpus], configs: Sequence[str]) -> dict[str, Any]:
-    """Needs the project's libraries, a migrated and empty PostgreSQL, and e5."""
-    from sqlalchemy import delete, func, select, text
+def save(path: Path, data: Mapping[str, Any]) -> None:
+    """In one step: a run that is killed while it writes leaves the file as it was."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_name(path.name + ".tmp")
+    draft.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")
+    draft.replace(path)
 
-    import app.services.grounded_answer_service as gas
-    from app.core.config import get_settings
-    from app.db.session import async_session_factory, dispose_database_engine
-    from app.embeddings.factory import create_embedding_provider
-    from app.models import Department, Document, DocumentPermission, User, UserRole
 
-    settings = get_settings()
-    async with async_session_factory() as session:
-        documents = await session.scalar(select(func.count()).select_from(Document))
-    if settings.app_env != "test" or documents:
-        raise SystemExit("measure loads documents: it needs APP_ENV=test and an empty database")
+def open_result(path: Path, number: int, inputs: str) -> dict[str, Any]:
+    """The result to go on with, or a new one."""
+    if not path.exists():
+        return {"round": number, "inputs": inputs, "done": [], "gold": {}, "configs": {}}
+    out = json.loads(path.read_text(encoding="utf-8"))
+    if (out["round"], out.get("inputs")) != (number, inputs):
+        raise SystemExit(f"{path} is of another round, script or set: give a new --out")
+    return out
 
-    def prompt(*, source_registry: Any, **_: Any) -> Any:
-        raise _Prompt(source_registry)
 
-    logging.disable(logging.WARNING)  # the searches log every query's timing as a warning
-    leave_out: list[str] = []
-    _patch_app(leave_out)
-    gas.build_simple_grounded_prompt = prompt
-    vectors = _Vectors(create_embedding_provider(settings))
-    out: dict[str, Any] = {"gold": {}, "configs": {}}
-    by_rows: dict[str, list[str]] = defaultdict(list)
-    for config in configs:
-        rows, _, variant = config.partition("-")
-        by_rows[rows].append(variant or "C0")
-
+async def run(
+    corpora: Sequence[Corpus], configs: Sequence[str], path: Path, out: dict[str, Any], bench: Any
+) -> None:
+    """Every configuration that `out` does not have yet; `out` is written after each."""
     for corpus in corpora:
-        users = {
+        by_rows: dict[str, list[str]] = defaultdict(list)
+        for config in configs:
+            if f"{corpus.name} {config}" not in out["done"]:
+                by_rows[config.partition("-")[0]].append(config)
+        for rows, left in by_rows.items():
+            stop_when_memory_is_low(corpus.items)
+            loaded = await bench.load(corpus, rows)
+            if rows == "R1":
+                for question, places in places_of(corpus.gold, loaded.rows, loaded.texts).items():
+                    out["gold"][question] = [[p.row, p.group, p.header] for p in places]
+            for config in left:
+                stop_when_memory_is_low(corpus.items)
+                answers = await bench.ask(corpus, config.partition("-")[2] or "C0", loaded)
+                if ROWS[rows] is None:
+                    # Without rows C1 and C2 must give what C0 gives: a check of the two patches.
+                    for variant in ("C1", "C2"):
+                        same = await bench.ask(corpus, variant, loaded)
+                        if moved := [q for q, answer in answers.items() if answer != same[q]]:
+                            raise SystemExit(f"{variant} is not C0 without rows: {moved}")
+                kept = out["configs"].setdefault(config, {"chunks": 0, "rows": 0, "items": {}})
+                kept["chunks"] += len(loaded.names)
+                kept["rows"] += sum(map(len, loaded.rows.values()))
+                kept["items"] |= answers
+                out["done"].append(f"{corpus.name} {config}")
+                save(path, out)
+
+
+class _Bench:
+    """The app's own pipeline and search on a PostgreSQL that holds nothing else."""
+
+    def __init__(self, settings: Any, vectors: _Vectors) -> None:
+        import app.services.grounded_answer_service as gas
+
+        def prompt(*, source_registry: Any, **_: Any) -> Any:
+            raise _Prompt(source_registry)
+
+        self.settings, self.vectors = settings, vectors
+        self.leave_out: list[str] = []
+        self.users: dict[str, Any] = {}
+        _patch_app(self.leave_out)
+        gas.build_simple_grounded_prompt = prompt
+
+    async def load(self, corpus: Corpus, rows: str) -> Loaded:
+        from app.db.session import async_session_factory
+        from app.models import Department, User, UserRole
+
+        started = perf_counter()
+        await self.clear()
+        self.users = {
             name: User(
                 id=fixed_id(f"{corpus.name}/{name}"),
                 email=f"{name}.{corpus.name}@example.test",
@@ -774,60 +851,99 @@ async def measure(corpora: Sequence[Corpus], configs: Sequence[str]) -> dict[str
                 name = f"{corpus.name}/{code}"
                 session.add(Department(id=fixed_id(name), code=name, name=name))
             await session.flush()
-            session.add_all(users.values())
+            session.add_all(self.users.values())
+            await session.commit()
+        self.leave_out[:] = ROWS[rows] or ()
+        flag = {"document_table_row_chunking_enabled": ROWS[rows] is not None}
+        with tempfile.TemporaryDirectory() as folder:
+            loaded = await _load(
+                corpus,
+                self.users,
+                self.settings.model_copy(update=flag),
+                self.vectors,
+                Path(folder),
+            )
+        self.vectors.keep()
+        print(f"{corpus.name} {rows}: loaded in {perf_counter() - started:.0f} s", flush=True)
+        return loaded
+
+    async def ask(self, corpus: Corpus, variant: str, loaded: Loaded) -> dict[str, Any]:
+        started = perf_counter()
+        rest = (self.users, variant, self.settings, self.vectors, loaded)
+        answers = await _ask(corpus, False, *rest)
+        if corpus.revoke:
+            await self._grants(corpus, give=False)
+            answers |= await _ask(corpus, True, *rest)
+            await self._grants(corpus, give=True)
+        self.vectors.keep()
+        print(f"  {variant}: asked in {perf_counter() - started:.0f} s", flush=True)
+        return answers
+
+    async def _grants(self, corpus: Corpus, *, give: bool) -> None:
+        """Takes back the grants that a set revokes, or gives them again."""
+        from sqlalchemy import delete
+
+        from app.db.session import async_session_factory
+        from app.models import DocumentPermission
+
+        async with async_session_factory() as session:
+            for key, account in corpus.revoke:
+                document_id, user_id = fixed_id(key), self.users[account].id
+                if give:
+                    session.add(
+                        DocumentPermission(
+                            document_id=document_id,
+                            user_id=user_id,
+                            created_by=self.users["admin"].id,
+                        )
+                    )
+                else:
+                    await session.execute(
+                        delete(DocumentPermission).where(
+                            DocumentPermission.document_id == document_id,
+                            DocumentPermission.user_id == user_id,
+                        )
+                    )
             await session.commit()
 
-        for rows, variants in by_rows.items():
-            stop_when_memory_is_low(corpus.items)
-            started = perf_counter()
-            leave_out[:] = ROWS[rows] or ()
-            flag = {"document_table_row_chunking_enabled": ROWS[rows] is not None}
-            with tempfile.TemporaryDirectory() as folder:
-                loaded = await _load(
-                    corpus, users, settings.model_copy(update=flag), vectors, Path(folder)
-                )
-            if rows == "R1":
-                for question, places in places_of(corpus.gold, loaded.rows, loaded.texts).items():
-                    out["gold"][question] = [[p.row, p.group, p.header] for p in places]
-            asked = perf_counter()
-            # Without rows C1 and C2 must give what C0 gives: a check of the two patches.
-            every = variants if ROWS[rows] is not None else ["C0", "C1", "C2"]
-            answers = {
-                v: await _ask(corpus, False, users, v, settings, vectors, loaded) for v in every
-            }
-            if corpus.revoke:
-                async with async_session_factory() as session:
-                    for key, account in corpus.revoke:
-                        await session.execute(
-                            delete(DocumentPermission).where(
-                                DocumentPermission.document_id == fixed_id(key),
-                                DocumentPermission.user_id == users[account].id,
-                            )
-                        )
-                    await session.commit()
-                for v in every:
-                    answers[v] |= await _ask(corpus, True, users, v, settings, vectors, loaded)
-            if ROWS[rows] is None:
-                for v in ("C1", "C2"):
-                    moved = [q for q, a in answers["C0"].items() if a != answers[v][q]]
-                    if moved:
-                        raise SystemExit(f"{v} is not C0 without rows: {', '.join(moved)}")
-            for v in variants:
-                name = rows if ROWS[rows] is None else f"{rows}-{v}"
-                config = out["configs"].setdefault(name, {"chunks": 0, "rows": 0, "items": {}})
-                config["chunks"] += len(loaded.names)
-                config["rows"] += sum(map(len, loaded.rows.values()))
-                config["items"] |= answers[v]
-            print(
-                f"{corpus.name} {rows}: loaded in {asked - started:.0f} s, "
-                f"asked in {perf_counter() - asked:.0f} s",
-                flush=True,
-            )
-            async with async_session_factory() as session:
-                await session.execute(text("TRUNCATE documents CASCADE"))
-                await session.commit()
-    await dispose_database_engine()
-    return out
+    async def clear(self) -> None:
+        from sqlalchemy import text
+
+        from app.db.session import async_session_factory
+
+        async with async_session_factory() as session:
+            await session.execute(text("TRUNCATE documents, users, departments CASCADE"))
+            await session.commit()
+
+
+async def measure(
+    corpora: Sequence[Corpus], configs: Sequence[str], path: Path, out: dict[str, Any]
+) -> None:
+    """Needs the project's libraries, a migrated and empty PostgreSQL, and e5."""
+    from sqlalchemy import func, select
+
+    from app.core.config import get_settings
+    from app.db.session import async_session_factory, dispose_database_engine
+    from app.embeddings.factory import create_embedding_provider
+    from app.models import Document, User
+
+    settings = get_settings()
+    async with async_session_factory() as session:
+        held = [
+            await session.scalar(select(func.count()).select_from(table))
+            for table in (Document, User)
+        ]
+    if settings.app_env != "test" or any(held):
+        raise SystemExit("measure loads documents: it needs APP_ENV=test and an empty database")
+    logging.disable(logging.WARNING)  # the searches log every query's timing as a warning
+    private = any(item.set == PRIVATE for corpus in corpora for item in corpus.items)
+    kept = path.with_name("vectors.json") if private else None
+    bench = _Bench(settings, _Vectors(create_embedding_provider(settings), kept))
+    try:
+        await run(corpora, configs, path, out, bench)
+    finally:
+        await bench.clear()
+        await dispose_database_engine()
 
 
 def _watch(layer: Any, seen: dict[UUID, set[UUID]]) -> None:
@@ -968,6 +1084,72 @@ def render(results: Sequence[Mapping[str, Any]]) -> str:
     return "\n".join([*lines, ""])
 
 
+def _standing(places: Sequence[Sequence[Mapping[str, Any]]]) -> dict[str, dict[str, Any]]:
+    """For rule 4, each configuration that every place has measured: why it is dropped, its right
+    rows on corpus_v3_dev and its questions with all values on the dev sets of all places (both of
+    its lower round), and its row chunks."""
+    for results in places:
+        if [result["round"] for result in results] != [1, 2]:
+            raise SystemExit("each place needs its round 1 and round 2, in this order")
+    if not any(PRIVATE in _sets(results[0]) for results in places):
+        raise SystemExit(f"the choice needs the results of {PRIVATE}")
+    dropped = [verdict(results) for results in places]
+    standing = {}
+    for config in dropped[0]:
+        if not all(config in reasons for reasons in dropped):
+            continue
+        right = values = 0
+        for results in places:
+            names = [name for name in _sets(results[0]) if name != REPORTED_ONLY]
+            counts = [{name: _count(result, config, name) for name in names} for result in results]
+            values += min(sum(len(reached) for reached, _ in c.values()) for c in counts)
+            if PRIVATE in names:
+                right += min(len(c[PRIVATE][1]) for c in counts)
+        standing[config] = {
+            "dropped": [reason for reasons in dropped for reason in reasons[config]],
+            "right": right,
+            "values": values,
+            "rows": sum(results[0]["configs"][config]["rows"] for results in places),
+        }
+    return standing
+
+
+def choose(places: Sequence[Sequence[Mapping[str, Any]]]) -> list[str]:
+    """Rule 4: the most right rows, then the most questions with all values, then the fewest row
+    chunks. Empty when none passes; more than one when the rule does not separate them."""
+    order = {
+        config: (-found["right"], -found["values"], found["rows"])
+        for config, found in _standing(places).items()
+        if not found["dropped"]
+    }
+    return [config for config in order if order[config] == min(order.values())]
+
+
+def render_choice(places: Sequence[Sequence[Mapping[str, Any]]]) -> str:
+    lines = [f"| Configuration | Right rows, {PRIVATE} | All values, dev sets | Row chunks | Rule |",
+             "|---|---|---|---|---|"]  # fmt: skip
+    for config, found in _standing(places).items():
+        why = "; ".join(["dropped", *found["dropped"]]) if found["dropped"] else "passes"
+        lines.append(
+            f"| {config} | {found['right']} | {found['values']} | {found['rows']} | {why} |"
+        )
+    best = choose(places)
+    if not best:
+        says = "None passes: the flag stays off and the work stops."
+    elif len(best) == 1:
+        says = f"Chosen: {best[0]}."
+    else:
+        says = f"A tie the rule does not break: {', '.join(best)}. The owner decides."
+    return "\n".join([*lines, "", says])
+
+
+def _results(paths: Iterable[Path]) -> list[dict[str, Any]]:
+    results = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    if any(PRIVATE in _sets(result) for result in results):
+        not_on_github()
+    return results
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     steps = parser.add_subparsers(dest="step", required=True)
@@ -979,25 +1161,34 @@ def main(argv: Sequence[str] | None = None) -> int:
     step.add_argument("--gold-rows", type=Path)
     step = steps.add_parser("report")
     step.add_argument("results", type=Path, nargs=2)
+    step = steps.add_parser("choose")
+    step.add_argument("--actions", type=Path, nargs=2, required=True)
+    step.add_argument("--laptop", type=Path, nargs=2, required=True)
     args = parser.parse_args(argv)
 
     if args.step == "report":
-        print(render([json.loads(path.read_text(encoding="utf-8")) for path in args.results]))
+        print(render(_results(args.results)))
         return 0
+    if args.step == "choose":
+        print(render_choice([_results(args.actions), _results(args.laptop)]))
+        return 0
+    inputs = hashlib.sha256(Path(__file__).read_bytes())
     if args.private_set or args.gold_rows:
         guard_private(args.out)
         if not (args.private_set and args.gold_rows):
             raise SystemExit("a private set needs both --private-set and --gold-rows")
+        inputs.update(args.private_set.read_bytes())
+        if hashlib.sha256(args.gold_rows.read_bytes()).hexdigest() != GOLD_ROWS_SHA256:
+            raise SystemExit("--gold-rows is not the list fixed before any run")
         corpora = [corpus_v3(args.private_set, args.gold_rows)]
     else:
         corpora = [corpus_v2(), *(corpus_of_text(name) for name in (RBAC, *PLAIN_TEXT))]
     configs = args.configs.split(",")
-    known = all(c.partition("-")[0] in ROWS for c in configs)
+    known = all(re.fullmatch("R[1-4]-C[012]", config) for config in configs[1:])
     if not known or not args.configs.startswith("R0,R1-"):
         raise SystemExit("--configs starts with R0,R1-C<n>; then R1 to R4 with -C0, -C1 or -C2")
-    result = {"round": args.round, **asyncio.run(measure(corpora, configs))}
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8", newline="\n")
+    out = open_result(args.out, args.round, inputs.hexdigest())
+    asyncio.run(measure(corpora, configs, args.out, out))
     return 0
 
 
