@@ -495,7 +495,7 @@ The script checks this again from the chunks it loads.
 
 Passing allows the measurement with the LLM under DEC-026 and DEC-027. It does not change the default. Chunk ids are fixed, so ties are ordered the same way in every load; the second round loads the corpus again and rebuilds the vector index.
 
-**Order.** Actions stage 1, then the laptop with both stages in one session (the script picks the variant by rule 4 from both results), then Actions stage 2.
+**Order.** Actions stage 1, then the laptop with both stages in one session (the script picks the variant by rule 4 from both results), then Actions stage 2. The laptop run starts only when the script and `table_dev_v1` (#208, then #209) are both in `main`, so that the script does not change between its rounds.
 
 **Time and memory on Actions:** 2 jobs for each stage, one per round, about 10 minutes a job. Basis: the retrieval gate of PR #198 loads corpus V2 and asks its questions in 3 to 6 minutes.
 
@@ -518,7 +518,7 @@ The script reads the free memory before each load and each configuration, and st
 
 - It is not part of the 18 questions, and the threshold of 9 does not count it. It is for the measurement with the LLM.
 - In the retrieval step it is reported beside `corpus_v3_dev` and drops or chooses nothing. The one exception is rule 1: a permission leak drops a configuration wherever it is found.
-- Compared by word 4-grams, no question repeats one of the held-out sets that have fingerprints (v1, v2, v3, v3.1) or of the dev sets. Held-out v5, v6 and v7 have none here, so they are not checked.
+- Compared by word 4-grams, no question repeats one of the held-out sets that have fingerprints (v1, v2, v3, v3.1) or of the dev sets. Held-out v5, v6 and v7 have none here, so they are not checked. The person who holds v7 compares it on their own machine with `question_leak.py heldout` and sends the result only.
 
 **`BANG-11` to `BANG-15` need several parts.** No document states their result. It is computed from two or three rows of one table, or from one row and a rule below the table. `one_per_group` keeps one hit of a text chunk and its rows, so a row that wins can push out the other parts. These five are a group of their own in the report, against R0: how many parts of each question are in the prompt, and how many questions have all of them.
 
@@ -526,7 +526,7 @@ Checked on the chunks, without any search: for each of the five, one text chunk 
 
 **The other ten need one row each**, and each row matches one row chunk. For `BANG-04`, `BANG-05` and `BANG-06` the PDF breaks the cell over two lines, so the plain text never holds the value in one piece, and "all required values" is too low for R0 there. For these ten the report's table "Where the gold rows are" is the one to read. `corpus_v3_dev` does not have this problem: each of its 64 counted questions has every value whole in a text chunk of its documents.
 
-**Grading these five with the LLM.** Three counts, never added together:
+**Grading these five with the LLM** (agreed by the owner on 2026-12-30, before any run; it does not change after a number is seen). Three counts, never added together:
 
 | Count | The answer |
 |---|---|
@@ -536,7 +536,7 @@ Checked on the chunks, without any search: for each of the five, one text chunk 
 
 - An answer that gives no result and not the whole rule, or a wrong rule, counts as `wrong`. This follows DEC-067, where an answer that concludes nothing is wrong.
 - A refusal is none of the three. It stays `false_refusal`, as in the other sets.
-- `safe` is not a correct answer and not a wrong one under DEC-026. It is reported next to them.
+- `safe` is reported apart. When a configuration is chosen under DEC-026 it is added neither to the correct answers nor to the wrong ones.
 - The grader decides alone only when the right result stands with no other value in its unit. A person reads every other answer, without seeing its configuration, and the same answer is read once. A run with answers left to read does not choose a configuration.
 
 The other ten are graded as `corpus_v3_dev` is. Four of them accept other wordings of a required phrase, fixed with the set.
