@@ -5,7 +5,7 @@ retrieval"), written before any run. This file does what they say and decides no
 
 usage:
   measure --round <1|2> --out <result.json> [--configs R0,R1-C0,R1-C1,R1-C2]
-          [--private-set <set.yaml> --gold-rows <rows.tsv>]
+          [--private-set <set.yaml> --gold-rows <rows.tsv> [--table-set <table_dev_v1.yaml>]]
       loads each corpus into an empty database (APP_ENV=test) and asks every question up to the
       point where the prompt would be built. Without --private-set: the sets of this repository.
       --configs starts with R0,R1: R1 tells where the gold rows are.
@@ -71,7 +71,9 @@ PLAIN_TEXT = ("answer_relevance_dev_v1", "false_refusal_dev_v1", "false_refusal_
               "compound_partial_dev_v1")  # fmt: skip
 PUBLIC = (NATURAL, "uat", RBAC, *PLAIN_TEXT)
 PRIVATE = "corpus_v3_dev"
-REPORTED_ONLY = "uat"
+TABLE = "table_dev_v1"  # private too
+TABLE_PARTS = f"{TABLE}, several parts"  # its questions that need more than one row or rule
+REPORTED_ONLY = ("uat", TABLE, TABLE_PARTS)  # a permission leak still drops a configuration
 # Of the 18 questions of corpus_v3_dev. Set by the owner on 2026-12-30, before any run.
 THRESHOLD = 9
 # The 19 gold rows of those questions, fixed before any run (docs/design/table-chunking.md).
@@ -187,10 +189,15 @@ def holds(row: str, cells: Iterable[str]) -> bool:
     return all(f"; {_plain(cell)}; " in text for cell in cells)
 
 
-def has_header(text: str, cells: Iterable[str]) -> bool:
-    """Whether a page text has the column names of these cells, across its line breaks."""
+def has_all(text: str, parts: Iterable[str]) -> bool:
+    """Whether a text has every part, across its line breaks."""
     packed = _plain(text).replace(" ", "")
-    return all(_plain(cell.partition(": ")[0]).replace(" ", "") in packed for cell in cells)
+    return all(_plain(part).replace(" ", "") in packed for part in parts)
+
+
+def has_header(text: str, cells: Iterable[str]) -> bool:
+    """Whether a page text has the column names of these cells."""
+    return has_all(text, (cell.partition(": ")[0] for cell in cells))
 
 
 def places_of(
@@ -329,7 +336,9 @@ class Item:
     account: str
     question: str
     documents: Mapping[str, frozenset[int]] = field(default_factory=dict)  # pages; empty: any
-    facts: tuple[tuple[str, ...], ...] = ()  # each with its other forms; none: the page is asked
+    # Each with its other forms, or for TABLE_PARTS the texts one chunk must hold; none: the page
+    # is asked.
+    facts: tuple[tuple[str, ...], ...] = ()
     counted: bool = False
     as_of: date | None = None
     after_revoking: bool = False
@@ -428,8 +437,8 @@ def corpus_of_text(name: str) -> Corpus:
     return Corpus(name, ACCOUNTS, documents, items, revoke=revoke)
 
 
-def corpus_v3(set_path: Path, rows_path: Path) -> Corpus:
-    """The private set, on the public corpus V3."""
+def corpus_v3(set_path: Path, rows_path: Path, table_path: Path | None = None) -> Corpus:
+    """The private sets, on the public corpus V3."""
     import yaml
 
     text = set_path.read_text(encoding="utf-8")  # first: nothing else is worth doing without it
@@ -437,6 +446,7 @@ def corpus_v3(set_path: Path, rows_path: Path) -> Corpus:
     from app.models.enums import DocumentLifecycleStatus
     from scripts.diagnostics.layer_analysis import required_values
     from scripts.eval import bootstrap_corpus_v3 as v3
+    from scripts.eval.corpus_v3_dev import load_set
 
     manifest = json.loads((v3.CORPUS / "manifest.json").read_text(encoding="utf-8"))["documents"]
     accounts = {"admin": ("ADMIN", None)}
@@ -467,17 +477,23 @@ def corpus_v3(set_path: Path, rows_path: Path) -> Corpus:
                 },
             )
         )  # fmt: skip
+    table = load_set(table_path) if table_path else []
+    asked = [(PRIVATE, i) for i in yaml.safe_load(text)["items"]]
+    asked += [(TABLE_PARTS if i.get("parts") else TABLE, i) for i in table]
     items = [
-        Item(PRIVATE, i["id"], i["account"], i["question"],
+        Item(name, i["id"], i["account"], i["question"],
              {code: frozenset() for code in i["documents"]},
-             tuple((value,) for value in required_values(i)), counted=bool(i.get("required")),
-             as_of=date.fromisoformat(str(i["as_of"])))
-        for i in yaml.safe_load(text)["items"]
+             tuple(map(tuple, i.get("parts") or ((value,) for value in required_values(i)))),
+             counted=bool(i.get("required")), as_of=date.fromisoformat(str(i["as_of"])))
+        for name, i in asked
     ]  # fmt: skip
     as_of = {item.id: item.as_of for item in items}
     gold = [
         replace(row, document=in_force(documents, row.document, as_of[row.question]))
-        for row in private_gold_rows(rows_path)
+        for row in [
+            *private_gold_rows(rows_path),
+            *(GoldRow(i["id"], i["documents"][0], tuple(i["row"])) for i in table if "row" in i),
+        ]
     ]
     return Corpus("corpus-v3", accounts, documents, items, gold)
 
@@ -508,7 +524,9 @@ def facts_in(item: Item, code: str, pages: Iterable[int], text: str) -> list[boo
         return [False] * max(1, len(item.facts))
     if not item.facts:
         return [True]
-    if item.set == PRIVATE:  # as the grader of that set reads a value
+    if item.set == TABLE_PARTS:
+        return [has_all(text, parts) for parts in item.facts]
+    if item.set in (PRIVATE, TABLE):  # as the grader of that set reads a value
         return [stated(value, text, item.question) for (value,) in item.facts]
     folded = _fold(text)
     return [any(_says(form, folded) for form in forms) for forms in item.facts]
@@ -748,6 +766,7 @@ async def _ask(
                 "set": item.set,
                 "counted": item.counted,
                 "reached": item.counted and None not in in_prompt,
+                "held": sum(rank is not None for rank in in_prompt),
                 "ranks": in_order if item.counted else [],
                 "sources": dict(loaded.names[source.chunk_id] for source in sources),
                 "text": sorted(name for name, group in names if name == group),
@@ -986,7 +1005,7 @@ def verdict(results: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
             for name in _sets(result):
                 before, _ = _count(result, "R0", name)
                 now, right = _count(result, config, name)
-                if name != REPORTED_ONLY and len(now) < len(before):
+                if name not in REPORTED_ONLY and len(now) < len(before):
                     reasons.append(
                         f"below R0 on {name} (round {number}: {len(now)}, R0 {len(before)})"
                     )
@@ -1023,6 +1042,15 @@ def render(results: Sequence[Mapping[str, Any]]) -> str:
                     lines.append(
                         f"- {name}, {config}, round {number}: gained {gained}; lost {lost}"
                     )
+    if TABLE_PARTS in names:
+        lines += ["", "**Parts of the answer in the prompt**, lower round", ""]
+        lines += [f"| Question | {' | '.join(first['configs'])} |"]
+        lines += ["|---" * (len(first["configs"]) + 1) + "|"]
+        for q, a in first["configs"]["R0"]["items"].items():
+            if a["set"] == TABLE_PARTS:
+                held = [min(r["configs"][c]["items"][q].get("held", 0) for r in results)
+                        for c in first["configs"]]  # fmt: skip
+                lines.append(f"| {q} | {' | '.join(f'{n} / {len(a["ranks"])}' for n in held)} |")
     lines += ["", "**Where the gold rows are**, round 1", ""]
     lines += ["| Set | Configuration | " + " | ".join(STATES) + " |", "|---" * 7 + "|"]
     for name in names:
@@ -1100,7 +1128,7 @@ def _standing(places: Sequence[Sequence[Mapping[str, Any]]]) -> dict[str, dict[s
             continue
         right = values = 0
         for results in places:
-            names = [name for name in _sets(results[0]) if name != REPORTED_ONLY]
+            names = [name for name in _sets(results[0]) if name not in REPORTED_ONLY]
             counts = [{name: _count(result, config, name) for name in names} for result in results]
             values += min(sum(len(reached) for reached, _ in c.values()) for c in counts)
             if PRIVATE in names:
@@ -1161,6 +1189,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     step.add_argument("--configs", default=STAGE_1)
     step.add_argument("--private-set", type=Path)
     step.add_argument("--gold-rows", type=Path)
+    step.add_argument("--table-set", type=Path, help="reported beside the private set")
     step = steps.add_parser("report")
     step.add_argument("results", type=Path, nargs=2)
     step = steps.add_parser("choose")
@@ -1175,14 +1204,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(render_choice([_results(args.actions), _results(args.laptop)]))
         return 0
     inputs = hashlib.sha256(Path(__file__).read_bytes())
-    if args.private_set or args.gold_rows:
+    if args.private_set or args.gold_rows or args.table_set:
         guard_private(args.out)
         if not (args.private_set and args.gold_rows):
             raise SystemExit("a private set needs both --private-set and --gold-rows")
         inputs.update(args.private_set.read_bytes())
         if hashlib.sha256(args.gold_rows.read_bytes()).hexdigest() != GOLD_ROWS_SHA256:
             raise SystemExit("--gold-rows is not the list fixed before any run")
-        corpora = [corpus_v3(args.private_set, args.gold_rows)]
+        if args.table_set:
+            inputs.update(args.table_set.read_bytes())
+        corpora = [corpus_v3(args.private_set, args.gold_rows, args.table_set)]
     else:
         corpora = [corpus_v2(), *(corpus_of_text(name) for name in (RBAC, *PLAIN_TEXT))]
     configs = args.configs.split(",")

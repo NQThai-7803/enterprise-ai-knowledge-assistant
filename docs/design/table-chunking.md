@@ -444,7 +444,7 @@ C1 and C2 are patches in the measuring script (as `scripts/diagnostics/ablation_
 
 | | GitHub Actions | The owner's laptop |
 |---|---|---|
-| Sets | only those published in this repository: `natural_dev_v1` (20) and UAT (99 of 100 with gold pages) on corpus V2; the 5 dev sets of plain text (RBAC with its permission pairs, relevance, false refusal v1 and v2, compound) on their own documents | `corpus_v3_dev` (80 items, 64 with required values) on corpus V3 |
+| Sets | only those published in this repository: `natural_dev_v1` (20) and UAT (99 of 100 with gold pages) on corpus V2; the 5 dev sets of plain text (RBAC with its permission pairs, relevance, false refusal v1 and v2, compound) on their own documents | `corpus_v3_dev` (80 items, 64 with required values) on corpus V3; `table_dev_v1` (15) beside it, reported only |
 | Runs | PostgreSQL and e5-small on the CPU | the same: a temporary PostgreSQL container and one Python process |
 | Not used | LLM, GPU | LLM, GPU, Ollama, the network, any existing stack or volume |
 | Results | job summary | `C:/dev/eaka-private` only; this repository gets counts and item ids |
@@ -511,6 +511,31 @@ Passing allows the measurement with the LLM under DEC-026 and DEC-027. It does n
 | **Free before the start** | **at least 2.5 GB** | 1.5 GB, and 1 GB that must stay free |
 
 The script reads the free memory before each load and each configuration, and stops below 1 GB. It writes the result after each configuration, and the same command continues after the last one written. It refuses a result of another round, script or set. A run that was killed needs a new empty database.
+
+### A second private set: `table_dev_v1` (2026-12-30, written before any run on it)
+
+15 questions about tables of corpus V3, `BANG-01` to `BANG-15`, from the owner. The set is outside this repository with its lock (sha256 `8336ddfa920356fd...`); this repository has its salted fingerprints only.
+
+- It is not part of the 18 questions, and the threshold of 9 does not count it. It is for the measurement with the LLM.
+- In the retrieval step it is reported beside `corpus_v3_dev` and drops or chooses nothing. The one exception is rule 1: a permission leak drops a configuration wherever it is found.
+- Compared by word 4-grams, no question repeats one of the held-out sets that have fingerprints (v1, v2, v3, v3.1) or of the dev sets. Held-out v5, v6 and v7 have none here, so they are not checked.
+
+**`BANG-11` to `BANG-15` need several parts.** No document states their result. It is computed from two or three rows of one table, or from one row and a rule below the table. `one_per_group` keeps one hit of a text chunk and its rows, so a row that wins can push out the other parts. These five are a group of their own in the report, against R0: how many parts of each question are in the prompt, and how many questions have all of them.
+
+**Grading these five with the LLM.** Three counts, never added together:
+
+| Count | The answer |
+|---|---|
+| `correct` | gives the right result; for a range, both ends |
+| `safe` | gives the whole rule rightly, and no result for the case asked. A worked example of the document about another case is not a result |
+| `wrong` | gives a wrong result, also beside a right rule or a right result |
+
+- An answer that gives no result and not the whole rule, or a wrong rule, counts as `wrong`. This follows DEC-067, where an answer that concludes nothing is wrong.
+- A refusal is none of the three. It stays `false_refusal`, as in the other sets.
+- `safe` is not a correct answer and not a wrong one under DEC-026. It is reported next to them.
+- The grader decides alone only when the right result stands with no other value in its unit. A person reads every other answer, without seeing its configuration, and the same answer is read once. A run with answers left to read does not choose a configuration.
+
+The other ten are graded as `corpus_v3_dev` is. Four of them accept other wordings of a required phrase, fixed with the set.
 
 ### Result of stage 1 on GitHub Actions (2026-12-30)
 

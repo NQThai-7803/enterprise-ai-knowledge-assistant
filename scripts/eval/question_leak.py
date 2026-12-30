@@ -65,12 +65,13 @@ EXPECTED_COUNTS = {
     "heldout_v3_1": 17,
     "corpus_v3_dev": 80,
     "repro_hv4_dev": 11,
+    "table_dev_v1": 15,
 }
 # Sets whose text stays outside the public repository (corpus_v3_dev.py): `add` fingerprints
 # them from the private file, and `build`, which cannot read them, keeps their fingerprints.
 # repro_hv4_dev (2026-12-03) is in the repository but fingerprinted with `add` too, so adding it
 # did not need `build`, which reads the held-out files.
-PRIVATE_SOURCES = ("corpus_v3_dev", "repro_hv4_dev")
+PRIVATE_SOURCES = ("corpus_v3_dev", "repro_hv4_dev", "table_dev_v1")
 OVERLAP_LIMIT = 0.60
 # What `check` reads: the code and every Markdown file, but not the corpus documents, whose
 # sentences share words with the questions about them.

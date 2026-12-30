@@ -59,7 +59,7 @@ def stated(value: str, text: str, question: str = "") -> bool:
         return cv3._cell_stated(value, text)
     if cv3._numeric(value):
         return not value_grading.check(text, [value], question=question)["missing"]
-    return value_grading.says(value, text)
+    return cv3.says_any(value, text)
 
 
 def required_values(item: Mapping[str, Any]) -> list[str]:
