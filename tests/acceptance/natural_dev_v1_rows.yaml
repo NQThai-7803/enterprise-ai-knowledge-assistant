@@ -1,0 +1,37 @@
+# The table rows of corpus V2 that hold the answer, or a point of it, of natural_dev_v1: 13 of its
+# 20 questions, 26 rows. Written from the locked gold (its source excerpts) and the rows that the
+# extractor returns, before any retrieval run with rows (docs/design/table-chunking.md).
+# scripts/eval/table_rows_retrieval.py counts a question when every one of its rows is in the
+# prompt. ND-001, ND-003 and ND-015 ask for a whole table: its rows share one text chunk, of which
+# retrieval keeps one hit, so they can never count.
+# `cells` are parts of the row as it is written: "column name: value", or "label: value" for a
+# table without column names (ND-003, ND-011).
+# Not here: ND-008, whose answer is in the organisation chart (its rows are wrong).
+version: natural_dev_v1_rows
+rows:
+  - {id: ND-001, document: ND-HR-004, page: 5, cells: ["Dịp: Tết Dương lịch", "Số ngày theo Bộ luật Lao động 2019: 01 ngày"]}
+  - {id: ND-001, document: ND-HR-004, page: 5, cells: ["Dịp: Tết Âm lịch", "Số ngày theo Bộ luật Lao động 2019: 05 ngày"]}
+  - {id: ND-001, document: ND-HR-004, page: 5, cells: ["Dịp: Ngày Chiến thắng 30/4", "Số ngày theo Bộ luật Lao động 2019: 01 ngày"]}
+  - {id: ND-001, document: ND-HR-004, page: 5, cells: ["Dịp: Ngày Quốc tế Lao động 01/5", "Số ngày theo Bộ luật Lao động 2019: 01 ngày"]}
+  - {id: ND-001, document: ND-HR-004, page: 5, cells: ["Dịp: Quốc khánh", "Số ngày theo Bộ luật Lao động 2019: 02 ngày"]}
+  - {id: ND-001, document: ND-HR-004, page: 5, cells: ["Dịp: Giỗ Tổ Hùng Vương", "Số ngày theo Bộ luật Lao động 2019: 01 ngày"]}
+  - {id: ND-002, document: ND-HR-005, page: 9, cells: ["Chương trình: Employee Referral Bonus", "Mức mô phỏng: 3 - 15 triệu đồng"]}
+  - {id: ND-003, document: ND-CORP-001, page: 4, cells: ["01: TIN CẬY"]}
+  - {id: ND-003, document: ND-CORP-001, page: 4, cells: ["02: LẤY KHÁCH HÀNG LÀM TRUNG TÂM"]}
+  - {id: ND-003, document: ND-CORP-001, page: 4, cells: ["03: CHẤT LƯỢNG KỸ THUẬT"]}
+  - {id: ND-003, document: ND-CORP-001, page: 4, cells: ["04: HỢP TÁC CÓ TRÁCH NHIỆM"]}
+  - {id: ND-003, document: ND-CORP-001, page: 4, cells: ["05: HỌC HỎI LIÊN TỤC"]}
+  - {id: ND-004, document: ND-HR-004, page: 6, cells: ["Trường hợp: Kết hôn", "Thời gian mô phỏng theo luật: 03 ngày"]}
+  - {id: ND-005, document: ND-HR-002, page: 15, cells: ["Nhóm: Nhẹ", "Hướng xử lý tham chiếu: Nhắc nhở, hướng dẫn, bổ sung hồ sơ; xem xét kỷ luật nếu có căn cứ và tái diễn"]}
+  - {id: ND-007, document: ND-HR-002, page: 15, cells: ["Nhóm: Nặng", "Hướng xử lý tham chiếu: Khoanh vùng rủi ro, thu hồi quyền; xem xét hình thức kỷ luật phù hợp sau quy trình"]}
+  - {id: ND-009, document: ND-HR-002, page: 15, cells: ["Nhóm: Trung bình", "Hướng xử lý tham chiếu: Xác minh, coaching/đào tạo; có thể xem xét khiển trách tùy lỗi và tình tiết"]}
+  - {id: ND-011, document: ND-CORP-001, page: 9, cells: ["Tuân thủ và tố giác nội bộ: compliance@novadigital.example"]}
+  - {id: ND-013, document: ND-HR-006, page: 9, cells: ["Sự kiện: Sinh con / nhận con nuôi hợp pháp", "Mức hỗ trợ mô phỏng: 2.000.000 đ/lần"]}
+  - {id: ND-015, document: ND-HR-005, page: 12, cells: ["Bước: 1. Gửi yêu cầu", "Mô tả: Nhân viên tạo ticket HRM, nêu kỳ lương, khoản sai lệch và tài liệu hỗ trợ."]}
+  - {id: ND-015, document: ND-HR-005, page: 12, cells: ["Bước: 2. Xác minh"]}
+  - {id: ND-015, document: ND-HR-005, page: 12, cells: ["Bước: 3. Phản hồi"]}
+  - {id: ND-015, document: ND-HR-005, page: 12, cells: ["Bước: 4. Điều chỉnh"]}
+  - {id: ND-015, document: ND-HR-005, page: 12, cells: ["Bước: 5. Escalation"]}
+  - {id: ND-016, document: ND-HR-005, page: 9, cells: ["Xếp hạng mô phỏng: Exceptional", "Hệ số thưởng mục tiêu: 1,5 - 2,0 tháng Base Salary"]}
+  - {id: ND-017, document: ND-HR-006, page: 13, cells: ["Vai trò: HR Benefits", "Trách nhiệm chính: Đăng ký/điều chỉnh, hướng dẫn hồ sơ, quản lý nhà bảo hiểm, tiếp nhận ticket, bảo mật dữ liệu."]}
+  - {id: ND-018, document: ND-HR-005, page: 8, cells: ["Giai đoạn: Đánh giá hiệu suất năm", "Mốc mô phỏng: Tháng 01 - 02"]}
