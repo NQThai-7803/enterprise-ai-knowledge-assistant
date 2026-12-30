@@ -417,7 +417,11 @@ Same flag, still off. The page text, the chunker, the database and `app/retrieva
 
 ### Plan for measuring retrieval (written before any run; not run)
 
-**Question:** do rows bring more of the required values into the prompt, without pushing out what is there today?
+Second version, 2026-12-30, after the owner's review: private questions stay off GitHub, a count of right rows is added, and rule 5 is new.
+
+**Question:** does the model get the right row with its column names, without losing what is in the prompt today? In the rehearsal of 2026-12-22 the right chunk was in the prompt and the model read the wrong column or row.
+
+**What the prompt holds today.** PyMuPDF writes a table row as one line of text with the cells side by side, and the column names in another line above. Nothing says where a cell ends or which column it is in.
 
 **Crowding.** On V3 there are 573 row chunks beside 166 text chunks. Semantic and keyword search each cut their list at 40 candidates in SQL. `one_per_group` joins a text chunk with its rows only afterwards, so the rows of a few tables can fill the 40. A larger `HYBRID_CANDIDATE_MULTIPLIER` cannot solve this: semantic search is capped at 50 (`RETRIEVAL_MAX_TOP_K`).
 
@@ -429,25 +433,67 @@ Same flag, still off. The page text, the chunker, the database and `app/retrieva
 
 C1 and C2 are patches in the measuring script (as `scripts/diagnostics/ablation_patches.py`). `app/retrieval` changes only after a win and the owner's approval.
 
+**A row takes the place of its text chunk.** `one_per_group` keeps the best-ranked of a text chunk and its rows, in all three variants. If a wrong row of the right table comes first, the prompt loses the right row and the text around it. Measure 3 counts this.
+
 **Configurations:**
 
 - Stage 1: R0 (no rows), R1 (all rows) with C0, C1 and C2.
 - Stage 2, with the best variant of stage 1: R2 (no control rows), R3 (no history rows), R4 (neither).
 
-**Sets:** `corpus_v3_dev` (80 items, 64 with required values, 19 of them on tables), `natural_dev_v1` (20, corpus V2) and the permission pairs of `rbac_dev_v1`. The 5 dev sets of plain text once, as a control. UAT is reported, not used to choose. No held-out set.
+**Two places.** Each compares only with its own R0.
 
-**Counted per question:** the required values in the prompt (5 sources, 2 per document), their ranks, the text candidates of R0 that are lost, and permission leaks.
+| | GitHub Actions | The owner's laptop |
+|---|---|---|
+| Sets | only those published in this repository: `natural_dev_v1` (20) and UAT (98 with gold pages) on corpus V2; the 5 dev sets of plain text (RBAC with its permission pairs, relevance, false refusal v1 and v2, compound) on their own documents | `corpus_v3_dev` (80 items, 64 with required values) on corpus V3 |
+| Runs | PostgreSQL and e5-small on the CPU | the same: a temporary PostgreSQL container and one Python process |
+| Not used | LLM, GPU | LLM, GPU, Ollama, the network, any existing stack or volume |
+| Results | job summary | `C:/dev/eaka-private` only; this repository gets counts and item ids |
+
+- No question, gold value or trace of `corpus_v3_dev` goes to GitHub: not as a secret, an artifact or a log.
+- The script stops when it is given a set from outside the repository and `GITHUB_ACTIONS` is set, or when the output for such a set would be inside the repository.
+- No held-out set.
+
+**Measured for each question:**
+
+1. All required values are in the prompt (5 sources, 2 per document). UAT has gold pages only, so there it is the gold page.
+2. **The right row with its column names is in the prompt:** one source holds the label of the row and `column name: value` for every value asked. This is the gain that rows are for.
+3. For the same questions, how the row is there otherwise: as a plain line of a text chunk that also holds the header line; or not at all, while another row of the same table is.
+4. Ranks of the values, text candidates of R0 that are lost, permission leaks.
+
+**Which questions measure 2 counts.**
+
+- `corpus_v3_dev`: **18**. The set has 19 answerable table questions; the answer of one is in running text, not in a table. The 18 have 19 gold rows, taken from the section that the set names and checked against the Markdown sources. The list was fixed before any run and is private (sha256 `630ac7660bb4d97c...`). None of the 6 rows missing on V3 is among them.
+- `natural_dev_v1`: about 11 of 20 have a table row in their gold excerpt (first count). This list is committed with the script, before the run. It is reported beside the 18.
+
+**R0 scores 0 on measure 2 by definition**, since it has no rows. So "it rises" alone would pass with one question. Proposed threshold, for the owner to set before the run: **at least 9 of the 18**.
 
 **Rule:**
 
 1. A permission leak drops the configuration.
-2. On every dev set, no fewer questions with all required values in the prompt than R0, in both rounds.
-3. Then the most of the 19 table questions, then the most of all questions. On a tie, the fewest row chunks.
-4. A difference counts when both rounds show it (DEC-027). Chunk ids are fixed, so ties are ordered the same way in every load.
-5. If no configuration beats R0 on the table questions, the flag stays off and the work stops. A win allows a measurement with the LLM under DEC-026, not a change of the default.
+2. On every dev set, no fewer questions with all required values in the prompt than R0, in both rounds. A configuration below R0 on any set is dropped. UAT is reported, not used.
+3. A configuration that is left may go to the measurement with the LLM when measure 2 on `corpus_v3_dev` rises by the threshold in both rounds, **also when measure 1 only ties with R0**.
+4. If several pass: the most on measure 2, then on measure 1, then the fewest row chunks. The best variant of stage 1 is chosen the same way.
+5. If none passes, the flag stays off and the work stops.
 
-**Where, time and memory:** GitHub Actions with PostgreSQL and e5-small on the CPU; no LLM, no GPU, no stack.
+Passing allows the measurement with the LLM under DEC-026 and DEC-027. It does not change the default. Chunk ids are fixed, so ties are ordered the same way in every load; the second round loads the corpus again and rebuilds the vector index.
 
-- 7 configurations in 2 rounds are 14 jobs.
-- Estimate: 5 to 8 minutes a job, about 20 minutes for both stages with the jobs of a stage in parallel. Basis: the retrieval gate of PR #198 on corpus V2 took under 4 minutes, 94 s of it for loading the corpus and asking (run 52467306012). V3 with rows has about five times as many chunks to embed.
-- Peak memory is not measured yet; each job will record it.
+**Order.** Actions stage 1, then the laptop with both stages in one session (the script picks the variant by rule 4 from both results), then Actions stage 2.
+
+**Time and memory on Actions:** 2 jobs for each stage, one per round, about 10 minutes a job. Basis: the retrieval gate of PR #198 loads corpus V2 and asks its questions in 3 to 6 minutes.
+
+**Time and memory on the laptop** (estimates; the first run records the real ones):
+
+| | Estimate | Basis |
+|---|---|---|
+| Embedding 739 chunks, once; the vectors are kept for all runs | at most 10 minutes | 0.8 s a chunk, measured with full text chunks on 2026-12-18 (`docs/eval/runs/t07-no-diacritics.md`); rows are shorter |
+| 7 configurations, 2 rounds, 80 questions | about 6 minutes | 0.27 s a retrieval, same source, plus loading |
+| **In all** | **about 20 minutes, at most 30** | |
+| Python process with e5 | about 1 GB | the pilot's `api` and `chat-worker` hold e5 in 0.89 and 0.97 GB (`docs/ops/pilot-latency.md`) |
+| PostgreSQL and the growth of the Docker VM | about 0.5 GB | PostgreSQL is under 0.1 GB there; the growth is not measured |
+| **Free before the start** | **at least 2.5 GB** | 1.5 GB, and 1 GB that must stay free |
+
+The script reads the free memory before each step and stops below 1 GB. It continues later from the last finished configuration.
+
+### Before the flag can be on
+
+A failing table search now fails the whole document: `PDF_PAGE_EXTRACTION_FAILED`, status `FAILED`. The page text is still good. It should log a warning and leave out the rows of that document. This is a pull request of its own, after the measurement (owner, 2026-12-30).
