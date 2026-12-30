@@ -1126,8 +1126,10 @@ def choose(places: Sequence[Sequence[Mapping[str, Any]]]) -> list[str]:
 
 
 def render_choice(places: Sequence[Sequence[Mapping[str, Any]]]) -> str:
-    lines = [f"| Configuration | Right rows, {PRIVATE} | All values, dev sets | Row chunks | Rule |",
-             "|---|---|---|---|---|"]  # fmt: skip
+    lines = [
+        f"| Configuration | Right rows, {PRIVATE} | All values, dev sets | Row chunks | Rule |",
+        "|---|---|---|---|---|",
+    ]
     for config, found in _standing(places).items():
         why = "; ".join(["dropped", *found["dropped"]]) if found["dropped"] else "passes"
         lines.append(

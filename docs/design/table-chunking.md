@@ -415,7 +415,7 @@ Same flag, still off. The page text, the chunker, the database and `app/retrieva
 - The part of a table that has only one row on a page, without a header, gives no row.
 - Tables without ruling lines are not found. Neither corpus has one.
 
-### Plan for measuring retrieval (written before any run; not run)
+### Plan for measuring retrieval (written before any run)
 
 Second version, 2026-12-30, after the owner's review: private questions stay off GitHub, a count of right rows is added, and rule 5 is new.
 
@@ -487,7 +487,10 @@ The script checks this again from the chunks it loads.
 1. A permission leak drops the configuration.
 2. On every dev set, no fewer questions with all required values in the prompt than R0, in both rounds. A configuration below R0 on any set is dropped. UAT is reported, not used.
 3. A configuration that is left may go to the measurement with the LLM when measure 2 on `corpus_v3_dev` rises by the threshold in both rounds, **also when measure 1 only ties with R0**.
-4. If several pass: the most on measure 2, then on measure 1, then the fewest row chunks. The best variant of stage 1 is chosen the same way.
+4. If several pass: the most on measure 2, then on measure 1, then the fewest row chunks. The best variant of stage 1 is chosen the same way. How the script counts this (written on 2026-12-30, after stage 1 on Actions and before any run on `corpus_v3_dev`):
+   - Measure 2 is the count on `corpus_v3_dev` only. Measure 1 is the sum over the dev sets of both places, without UAT. Of the two rounds the lower count is used.
+   - A configuration dropped in one place is dropped. One that was measured in one place only is not chosen.
+   - If two are still equal, the script names both and the owner decides.
 5. If none passes, the flag stays off and the work stops.
 
 Passing allows the measurement with the LLM under DEC-026 and DEC-027. It does not change the default. Chunk ids are fixed, so ties are ordered the same way in every load; the second round loads the corpus again and rebuilds the vector index.
@@ -507,7 +510,24 @@ Passing allows the measurement with the LLM under DEC-026 and DEC-027. It does n
 | PostgreSQL and the growth of the Docker VM | about 0.5 GB | PostgreSQL is under 0.1 GB there; the growth is not measured |
 | **Free before the start** | **at least 2.5 GB** | 1.5 GB, and 1 GB that must stay free |
 
-The script reads the free memory before each step and stops below 1 GB. It continues later from the last finished configuration.
+The script reads the free memory before each load and each configuration, and stops below 1 GB. It writes the result after each configuration, and the same command continues after the last one written. It refuses a result of another round, script or set. A run that was killed needs a new empty database.
+
+### Result of stage 1 on GitHub Actions (2026-12-30)
+
+`scripts/eval/table_rows_retrieval.py`, run 52697895182, public sets only. Both rounds sent the same chunks for every question.
+
+| | R0 | C0 | C1 | C2 |
+|---|---|---|---|---|
+| `natural_dev_v1`, all required values in the prompt | 14 / 20 | 14 / 20 | 14 / 20 | 9 / 20 |
+| `natural_dev_v1`, right rows (at most 10 of 13) | 0 | 0 | 6 | 0 |
+| The 5 dev sets of plain text, all required values | 68 / 68 | 68 / 68 | 68 / 68 | 68 / 68 |
+| UAT, gold page in the prompt (reported, not used) | 79 / 99 | 81 / 99 | 70 / 99 | 59 / 99 |
+| Permission leaks | 0 | 0 | 0 | 0 |
+
+- C2 is dropped by rule 2: it is below R0 on `natural_dev_v1` in both rounds.
+- C0 and C1 go on to `corpus_v3_dev`, which has the threshold. It has not been run.
+- C0 brings no gold row into a prompt.
+- C1 loses 10 gold pages of UAT and gains 1. In 7 of the 10 a row took the place of a text chunk. The retrieval gate of PR #198 allows a net loss of 1, so C1 cannot be the default as it is.
 
 ### Before the flag can be on
 
