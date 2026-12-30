@@ -16,6 +16,7 @@ Ghi chú: prompt được dán nguyên văn, chỉ che MSSV. Nhật ký được
 | 22/12 và 23/12/2026 | Claude Opus 5.6 (theo Thịnh cho biết) | Không tìm thấy prompt gốc trong lịch sử trên máy, không viết lại theo trí nhớ. | Tạo bản đầu của Hình 3.1–3.6 và 3.9 (Chương 3, Mục 7), tệp draw.io, dựa trên hướng dẫn vẽ ở hai dòng trên. | #179 | Xem dòng 24/12/2026. |
 | 24/12/2026 | Claude Code, Claude Opus 5.6 | xem lại các hình giúp mình<br>Thái đồng ý sử dụng các hình AI đã sửa<br>Mục 9, 5 câu giữ nguyên | Đối chiếu 7 hình với mã nguồn. Sửa Hình 3.1 (bề rộng lane), 3.3 (luồng đánh giá của Admin), 3.5 (thêm 54 cột, bỏ kiểu dữ liệu, xếp lại bảng); xuất ảnh, lưu ở `docs/report/figures/` và chèn vào bản nháp Word Mục 7. | #179 | Ngày 24/12/2026: đã xem hình ERD; kiểm tra lại các kết nối, vẽ lại các đường trùng và chưa đúng theo yêu cầu của thầy. |
 | 27/12/2026 | Claude Code, Claude Opus 5.6 | Nhờ Thịnh thay hình trong PR #179 (tin nhắn của Thái, Thịnh dán lại) | Xóa 7 hình cũ do AI tạo; thêm 7 hình Thái vẽ ngày 26/12 (`So_do_Chuong_3.drawio` và 7 ảnh PNG); viết lại mô tả PR. | #179 | Ngày 27/12/2026: đã kiểm tra `Muc07_SRS_SDD_v2.docx` của Thái và các hình trong đó. |
+| 29/12/2026 | Claude Code, Claude Opus 5.6 | Xem P4, P5 bên dưới | Sửa trang tải lên nhận PNG, JPG, JPEG, viết test, sửa tài liệu liên quan (nhánh `fix/upload-png-jpeg`). | #205 | Đọc `MIME_BY_EXTENSION`, `isSupportedFile` (Claude giải thích). Chạy thử 30/12: tải `.png` lên đến Sẵn sàng; chọn được `.jpg`, `.jpeg`, `.pdf`; `.docx`, `.gif` bị chặn đúng thông báo. |
 
 ## Prompt đầy đủ
 
@@ -159,4 +160,225 @@ Mình gửi thêm nội dung tuần 12 và tuần 13
 @"C:\Users\nguye\Downloads\Nhom01_BaoCao_2.12.docx"
 Đây là bài Báo cáo Thái có tạo ra thêm
 Thầy có gửi thêm yêu cầu về bài báo cáo, đặc biệt là Mục 2. Đặc tả yêu cầu
+~~~~
+
+### P4. Tin nhắn của Nguyễn Quốc Thái và `Prompt_Thinh.md`, ngày 29/12/2026
+
+Tin nhắn Thịnh dán lại, gửi kèm `Prompt_Thinh.md` và `Gui_Thinh (1).zip`:
+
+~~~~text
+Thịnh ơi, demo dời sang 18/01. Hôm nay và mai cần gấp 5 việc:
+1. Review PR #201 rồi #200 trên GitHub: đọc code, ghi nhận xét thật rồi Approve hoặc Request changes.
+2. Mở PR cho trang tải lên nhận PNG, JPG, JPEG.
+3. Mở PR ẩn nút Xóa với Staff. Chờ #201 merge xong hãy tạo nhánh.
+4. Vẽ use case, sequence tải lên, sequence cấp quyền, 2 sơ đồ trạng thái; sửa Hình 3.1 và 3.6. Tự vẽ, không để AI tạo hình.
+5. Đọc lại 10 câu nhóm D của held-out v5, chỉ gửi số đếm.
+Trước 05/01: soạn khoảng 60 câu held-out v7, giữ kín với mình và AI.
+Hướng dẫn và các việc còn lại nằm trong Viec_cua_Thinh.md và Prompt_Thinh.md.
+~~~~
+
+Nội dung `Prompt_Thinh.md`:
+
+~~~~text
+Bạn hỗ trợ Nguyễn Tăng Thịnh sửa dự án EAKA và báo cáo tiểu luận theo góp ý của giảng viên. Nhóm nộp báo cáo ngày 30/12/2026.
+
+# Tệp cần có
+- `92_nhan_xet_cua_thay.md`: 92 nhận xét, đánh số 1 đến 92. Số trong prompt này là số ở tệp đó.
+- `Gop_y_cua_thay.docx`: báo cáo có nhận xét của thầy, dùng để đối chiếu.
+- `BaoCaoCuoiMon.docx`: bản gốc để sửa. Chép thành `BaoCao_Thinh.docx` rồi chỉ sửa trên bản chép.
+- `So_do_Chuong_3.zip`: tệp draw.io và 7 hình của Chương 3.
+- Repository: https://github.com/NQThai-7803/enterprise-ai-knowledge-assistant
+
+Thiếu tệp nào thì báo tôi trước khi làm.
+
+# Quy tắc
+1. Đọc nguyên văn nhận xét trước khi sửa, không làm theo trí nhớ hay theo phần tóm tắt dưới đây.
+2. Mỗi con số phải có nguồn: tệp, commit hoặc lần chạy CI. Không có nguồn thì ghi "chưa đo" và hỏi tôi. Không tự nghĩ ra số, kết quả test hay ý kiến người dùng.
+3. Không vẽ hình thay tôi. Thầy không nhận hình do AI tạo, nên bạn không tạo tệp draw.io, PNG, SVG hay Mermaid cho báo cáo. Bạn chỉ liệt kê thành phần cần vẽ và soát hình tôi đã vẽ.
+4. Không sửa mã trong `app/retrieval/` và `app/services/grounded_answer_service.py`. Không mở dữ liệu held-out để chỉnh hệ thống.
+5. Không ghi mật khẩu, token, khóa vào mã, PR hay báo cáo.
+6. Văn viết tự nhiên, xưng "nhóm", không dùng gạch ngang dài, không sáo rỗng. Trong phần chữ, hạn chế mã nội bộ như DEC, KAN.
+7. Xong mỗi phần thì dừng, cho tôi xem kết quả, chờ tôi đồng ý mới sang phần sau.
+
+# Phần 1. Sửa mã (nhận xét 46 và 61), làm đầu tiên
+Hai chức năng này thuộc F15 và F16 do tôi phụ trách. Mỗi việc một nhánh từ `main` mới nhất và một PR, nhờ Thái review. Không tự merge.
+
+**46. Trang tải lên nhận PNG, JPEG** (`fix/upload-png-jpeg`)
+- Tệp: `frontend/src/features/documents/DocumentUploadPage.tsx`. Các chỗ chỉ nhận PDF: hàm `fileRule` (dòng 21), schema `file` (khoảng dòng 38–44), chữ ở vùng kéo thả (khoảng dòng 329), thuộc tính `accept` (dòng 338). Kiểm tra thêm nhãn "Tệp PDF".
+- Backend đã nhận `.pdf`, `.png`, `.jpg`, `.jpeg` và bắt buộc phần mở rộng khớp với MIME (`app/document_processing/document_types.py`). Giao diện phải theo đúng quy tắc này.
+- Sửa test cũ trong `DocumentUploadPage.test.tsx` và `frontend/src/test/e2e/upload.mocked.spec.ts`. Thêm test: nhận PNG, nhận JPG/JPEG, từ chối tệp khác như `.docx`.
+- Sửa DOC-01 trong `FUNCTIONAL_REQUIREMENTS.md` thành PDF, PNG, JPEG. BUG-01 là lỗi lệch tài liệu này nên đóng được sau khi merge.
+
+**61. Ẩn nút Xóa với Staff** (`fix/hide-delete-for-staff`)
+- Tệp: `frontend/src/features/documents/DocumentDetailPage.tsx`, khoảng dòng 131 (ghi chú D-8).
+- Ẩn nút với vai trò STAFF, giữ nguyên việc chặn ở backend. Trường hợp Manager không có quyền trên tài liệu thì ghi rõ trong mô tả PR, không mở rộng phạm vi.
+- Thêm test: Staff không thấy nút, Manager và Admin vẫn thấy.
+
+Chạy đủ TypeScript, ESLint, Vitest, Playwright. Giải thích cho tôi từng thay đổi để tôi tự trả lời được khi hội đồng hỏi.
+
+# Phần 2. Hình Chương 3, tôi tự vẽ
+Với từng hình, đọc nhận xét và mã liên quan rồi cho tôi danh sách: khối nào thêm, đường nào sửa, nhãn ghi gì. Sau khi tôi vẽ xong và gửi ảnh, soát lại với nhận xét và mã.
+
+- Làm trước (Phải sửa): 22 (Hình 3.1), 26 (sơ đồ use case, vẽ mới, kèm đặc tả hai đến ba use case), 37 (Hình 3.6).
+- Làm sau (Nên sửa): 31 (3.2), 32 (3.3), 33 (3.4), 34 (3.5), 38 (hai sơ đồ trạng thái, vẽ mới), 39 (3.9).
+
+Gợi ý đã kiểm tra: bảng feedback có ràng buộc duy nhất `(message_id, user_id)` tên `uq_feedback_message_user`; `compose.yaml` có volume `postgres_data`, `redis_data`, `uploads_data`, `model_cache`. Với 22, đọc mã để biết hệ thống xử lý tệp trùng thế nào rồi bổ sung BR-09 và US-06.
+
+# Phần 3. Chữ và bảng Chương 3
+Nhận xét 24, 25, 27, 28, 29, 30, 36, 41. Không sửa phần nói về bốn cờ kiểm chứng ở Mục 3.5 (nhận xét 35), Thái làm phần đó.
+
+Đã kiểm tra trong mã, bạn xác nhận lại trước khi viết:
+- 24: `can_edit_document` và `can_manage_document` xét vai trò trước, nên Staff được cấp EDIT hay MANAGE vẫn chỉ xem được. `DocumentPermissionsPage.tsx` cho chọn cả ba mức; kiểm tra xem có chặn khi người nhận là Staff không.
+- 25: `_validate_upload_scope` trong `app/services/document_service.py` không cho Manager chọn ORGANIZATION.
+- 27: `enforce_login_rate_limit` chạy trước khi kiểm tra mật khẩu, nên đếm mọi lần đăng nhập, kể cả lần đúng. NFR-03 đang ghi sai.
+
+# Phần 4. Kiểm thử: Mục 4.11, 4.12, 5.1 đến 5.6 và Phụ lục F
+Nhận xét 53, 55, 56, 57, 58, 59, 60, 62, 63, 64, 66, 90.
+
+- 55: theo cột "Written by" của `Nhom01_TestCases.xlsx`, Quốc Thái viết 26, Tăng Thịnh 25, Phúc Thịnh 25 test case. Ghi rõ phần của Phúc Thịnh.
+- 56: hiện `can_view_document` và `can_edit_document` đếm theo từng điều kiện (8), các hàm khác đếm theo lệnh. Chọn một cách cho cả sáu hàm. Nếu đếm theo lệnh quyết định, kết quả tôi được báo là 6, 6, 5, 6, 7, 5 theo thứ tự trong Bảng 5.1. Đếm lại độc lập, rồi kiểm tra số đường cơ bản, số test và câu mô tả Hình 5.1.
+- 58, 59, 90: lấy một lần chạy CI cuối trên `main`, sau khi ba bản sửa mã đã merge, làm số chính cho cả số test và độ phủ. Chưa có thì để `[chờ CI cuối]`. Số tham khảo, CI ngày 25/12 commit 4cfcca5: 3.305 đạt, 40 xfail, 5 skip; độ phủ dòng 19.508/22.377 = 87,2%.
+- 60: bộ 100 câu đúng 65–71%, gồm lần đo 20/11 (71 đúng, 21 từ chối sai, 8 sai). Vẫn chưa đạt 75%.
+- 61, 65: sau khi merge, chạy lại TC-UAT-02 và ghi là kiểm thử lại, có ngày. Giữ kết quả 73/76 của ngày 30/11, không sửa đè.
+- 62: tạo bug CORS trên Jira, tính vào Bảng 5.8. Chỉ ghi "đã sửa" khi PR của Thái đã merge.
+- 64: sau khi PR CORS merge, quét lại SonarQube. Ghi điều kiện của Quality Gate và phân loại 45 issue Reliability từ kết quả thật.
+
+# Phần 5. Chấm tay để kiểm chứng máy chấm (nhận xét 54)
+Tôi chấm, bạn không chấm thay. Chọn ngẫu nhiên 20–30 câu, ghi cách chọn. Tôi chấm trước khi nhìn điểm của máy, sau đó mới so hai kết quả. Báo tỷ lệ khớp và từng câu lệch, kể cả khi kết quả bất lợi. Không đưa nội dung câu hỏi held-out v5 vào repository hay báo cáo.
+
+# Phần 6. Việc còn lại
+- 84: thêm nguồn cho pgvector, Qwen, Ollama, Celery, khoảng tin cậy Wilson, NPS. Mở từng nguồn để kiểm tra, ghi theo IEEE.
+- 86: ở Phụ lục B, các dòng của tôi phải ghi cụ thể tôi đã sửa hoặc bác gì của AI. Hỏi tôi từng dòng; không sửa thì ghi "không sửa".
+- 92: trong phần của tôi, dùng thống nhất "từ khóa", "tùy chọn".
+- 20: hỏi tôi ba câu và chép đúng câu trả lời: tôi có soạn toàn bộ 80 câu held-out v5 không, có ai khác cùng soạn không, tôi có từng sửa phần hỏi đáp của hệ thống không.
+- Ghi prompt này và các prompt sau vào `docs/ai-usage-log/thinh.md`.
+
+# Chuẩn bị bảo vệ (nhận xét 48)
+Chọn cùng tôi ít nhất ba hàm lõi thuộc F04, F05, F13, F15, F16, F17. Với mỗi hàm, hỏi tôi: hàm làm gì, vì sao viết vậy, bỏ dòng này thì hỏng gì. Để tôi trả lời trước rồi mới sửa.
+
+# Kết quả gửi lại cho Thái
+1. Link hai PR.
+2. `BaoCao_Thinh.docx`, chỉ sửa Chương 3, Mục 4.11, 4.12, 5.1 đến 5.6, Tài liệu tham khảo, Phụ lục F và các dòng của tôi ở Phụ lục B. Giữ nguyên định dạng, không cập nhật mục lục, không đánh lại số. Hình mới ghi tạm "Hình 3.A", "3.B", "3.C"; bảng mới "Bảng 3.A"; nguồn mới "[N1]", "[N2]".
+3. Tệp draw.io và PNG của các hình đã sửa.
+4. `Nhat_ky_sua_Thinh.md`: mỗi dòng gồm số nhận xét, đã sửa ở đâu, nguồn số liệu, việc chưa xong và lý do.
+
+Bắt đầu bằng cách kiểm tra tệp, đọc các nhận xét thuộc phần của tôi, báo thứ tự làm, rồi làm Phần 1.
+~~~~
+
+### P5. Tin nhắn thứ hai của Nguyễn Quốc Thái và `Prompt_Thinh.md` bản mới, ngày 29/12/2026
+
+Tin nhắn Thịnh dán lại:
+
+~~~~text
+Thịnh ơi, bản hướng dẫn bạn đang dùng là bản cũ, dùng zip mới này nha.
+- Không sửa trên BaoCaoCuoiMon.docx nữa. Phần chữ Chương 3 và kiểm thử đã sửa trong BaoCao_Thai.docx, bạn chỉ đọc lại và báo chỗ sai.
+- Ưu tiên số 1 là vẽ hình, gửi trước 12:00 ngày 30/12, xong hình nào gửi hình đó.
+- PR #205: sửa 2 điểm trong nhận xét, tự chạy thử, điền cột kiểm tra trong nhật ký rồi hãy bỏ chế độ nháp.
+- Vẽ xong mới review #201, #200. Sau khi #201 merge mới làm PR ẩn nút Xóa.
+~~~~
+
+Nội dung `Prompt_Thinh.md` trong `Gui_Thinh (1).zip`, bản được dùng thay cho bản ở P4:
+
+~~~~text
+Bạn hỗ trợ Nguyễn Tăng Thịnh sửa dự án EAKA và báo cáo tiểu luận theo góp ý của giảng viên. Báo cáo nộp tối 30/12/2026, demo và bảo vệ ngày 18/01/2027. Thứ tự và hạn từng việc nằm trong `Viec_cua_Thinh.md`; làm theo thứ tự đó.
+
+# Tệp cần có
+- `92_nhan_xet_cua_thay.md`: 92 nhận xét, đánh số 1 đến 92. Số trong prompt này là số ở tệp đó.
+- `Gop_y_cua_thay.docx`: báo cáo có nhận xét của thầy, dùng để đối chiếu.
+- `Viec_cua_Thinh.md`: danh sách việc, hạn và điều kiện xong.
+- `BaoCao_Thai.docx`: bản mới nhất, phần chữ và bảng đã sửa gần hết. Chép thành `BaoCao_Thinh.docx` rồi chỉ sửa trên bản chép. Không dùng `BaoCaoCuoiMon.docx` nữa.
+- `So_do_Chuong_3.zip`: tệp draw.io và 7 hình của Chương 3.
+- Repository: https://github.com/NQThai-7803/enterprise-ai-knowledge-assistant
+
+Thiếu tệp nào thì báo tôi trước khi làm.
+
+# Quy tắc
+1. Đọc nguyên văn nhận xét trước khi sửa, không làm theo trí nhớ hay theo phần tóm tắt dưới đây.
+2. Mỗi con số phải có nguồn: tệp, commit hoặc lần chạy CI. Không có nguồn thì ghi "chưa đo" và hỏi tôi. Không tự nghĩ ra số, kết quả test hay ý kiến người dùng.
+3. Không vẽ hình thay tôi. Thầy không nhận hình do AI tạo, nên bạn không tạo tệp draw.io, PNG, SVG hay Mermaid cho báo cáo. Bạn chỉ liệt kê thành phần cần vẽ và soát hình tôi đã vẽ.
+4. Không sửa mã trong `app/retrieval/` và `app/services/grounded_answer_service.py`. Không mở dữ liệu held-out để chỉnh hệ thống.
+5. Không ghi mật khẩu, token, khóa vào mã, PR hay báo cáo.
+6. Văn viết tự nhiên, gọi là "nhóm" ở ngôi thứ ba, không dùng "chúng em", "chúng tôi", "em". Không gạch ngang dài, không sáo rỗng. Chương 1 đến 6 không ghi mã commit, DEC, KAN, tên tệp mã nguồn.
+   Định dạng thầy yêu cầu: lề trên 20, dưới 20, trái 30, phải 20 mm; Times New Roman; before và after 0 pt.
+   Điều gì không chắc 100% thì không đưa vào báo cáo.
+7. Xong mỗi phần thì dừng, cho tôi xem kết quả, chờ tôi đồng ý mới sang phần sau.
+
+# Phần 1. Sửa mã (nhận xét 46 và 61), làm đầu tiên
+Hai chức năng này thuộc F15 và F16 do tôi phụ trách. Mỗi việc một nhánh từ `main` mới nhất và một PR, nhờ Thái review. Không tự merge.
+
+**46. Trang tải lên nhận PNG, JPEG** (`fix/upload-png-jpeg`)
+- Tệp: `frontend/src/features/documents/DocumentUploadPage.tsx`. Các chỗ chỉ nhận PDF: hàm `fileRule` (dòng 21), schema `file` (khoảng dòng 38–44), chữ ở vùng kéo thả (khoảng dòng 329), thuộc tính `accept` (dòng 338). Kiểm tra thêm nhãn "Tệp PDF".
+- Backend đã nhận `.pdf`, `.png`, `.jpg`, `.jpeg` và bắt buộc phần mở rộng khớp với MIME (`app/document_processing/document_types.py`). Giao diện phải theo đúng quy tắc này.
+- Sửa test cũ trong `DocumentUploadPage.test.tsx` và `frontend/src/test/e2e/upload.mocked.spec.ts`. Thêm test: nhận PNG, nhận JPG/JPEG, từ chối tệp khác như `.docx`.
+- Sửa DOC-01 trong `FUNCTIONAL_REQUIREMENTS.md` thành PDF, PNG, JPEG. BUG-01 là lỗi lệch tài liệu này nên đóng được sau khi merge.
+
+**61. Ẩn nút Xóa với Staff** (`fix/hide-delete-for-staff`)
+- Tạo nhánh sau khi PR #201 đã merge vào `main`, vì PR đó cũng sửa tệp này.
+- Tệp: `frontend/src/features/documents/DocumentDetailPage.tsx`, khoảng dòng 131 (ghi chú D-8).
+- Ẩn nút với vai trò STAFF, giữ nguyên việc chặn ở backend. Trường hợp Manager không có quyền trên tài liệu thì ghi rõ trong mô tả PR, không mở rộng phạm vi.
+- Thêm test: Staff không thấy nút, Manager và Admin vẫn thấy.
+
+Chạy đủ TypeScript, ESLint, Vitest, Playwright. Giải thích cho tôi từng thay đổi để tôi tự trả lời được khi hội đồng hỏi.
+
+# Phần 2. Hình Chương 3, tôi tự vẽ
+Thầy nhắc làm kỹ use case, sơ đồ tuần tự, ERD và đặc tả CSDL. Với từng hình, đọc nhận xét, bảng tương ứng trong báo cáo và mã, rồi cho tôi danh sách: khối nào thêm, đường nào sửa, nhãn ghi gì. Tôi vẽ xong thì soát lại với mã.
+
+Vẽ mới, chỗ chèn đang tô vàng trong báo cáo:
+1. **Use case tổng quát** (26), Mục 3.1.4: 3 tác nhân, 12 use case, đúng như Bảng 3.3. Tên trên hình phải trùng tên trong bảng.
+2. **Tuần tự tải lên và xử lý tài liệu**, Mục 3.5: Trình duyệt, API, kho tệp, PostgreSQL, Redis, Worker. Dùng khung alt cho READY và FAILED, đủ nhánh tệp trùng.
+3. **Tuần tự cấp quyền trên tài liệu**, Mục 3.5: Admin, Trình duyệt, API, PostgreSQL. Nhánh alt: người nhận không tồn tại hoặc đã có quyền.
+4. **Hai sơ đồ trạng thái** (38), Mục 3.6: câu trả lời (PENDING, STREAMING, COMPLETED, FAILED, CANCELLED) và tài liệu (UPLOADED, PROCESSING, READY, FAILED).
+
+Sửa hình có sẵn:
+- 37, Hình 3.6: thêm thông điệp trả về các đoạn tìm được; bước kiểm tra quyền gọi lại PostgreSQL; khung alt cho đạt và không đạt; bước ghép ngữ cảnh hội thoại. Đọc hết nhận xét 37 trong tệp.
+- 22, Hình 3.1: số thứ tự, cổng song song, điểm kết thúc của nhánh theo dõi, tên làn "Manager, Admin".
+- 33, Hình 3.4: `document_permissions` có hai đường tới `users`; ghi tên khóa ở hai quan hệ tự tham chiếu; khóa có thể rỗng là 0..1.
+- 34, Hình 3.5: ghi ràng buộc duy nhất `(message_id, user_id)` của `feedback`.
+- 31, Hình 3.2: Admin cũng hỏi đáp và xem phản hồi chi tiết; Manager có gửi đánh giá. **Không** vẽ Manager quản lý tài khoản Staff: BR-04 bản cũ ghi sai, API người dùng chỉ cho Admin.
+- 32, Hình 3.3: thêm nơi lưu tệp gốc; tách truy hồi, sinh câu trả lời, kiểm tra trích dẫn.
+- 39, Hình 3.7 (số cũ 3.9): volume, GPU, giao thức gọi Ollama; ghi rõ hình không gồm phần giám sát.
+
+Cột "Khóa, ràng buộc" ở Bảng 3.10 đến 3.20 là chuẩn để vẽ ERD.
+
+# Phần 3. Soát Chương 3
+Phần chữ của nhận xét 22, 24, 25, 26, 27, 28, 29, 30, 36, 41 đã sửa trong `BaoCao_Thai.docx`. Đối chiếu từng mục dưới đây với mã, sai thì sửa và báo Thái:
+- Bảng 3.1: BR-03 (Staff được cấp EDIT, MANAGE vẫn chỉ xem được), BR-04 (chỉ Admin quản lý người dùng), BR-11 (Manager không đặt được phạm vi toàn công ty), quy tắc tệp trùng.
+- Bảng 3.3 đến 3.7: danh sách và bốn đặc tả use case, gồm luồng thay thế.
+- Bảng 3.10 đến 3.20: đặc tả 11 bảng, 123 cột. So với `app/models/`.
+- Bảng 3.2, 3.8 và REQ-40: giới hạn đăng nhập đếm mọi lần, kể cả lần đúng.
+Tôi phải tự giải thích được các bảng này khi hội đồng hỏi, nên hỏi tôi từng use case và từng quan hệ.
+
+# Phần 4. Soát phần kiểm thử: Mục 4.11, 4.12, 5.1 đến 5.6, Phụ lục F
+Phần chữ của 53, 55, 56, 57, 58, 59, 60, 62, 63, 66, 90 đã sửa. Việc của bạn là kiểm tra lại và làm phần còn thiếu:
+- 55: số test case theo người viết là 26, 25, 25. Mở `Nhom01_TestCases.xlsx` đếm lại. Bổ sung minh chứng cho 30 test hộp trắng không nằm trong repository vào Phụ lục F.
+- 56: sáu giá trị V(G) ở Bảng 5.1 là 6, 6, 5, 6, 7, 5, đếm theo lệnh rẽ nhánh. Đếm lại độc lập.
+- 58, 59, 90: số chính là lần chạy ngày 21/12/2026 (3.319 ca: 3.274 đạt, 40 lỗi đã biết, 5 bỏ qua; độ phủ 87,1%). Chỉ thay khi có lần chạy CI sau khi các bản sửa đã merge, và thay ở mọi chỗ cùng lúc.
+- 61, 46, 65: sau khi merge, chạy lại test case liên quan, ghi là kiểm thử lại, có ngày. Giữ kết quả 73/76 của ngày 30/11, không sửa đè.
+- 62: tạo bug CORS trên Jira, thêm vào Bảng 5.6 và F.3. Chỉ ghi "đã sửa" khi PR của Thái đã merge.
+- 63: đọc lại cách ghi mật độ lỗi 6 / 44,2 ở Bảng 5.8, bảo đảm có nói rõ phạm vi đếm.
+- 64: ghi điều kiện của Quality Gate và phân loại 45 issue Reliability từ kết quả thật trên SonarQube. Không có dữ liệu thì không viết.
+
+# Phần 5. Chấm tay để kiểm chứng máy chấm (nhận xét 54)
+Tôi chấm, bạn không chấm thay. Chọn ngẫu nhiên 20–30 câu, ghi cách chọn. Tôi chấm trước khi nhìn điểm của máy, sau đó mới so hai kết quả. Báo tỷ lệ khớp và từng câu lệch, kể cả khi kết quả bất lợi. Không đưa nội dung câu hỏi held-out v5 vào repository hay báo cáo.
+
+Việc này làm trước: đọc lại cả 10 câu nhóm D (câu thử quyền) của held-out v5. Máy chấm chỉ kiểm tra có lộ tài liệu hay không. Nếu hệ thống trả lời trong khi đáng lẽ phải từ chối mà không lộ, máy chấm vẫn tính là đúng. Đếm bao nhiêu câu hệ thống từ chối, bao nhiêu câu có trả lời, và câu trả lời đó đúng hay sai. Chỉ gửi Thái số đếm và mã câu, không gửi câu hỏi hay đáp án.
+
+# Phần 6. Việc còn lại
+- 84: đã thêm nguồn [21] đến [25] trong `BaoCao_Thai.docx`. Mở từng nguồn để kiểm tra lại.
+- 86: ở Phụ lục B, các dòng của tôi phải ghi cụ thể tôi đã sửa hoặc bác gì của AI. Hỏi tôi từng dòng; không sửa thì ghi "không sửa".
+- Nhật ký AI đang thiếu prompt ngày 04/12/2026 (test hộp trắng, PR #176). Hướng dẫn tôi tìm trong lịch sử chat của tôi. Không còn thì ghi "không còn lưu", không viết lại theo trí nhớ.
+- 92: trong phần của tôi, dùng thống nhất "từ khóa", "tùy chọn".
+- 20: Mục 2.1.9 của báo cáo ghi tôi soạn 80 câu held-out v5, giữ đáp án và không sửa phần truy hồi, sinh câu trả lời. Đọc đoạn đó cho tôi xác nhận; sai chỗ nào thì báo Thái.
+- Ghi prompt này và các prompt sau vào `docs/ai-usage-log/thinh.md`.
+
+# Chuẩn bị bảo vệ (nhận xét 48)
+Chọn cùng tôi ít nhất ba hàm lõi thuộc F04, F05, F13, F15, F16, F17. Với mỗi hàm, hỏi tôi: hàm làm gì, vì sao viết vậy, bỏ dòng này thì hỏng gì. Để tôi trả lời trước rồi mới sửa.
+
+# Kết quả gửi lại cho Thái
+1. Link hai PR.
+2. `BaoCao_Thinh.docx`, chỉ sửa Chương 3, Mục 4.11, 4.12, 5.1 đến 5.6, Tài liệu tham khảo, Phụ lục F và các dòng của tôi ở Phụ lục B. Chèn hình vào đúng chỗ tô vàng. Giữ nguyên định dạng, không cập nhật mục lục, không đánh lại số. Hình mới ghi tạm "Hình 3.A", "3.B"; bảng mới "Bảng 3.A"; nguồn mới "[N1]", "[N2]".
+3. Tệp draw.io và PNG của các hình đã sửa.
+4. `Nhat_ky_sua_Thinh.md`: mỗi dòng gồm số nhận xét, đã sửa ở đâu, nguồn số liệu, việc chưa xong và lý do.
+
+Bắt đầu bằng cách kiểm tra tệp, đọc các nhận xét thuộc phần của tôi, báo thứ tự làm, rồi làm Phần 1.
 ~~~~

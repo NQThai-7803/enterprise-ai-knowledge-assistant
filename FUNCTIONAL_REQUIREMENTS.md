@@ -23,7 +23,7 @@
 
 | ID | Requirement | Priority |
 |---|---|---|
-| DOC-01 | Upload PDF | Must |
+| DOC-01 | Upload PDF, PNG, JPEG | Must |
 | DOC-02 | Xem trạng thái xử lý | Must |
 | DOC-03 | Danh sách tài liệu theo quyền | Must |
 | DOC-04 | Soft delete tài liệu | Must |

@@ -36,7 +36,7 @@ function listResponse<T>(data: T[]): ListResponse<T> {
 }
 
 const pdf = () => new File(["pdf"], "nghi-phep.pdf", { type: "application/pdf" });
-const fileInput = () => screen.getByLabelText("Tệp PDF");
+const fileInput = () => screen.getByLabelText("Tệp tài liệu");
 const scope = (name: RegExp) => screen.getByRole("radio", { name });
 
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
@@ -233,6 +233,49 @@ describe("DocumentUploadPage", () => {
     expect(screen.queryByText("nghi-phep.pdf")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["cong-tac-phi.pdf", "application/pdf", "PDF"],
+    ["quyet-dinh.png", "image/png", "PNG"],
+    ["bien-ban.jpg", "image/jpeg", "JPG"],
+    ["bien-ban.jpeg", "image/jpeg", "JPEG"],
+    ["QUYET-DINH.PNG", "image/png", "PNG"],
+  ])("accepts %s (%s) and sends it", async (name, type, badge) => {
+    const user = userEvent.setup();
+    renderUploadPage();
+
+    const file = new File(["x"], name, { type });
+    await user.upload(fileInput(), file);
+    expect(screen.getByText(badge)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Tiêu đề"), "Quy định nghỉ phép");
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+
+    await waitFor(() => expect(apiClient.documents.upload).toHaveBeenCalledWith(expect.objectContaining({ file })));
+  });
+
+  it.each([
+    ["hop-dong.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ["hop-dong.docx", "application/pdf"], // the extension is not accepted
+    ["quyet-dinh.png", "application/pdf"], // the extension and the MIME type do not match
+    ["quyet-dinh.pdf", ""], // the browser does not know the type; the server would answer 415
+    ["quyet-dinh", "application/pdf"], // no extension
+  ])("refuses %s (%s) as soon as it is chosen", async (name, type) => {
+    // A drop, or "All files" in the dialog, passes by the input's accept.
+    const user = userEvent.setup({ applyAccept: false });
+    renderUploadPage();
+
+    await user.upload(fileInput(), new File(["x"], name, { type }));
+    expect(await screen.findByText("Chỉ nhận PDF, PNG, JPEG.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Tiêu đề"), "Hợp đồng");
+    await user.click(screen.getByRole("button", { name: "Tải lên" }));
+    expect(apiClient.documents.upload).not.toHaveBeenCalled();
+  });
+
+  it("offers PDF, PNG and JPEG in the file dialog", () => {
+    renderUploadPage();
+
+    expect(fileInput()).toHaveAttribute("accept", ".pdf,application/pdf,.png,image/png,.jpg,image/jpeg,.jpeg,image/jpeg");
+  });
+
   const LIMIT = 25 * 1024 * 1024; // the backend's default max_upload_size_mb
   const sized = (size: number) => Object.defineProperty(pdf(), "size", { value: size });
   const TOO_LARGE = "Tệp vượt giới hạn 25 MB. Hãy nén hoặc tách tệp rồi chọn lại.";
@@ -243,7 +286,7 @@ describe("DocumentUploadPage", () => {
     // The limits API failed (beforeEach): the page falls back to the configured 25 MB.
     await waitFor(() => expect(apiClient.documents.uploadLimits).toHaveBeenCalledTimes(1));
     expect(appConfig.maxUploadSizeMb).toBe(25);
-    expect(screen.getByText("Chỉ nhận PDF · tối đa 25 MB.")).toBeInTheDocument();
+    expect(screen.getByText("Chỉ nhận PDF, PNG, JPEG · tối đa 25 MB.")).toBeInTheDocument();
 
     await user.upload(fileInput(), sized(LIMIT + 1));
     expect(await screen.findByText(TOO_LARGE)).toBeInTheDocument();
@@ -266,8 +309,8 @@ describe("DocumentUploadPage", () => {
       meta: null,
     });
     renderUploadPage();
-    expect(await screen.findByText("Chỉ nhận PDF · tối đa 10 MB.")).toBeInTheDocument();
-    expect(screen.getByText("Chỉ nhận PDF · tối đa 10 MB · một tệp mỗi lần")).toBeInTheDocument();
+    expect(await screen.findByText("Chỉ nhận PDF, PNG, JPEG · tối đa 10 MB.")).toBeInTheDocument();
+    expect(screen.getByText("Chỉ nhận PDF, PNG, JPEG · tối đa 10 MB · một tệp mỗi lần")).toBeInTheDocument();
 
     await user.upload(fileInput(), sized(serverLimit + 1));
     expect(await screen.findByText("Tệp vượt giới hạn 10 MB. Hãy nén hoặc tách tệp rồi chọn lại.")).toBeInTheDocument();

@@ -77,7 +77,7 @@ The parser handles:
 
 ## Document upload
 
-- The limit comes from `GET /documents/upload-limits` (BR-19, T05), asked once per session. Until it answers, or if it fails, the page uses `appConfig.maxUploadSizeMb` (25, the backend's default). A file over the limit is refused when chosen; a 413 names it too. The page offers PDF only, so it does not read `file_types`.
+- The limit comes from `GET /documents/upload-limits` (BR-19, T05), asked once per session. Until it answers, or if it fails, the page uses `appConfig.maxUploadSizeMb` (25, the backend's default). A file over the limit is refused when chosen; a 413 names it too. The page takes PDF, PNG and JPEG by the server's rule (the extension and the MIME type must match); the list is in the page, so it does not read `file_types`.
 - The page shows the share sent, then "Máy chủ đang kiểm tra tệp…" until the answer comes.
 - The upload goes on when the user opens another page of the app; a toast then tells how it ended, with a button that opens the document. Closing or reloading the tab stops it. A logout aborts it (`runningAnswers.openReader()`).
 - The document page asks `GET /documents/{id}/status` every 5 s until processing ends. That API has one status for extraction and embedding, so they are one step (BR-7).

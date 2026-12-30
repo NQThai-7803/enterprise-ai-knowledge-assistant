@@ -476,7 +476,7 @@ BR-19 (T05). The limits `POST /documents/upload` enforces, for the upload page t
 ```
 
 - `max_upload_size_mb` is `MAX_UPLOAD_SIZE_MB`; 1 MB = 1,048,576 bytes. A larger file gets `413`.
-- `file_types` is what the server accepts; any other type gets `415`. The upload page offers PDF only (owner), so it keeps the entries it supports and does not offer the rest.
+- `file_types` is what the server accepts; any other type gets `415`. The upload page offers the same three types, by the same rule: the extension and the MIME type must match.
 - The values change only with the server's configuration: cache them for the session.
 
 ### GET `/documents`

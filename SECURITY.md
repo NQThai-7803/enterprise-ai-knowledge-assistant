@@ -174,8 +174,8 @@ Implemented upload security controls:
 - Only Admin and Manager can call `POST /api/v1/documents/upload`; Staff receives `403 FORBIDDEN`.
 - Manager upload scope is restricted to `PRIVATE` or the Manager's own `DEPARTMENT`.
 - Manager cannot upload `ORGANIZATION` documents or documents for another Department.
-- Upload accepts only PDF files in MVP.
-- Validation checks filename extension `.pdf`, MIME type `application/pdf`, and binary signature `%PDF-`.
+- Upload accepts only PDF, PNG and JPEG files.
+- Validation checks the filename extension, the MIME type that belongs to it, and the binary signature.
 - Upload bytes are streamed in chunks; the endpoint does not read the whole file into memory.
 - Actual streamed byte count enforces `MAX_UPLOAD_SIZE_MB`; `Content-Length` is not trusted as the only control.
 - Empty files are rejected.
