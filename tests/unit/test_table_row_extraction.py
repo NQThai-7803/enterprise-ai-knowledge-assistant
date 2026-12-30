@@ -7,11 +7,13 @@ import pytest
 
 from app.core.config import Settings
 from app.document_processing.chunking.page_aware_chunker import PageAwareTokenChunker
+from app.document_processing.errors import PDFExtractionError, PDFExtractionFailureCode
 from app.document_processing.extraction_router import create_extraction_router
 from app.document_processing.extractors.pymupdf_extractor import (
     PyMuPDFTextExtractor,
     create_pdf_text_extractor,
 )
+from app.document_processing.extractors.table_rows import table_role
 from app.document_processing.tokenization.tiktoken_counter import TiktokenTokenCounter
 
 ROW = 22.0
@@ -26,6 +28,7 @@ def _table(
     bold_header: bool = True,
     merge_down: set[tuple[int, int]] = frozenset(),
     merge_right: set[tuple[int, int]] = frozenset(),
+    height: float = ROW,
 ) -> float:
     """Draw a ruled table; (r, c) in merge_down joins cell r,c with the cell below, in merge_right
     with the cell to its right (no rule between them). Returns the bottom of the table."""
@@ -33,21 +36,23 @@ def _table(
     xs = [left]
     for width in widths:
         xs.append(xs[-1] + width)
-    bottom = top + ROW * len(rows)
+    bottom = top + height * len(rows)
     for r in range(len(rows) + 1):  # horizontal rules, cut where a cell merges down
-        y = top + r * ROW
+        y = top + r * height
         for c in range(len(widths)):
             if r == 0 or r == len(rows) or (r - 1, c) not in merge_down:
                 page.draw_line((xs[c], y), (xs[c + 1], y))
     for c in range(len(widths) + 1):  # vertical rules, cut where a cell merges right
         for r in range(len(rows)):
             if c == 0 or c == len(widths) or (r, c - 1) not in merge_right:
-                page.draw_line((xs[c], top + r * ROW), (xs[c], top + (r + 1) * ROW))
+                page.draw_line((xs[c], top + r * height), (xs[c], top + (r + 1) * height))
     for r, row in enumerate(rows):
         for c, text in enumerate(row):
             if text:
-                font = "hebo" if r == 0 and bold_header else "helv"
-                page.insert_text((xs[c] + 3, top + r * ROW + 15), text, fontname=font, fontsize=9)
+                name = "hebo" if r == 0 and bold_header else "helv"
+                page.insert_text(
+                    (xs[c] + 3, top + r * height + 15), text, fontname=name, fontsize=9
+                )
     return bottom
 
 
@@ -123,14 +128,107 @@ def test_each_row_carries_title_and_column_names_and_its_cells_as_keyword_text()
     assert {row.table for row in rows} == {0}
 
 
-def test_a_two_column_table_gets_no_rows() -> None:
+def test_a_two_column_table_with_a_header_gives_one_named_row_per_body_row() -> None:
     def build(document: pymupdf.Document) -> None:
         page = document.new_page()
-        page.insert_text((50, 100), "Document control", fontname="hebo", fontsize=11)
-        rows = [["Code", "HR-007"], ["Version", "1.0"], ["Owner", "People team"]]
+        page.insert_text((50, 100), "4. Parking", fontname="hebo", fontsize=11)
+        _table(
+            page, 110, [150, 200], [["Vehicle", "Fee"], ["Bicycle", "Free"], ["Car", "90 a day"]]
+        )
+
+    assert _rows(_pdf(build)) == [
+        "4. Parking | Vehicle: Bicycle; Fee: Free",
+        "4. Parking | Vehicle: Car; Fee: 90 a day",
+    ]
+
+
+def test_a_two_column_table_without_a_header_gives_label_and_value() -> None:
+    def build(document: pymupdf.Document) -> None:
+        page = document.new_page()
+        page.insert_text((50, 100), "5. Contacts", fontname="hebo", fontsize=11)
+        rows = [["Reception", "ext. 100"], ["Canteen", "ext. 200"], ["Library", "ext. 300"]]
         _table(page, 110, [150, 200], rows, bold_header=False)
 
+    assert _rows(_pdf(build)) == [
+        "5. Contacts | Reception: ext. 100",
+        "5. Contacts | Canteen: ext. 200",
+        "5. Contacts | Library: ext. 300",
+    ]
+
+
+def test_a_table_with_one_body_row_gives_that_row() -> None:
+    def build(document: pymupdf.Document) -> None:
+        page = document.new_page()
+        page.insert_text((50, 100), "6. Lockers", fontname="hebo", fontsize=11)
+        _table(page, 110, [120, 120, 200], [HEADER, BODY[0]])
+
+    assert _rows(_pdf(build)) == [
+        "6. Lockers | Plan: Inpatient; Limit per year: 150 million; Main condition: After probation"
+    ]
+
+
+def test_a_column_name_may_be_a_long_label() -> None:
+    long_name = "Share of the yearly budget that a team may move without asking the board"
+    assert 60 < len(long_name) <= 100
+
+    def build(document: pymupdf.Document) -> None:
+        page = document.new_page()
+        page.insert_text((50, 100), "7. Budget", fontname="hebo", fontsize=11)
+        _table(page, 110, [120, 380], [["Team", long_name], ["Design", "5%"], ["Sales", "8%"]])
+
+    assert _rows(_pdf(build)) == [
+        f"7. Budget | Team: Design; {long_name}: 5%",
+        f"7. Budget | Team: Sales; {long_name}: 8%",
+    ]
+
+
+def test_note_boxes_give_no_rows() -> None:
+    def build(document: pymupdf.Document) -> None:
+        page = document.new_page()
+        page.insert_text((50, 100), "8. Loans", fontname="hebo", fontsize=11)
+        bottom = _table(page, 110, [120, 120, 220], [HEADER, *BODY])
+        # a note as wide as the table, touching its last row, then a box of its own
+        _table(page, bottom, [460], [["Note: made-up figures."]], bold_header=False)
+        _table(page, 400, [460], [["Tip"], ["Ask the desk."], ["Bring a form."]])
+
+    rows = _pages(_pdf(build))[0].table_rows
+    assert [row.cells for row in rows] == [tuple(row) for row in BODY]
+
+
+def test_a_table_of_contents_gives_no_rows() -> None:
+    def build(document: pymupdf.Document) -> None:
+        page = document.new_page()
+        page.insert_text((50, 100), "Table of contents", fontname="hebo", fontsize=11)
+        rows = [["1", "Purpose"], ["2", "Working hours"], ["3", "Leave"]]
+        _table(page, 110, [40, 300], rows, bold_header=False)
+        rows = [["Part", "Content", "Page"], ["I", "Rules", "3"], ["II", "Hours", "4-6"]]
+        _table(page, 300, [60, 300, 60], [*rows, ["A", "Forms", "12"]])
+
     assert _rows(_pdf(build)) == []
+
+
+@pytest.mark.parametrize("rotated", [False, True])
+def test_a_running_header_band_is_neither_a_table_nor_a_title(rotated: bool) -> None:
+    def build(document: pymupdf.Document) -> None:
+        source = pymupdf.open() if rotated else document
+        for n in range(3):
+            page = source.new_page()
+            for x0, x1, text in ((60, 300, "MADE-UP LTD"), (300, 540, "STAFF PAPERS")):
+                page.draw_rect((x0, 25, x1, 46), color=None, fill=(0.1, 0.2, 0.4))
+                page.insert_text((x0 + 5, 40), text, fontname="hebo", fontsize=9)
+            depth = 70 + 10 * n  # the chapter band under it changes from page to page
+            for x0, x1, text in ((50, 300, f"0{n}"), (300, 550, f"CHAPTER {n}")):
+                page.draw_rect((x0, 46, x1, depth), color=None, fill=(0.1, 0.6, 0.5))
+                page.insert_text((x0 + 5, 60), text, fontname="hebo", fontsize=9)
+            _table(page, depth + 15, [120, 120, 220], [HEADER, *BODY])
+        for n in range(3 if rotated else 0):  # the same pages, stored lying on their side
+            page = document.new_page(width=842, height=595)
+            page.show_pdf_page(page.rect, source, n, rotate=90)
+            page.set_rotation(90)
+
+    for page in _pages(_pdf(build)):
+        assert [row.cells for row in page.table_rows] == [tuple(row) for row in BODY]
+        assert page.table_rows[0].text.startswith("Plan: Inpatient; ")
 
 
 def test_a_table_continued_on_the_next_page_keeps_title_and_columns() -> None:
@@ -152,6 +250,159 @@ def test_a_table_continued_on_the_next_page_keeps_title_and_columns() -> None:
             f"3. Event support | Event: Event {n}; Amount: {n} million; Papers: Form"
             for n in range(7, 10)
         ]
+
+
+WINDOW = pymupdf.Rect(43, 57, 552, 790)
+
+
+def _printed_from_html(document: pymupdf.Document, draw) -> None:
+    """One long sheet cut into two pages, as an HTML-to-PDF printer does it: each page shows a
+    window of the sheet over a white background, so a row that crosses the cut has a part on each
+    page and its frame runs past the visible area. Rules and text outside the window repeat."""
+    source = pymupdf.open()
+    sheet = source.new_page(width=595, height=2 * WINDOW.height)
+    draw(sheet, WINDOW.height)
+    for n in range(2):
+        page = document.new_page(width=595, height=842)
+        page.draw_rect(WINDOW, color=None, fill=(1, 1, 1))
+        page.draw_line((42, 36), (553, 36))
+        page.draw_line((42, 804), (553, 804))
+        page.insert_text((42, 32), "MADE-UP LTD", fontname="helv", fontsize=8)
+        page.insert_text((500, 32), "INTERNAL", fontname="helv", fontsize=8)
+        top = n * WINDOW.height
+        clip = pymupdf.Rect(WINDOW.x0, top, WINDOW.x1, top + WINDOW.height)
+        page.show_pdf_page(WINDOW, source, 0, clip=clip)
+    source.close()
+
+
+TRIPS = [[f"Zone {n}", f"{n}00 a night", f"Ask desk {n}\nand keep bill {n}"] for n in range(1, 6)]
+
+
+def _trip_rows(numbers: list[int]) -> list[str]:
+    return [
+        f"9. Trips | Area: Zone {n}; Hotel: {n}00 a night; Proof: Ask desk {n} and keep bill {n}"
+        for n in numbers
+    ]
+
+
+@pytest.mark.parametrize(
+    ("into_row", "first_page", "second_page"),
+    [
+        (0.0, [1, 2, 3], [4, 5]),  # the page ends between rows 3 and 4: every row is whole
+        (17.0, [1, 2], [4, 5]),  # ... in the middle of row 3: neither part becomes a row
+    ],
+)
+def test_a_row_cut_by_the_page_break_gives_no_row(
+    into_row: float, first_page: list[int], second_page: list[int]
+) -> None:
+    height = 34.0
+
+    def draw(sheet: pymupdf.Page, cut: float) -> None:
+        top = cut - (4 * height if not into_row else 3 * height + into_row)
+        sheet.insert_text((50, 60), "Text above.", fontname="helv", fontsize=9)
+        sheet.insert_text((50, top - 8), "9. Trips", fontname="hebo", fontsize=11)
+        rows = [["Area", "Hotel", "Proof"], *TRIPS]
+        bottom = _table(sheet, top, [120, 140, 230], rows, height=height)
+        sheet.insert_text((50, bottom + 40), "Text below.", fontname="helv", fontsize=9)
+
+    pages = _pages(_pdf(lambda document: _printed_from_html(document, draw)))
+    assert [row.text for row in pages[0].table_rows] == _trip_rows(first_page)
+    assert [row.text for row in pages[1].table_rows] == _trip_rows(second_page)
+
+
+@pytest.mark.parametrize("repeat_header", [False, True])
+def test_a_row_split_into_two_closed_rows_gives_no_row(repeat_header: bool) -> None:
+    """A word processor closes both parts of the row: the second part starts with an empty cell."""
+
+    def build(document: pymupdf.Document) -> None:
+        header = ["Step", "Task", "Owner"]
+        first = document.new_page()
+        first.insert_text((50, 640), "10. Leaving", fontname="hebo", fontsize=11)
+        rows = [["Notice", "Write a letter", "Staff"], ["Return", "Laptop, badge and", "Staff"]]
+        _table(first, 650, [150, 150, 150], [header, *rows])
+        rest = [["", "the spare keys", ""], ["Pay", "Final pay slip", "Payroll"]]
+        rows = [header, *rest] if repeat_header else rest
+        _table(document.new_page(), 60, [150, 150, 150], rows, bold_header=repeat_header)
+
+    pages = _pages(_pdf(build))
+    assert [row.text for row in pages[0].table_rows] == [
+        "10. Leaving | Step: Notice; Task: Write a letter; Owner: Staff"
+    ]
+    assert [row.text for row in pages[1].table_rows] == [
+        "10. Leaving | Step: Pay; Task: Final pay slip; Owner: Payroll"
+    ]
+
+
+def test_the_rest_of_a_contents_row_takes_no_row_from_the_table_above() -> None:
+    def build(document: pymupdf.Document) -> None:
+        first = document.new_page()
+        first.insert_text((50, 90), "10. Leaving", fontname="hebo", fontsize=11)
+        _table(first, 100, [150, 150], [["Step", "Owner"], ["Notice", "Staff"], ["Pay", "Desk"]])
+        first.insert_text((50, 640), "Table of contents", fontname="hebo", fontsize=11)
+        contents = [["Part", "Content", "Page"], ["I", "Rules", "3"], ["II", "Hours", "4"]]
+        _table(first, 650, [60, 300, 60], contents)
+        rest = [["", "and breaks", ""], ["III", "Leave", "6"]]
+        _table(document.new_page(), 60, [60, 300, 60], rest, bold_header=False)
+
+    pages = _pages(_pdf(build))
+    assert [row.cells for row in pages[0].table_rows] == [("Notice", "Staff"), ("Pay", "Desk")]
+    assert pages[1].table_rows == ()
+
+
+def test_document_control_and_version_history_rows_are_marked() -> None:
+    def build(document: pymupdf.Document) -> None:
+        page = document.new_page()
+        rows = [["Document code", "XX-01"], ["Version", "1.0"], ["Owner", "Team A"]]
+        _table(page, 110, [150, 200], rows, bold_header=False)
+        rows = [["Version", "Date", "Change"], ["1.0", "01/02/2030", "First issue"]]
+        _table(page, 300, [100, 100, 200], rows)
+        _table(page, 500, [120, 120, 220], [HEADER, *BODY])
+
+    rows = _pages(_pdf(build))[0].table_rows
+    assert [row.role for row in rows] == ["control"] * 3 + ["history"] + ["data"] * 3
+
+
+@pytest.mark.parametrize(
+    ("columns", "body", "role"),
+    [
+        (["", ""], [["Mã tài liệu", "XX-01"], ["Phiên bản / trạng thái", "1.0"]], "control"),
+        (["", ""], [["Phiên bản ứng dụng", "4.2"], ["Hệ điều hành", "11"]], "data"),
+        (["Phiên bản", "Ngày ban hành", "Nội dung"], [["1.0", "01/02/2030", "Mới"]], "history"),
+        (["Mã tài liệu", "Phiên bản"], [["XX-01", "1.0"]], "data"),
+    ],
+)
+def test_the_role_of_a_table_with_vietnamese_labels(
+    columns: list[str], body: list[list[str]], role: str
+) -> None:
+    assert table_role(columns, body) == role
+
+
+def test_a_table_on_a_rotated_page_keeps_its_rows() -> None:
+    def build(document: pymupdf.Document) -> None:
+        source = pymupdf.open()
+        upright = source.new_page(width=842, height=595)
+        upright.insert_text((50, 100), "11. Wide", fontname="hebo", fontsize=11)
+        _table(upright, 110, [120, 120, 220], [HEADER, *BODY])
+        page = document.new_page(width=595, height=842)
+        page.show_pdf_page(page.rect, source, 0, rotate=90)
+        page.set_rotation(90)
+        source.close()
+
+    rows = _pages(_pdf(build))[0].table_rows
+    assert [row.cells for row in rows] == [tuple(row) for row in BODY]
+    assert rows[0].text.startswith("11. Wide | Plan: Inpatient; ")
+
+
+def test_a_failure_in_the_table_search_is_a_page_extraction_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*args: object, **kwargs: object) -> None:
+        raise ValueError("no table finder")
+
+    monkeypatch.setattr(pymupdf.Page, "find_tables", broken)
+    with pytest.raises(PDFExtractionError) as error:
+        _pages(_pdf(_benefits_page))
+    assert error.value.code == PDFExtractionFailureCode.PDF_PAGE_EXTRACTION_FAILED
 
 
 def test_merged_cells_fill_down_and_are_written_once_across() -> None:

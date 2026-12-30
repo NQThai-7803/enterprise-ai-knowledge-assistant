@@ -111,10 +111,10 @@ PDF extraction variable rules:
 - `PDF_MAX_PAGES` is an integer greater than `0`.
 - `PDF_MIN_USABLE_CHARACTERS` is an integer greater than or equal to `0`.
 - `PDF_TEXT_SORT` is a boolean.
-- `DOCUMENT_TABLE_ROW_CHUNKING_ENABLED` (boolean, default `false`; added 2026-11-18 by DEC-031, version 2 by DEC-034): adds one `TABLE_ROW` chunk per body row of each data table, `<table title> | <column>: <cell>; ...`.
+- `DOCUMENT_TABLE_ROW_CHUNKING_ENABLED` (boolean, default `false`; added 2026-11-18 by DEC-031, version 2 by DEC-034, version 3 on 2026-12-29): adds one `TABLE_ROW` chunk per body row of each data table, `<table title> | <column>: <cell>; ...`.
   - The page text and its chunks stay exactly as with the flag off.
   - A row chunk's parent is the page's text chunk that holds its table. Hybrid retrieval keeps one hit per text chunk and its rows. A row's keyword text is its cells only.
-  - A data table has at least 3 columns and 3 rows.
+  - A data table has at least 2 columns and 2 rows. Notes of one cell, tables of contents, running headers and rows cut by a page break give no row chunk.
   - It is read by the worker at ingestion, so it changes a corpus only when documents are processed again through the pipeline.
   - Design and measurement: `docs/design/table-chunking.md`.
 - These values are not secrets.
