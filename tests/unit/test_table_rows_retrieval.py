@@ -12,7 +12,7 @@ import pytest
 
 from app.core.config import Settings
 from app.document_processing.chunking.factory import create_document_chunker
-from app.document_processing.extraction_router import create_extraction_router
+from app.document_processing.extractors.pymupdf_extractor import create_pdf_text_extractor
 from scripts.eval import table_rows_retrieval as trr
 
 
@@ -103,8 +103,8 @@ def test_a_private_run_stops_when_memory_is_low(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_every_listed_row_of_natural_dev_v1_is_one_row_of_its_document() -> None:
-    settings = Settings(document_table_row_chunking_enabled=True, ocr_enabled=False)
-    extractor, chunker = create_extraction_router(settings), create_document_chunker(settings)
+    settings = Settings(document_table_row_chunking_enabled=True)
+    extractor, chunker = create_pdf_text_extractor(settings), create_document_chunker(settings)
     gold = trr.natural_gold_rows()
     documents = {doc.code: doc for doc in trr.corpus_v2().documents}
     rows, texts = {}, {}
