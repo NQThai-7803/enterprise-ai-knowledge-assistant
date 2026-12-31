@@ -33,6 +33,8 @@ async function authenticatedPage(page: Page, role: Role = "ADMIN") {
   await page.route("**/api/v1/chat/active", (route) => route.fulfill({ json: { data: [], meta: null } }));
 }
 
+// A test that sends a question opens /chat?session=s1. On /chat, a question sent before the list of sessions
+// is there makes the page create a new one, which is not mocked: the answer never came, now and then on CI.
 async function mockChat(page: Page) {
   const sessions = {
     data: [
@@ -122,7 +124,7 @@ test("mobile navigation closes with Escape and does not block composer", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await authenticatedPage(page, "STAFF");
   await mockChat(page);
-  await page.goto("/chat");
+  await page.goto("/chat?session=s1");
 
   await page.getByRole("button", { name: "Mở điều hướng" }).click();
   await expect(page.getByRole("navigation", { name: "Điều hướng chính" })).toBeVisible();
@@ -136,7 +138,7 @@ test("mobile navigation closes with Escape and does not block composer", async (
 test("chat renders completed SSE answer and citations", async ({ page }) => {
   await authenticatedPage(page, "STAFF");
   await mockChat(page);
-  await page.goto("/chat");
+  await page.goto("/chat?session=s1");
 
   await page.getByLabel("Câu hỏi", { exact: true }).fill("What is the policy?");
   await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
@@ -412,7 +414,8 @@ test("a refusal's options are reached and asked by keyboard, with AA contrast in
   for (const theme of ["light", "dark"]) {
     await page.evaluate((name) => {
       if (name === "dark") document.documentElement.dataset.theme = "dark";
-      document.getAnimations().forEach((animation) => animation.finish()); // the button's colour transition
+      // Not an endless one, such as a loading spinner: finish() throws on it.
+      document.getAnimations().forEach((animation) => animation.effect?.getComputedTiming().endTime !== Infinity && animation.finish()); // the button's colour transition
     }, theme);
     const ratios = await first.evaluate((button) => {
       const rgba = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
@@ -468,7 +471,7 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await page.route("**/api/v1/messages/m1/feedback", (route) =>
       route.fulfill({ json: { data: { id: "f1", message_id: "m1", rating: route.request().postDataJSON().rating, reason: null }, meta: null } }),
     );
-    await page.goto("/chat");
+    await page.goto("/chat?session=s1");
     await page.getByLabel("Câu hỏi", { exact: true }).fill("What is the policy?");
     await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
 
@@ -541,7 +544,7 @@ for (const motion of ["no-preference", "reduce"] as const) {
         await page.evaluate((name) => {
           if (name === "dark") document.documentElement.dataset.theme = "dark";
           else delete document.documentElement.dataset.theme;
-          document.getAnimations().forEach((animation) => animation.finish());
+          document.getAnimations().forEach((animation) => animation.effect?.getComputedTiming().endTime !== Infinity && animation.finish());
         }, theme);
         measured.push(...(await contrast()).map(({ name, ratio }) => ({ name: `${theme}: ${name}`, ratio })));
       }
