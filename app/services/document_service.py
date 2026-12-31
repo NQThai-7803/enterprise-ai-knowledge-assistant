@@ -526,8 +526,8 @@ class DocumentService:
             await self.session.rollback()
             raise
 
-    async def can_reprocess(self, document: Document, *, current_user: User) -> bool:
-        return document.status == DocumentStatus.FAILED and can_manage_document(
+    async def can_manage(self, document: Document, *, current_user: User) -> bool:
+        return can_manage_document(
             current_user,
             document,
             await self._get_effective_direct_permission(

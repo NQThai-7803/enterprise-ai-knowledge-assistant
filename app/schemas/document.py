@@ -132,11 +132,14 @@ class DocumentStatusResponse(BaseModel):
     updated_at: datetime
     # Whether the caller may POST /documents/{id}/reprocess now: FAILED, and theirs to manage.
     can_reprocess: bool = False
+    # Whether the caller may DELETE /documents/{id}.
+    can_delete: bool = False
 
     @classmethod
-    def from_document(cls, document: Document, *, can_reprocess: bool) -> DocumentStatusResponse:
+    def from_document(cls, document: Document, *, can_manage: bool) -> DocumentStatusResponse:
         view = cls.model_validate(document)
-        view.can_reprocess = can_reprocess
+        view.can_reprocess = can_manage and document.status == DocumentStatus.FAILED
+        view.can_delete = can_manage
         return view
 
 

@@ -210,7 +210,7 @@ async def get_document_status(
     return DataResponse[DocumentStatusResponse](
         data=DocumentStatusResponse.from_document(
             document,
-            can_reprocess=await service.can_reprocess(document, current_user=current_user),
+            can_manage=await service.can_manage(document, current_user=current_user),
         ),
         meta=None,
     )
@@ -239,7 +239,7 @@ async def reprocess_document(
     return DataResponse[DocumentStatusResponse](
         data=DocumentStatusResponse.from_document(
             document,
-            can_reprocess=await service.can_reprocess(document, current_user=current_user),
+            can_manage=await service.can_manage(document, current_user=current_user),
         ),
         meta=None,
     )

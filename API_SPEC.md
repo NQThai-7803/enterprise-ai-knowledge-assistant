@@ -504,7 +504,7 @@ Implemented in TASK-010. Requires view access. Missing or inaccessible Documents
 
 ### GET `/documents/{document_id}/status`
 
-Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, `error_code`, `updated_at`, and `can_reprocess` (2026-12-29): `true` when the Document is `FAILED` and the caller can manage it, so `POST /documents/{document_id}/reprocess` would accept them. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
+Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, `error_code`, `updated_at`, `can_reprocess` (2026-12-29): `true` when the Document is `FAILED` and the caller can manage it, so `POST /documents/{document_id}/reprocess` would accept them, and `can_delete` (2026-12-31): `true` when the caller can manage it, so `DELETE /documents/{document_id}` would accept them. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
 
 `error_code` (BR-7, 2026-12-19) is `null` unless `status` is `FAILED`, and also `null` for documents that failed before then. Match on the code, not on `error_message`, whose words may change. The codes a user can act on:
 
