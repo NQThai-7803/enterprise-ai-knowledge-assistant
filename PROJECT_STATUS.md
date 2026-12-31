@@ -1,5 +1,15 @@
 # Project Status
 
+## Before the demo: the round of 2026-12-31 and 2027-01-01
+
+- **Merged for the next build:** processing again (#201, #215), `can_delete` and Delete by permission (#216, #223, #226), Staff view-only (#214, #220), views apart from downloads (#217, #219), the duplicate-code warning (#222), the answer label (#224), forged source boundaries (#225), CORS (#200), PNG and JPEG (#205). `eaka-pilot` still runs `100148f` and has none of them.
+- **The interface was tried with a real server and a fake model (#229):** 7 of 7 situations pass; with the interface of `100148f` 0 of 7 pass, as they should (control commit `9d34566`, `docs/ui/FRONTEND_TESTING.md`). Chromium on a desktop screen only.
+- **The prompts did not change (the condition of DEC-070):** `main` at `a2a6a6a` against the tag `demo-2026-12-30`, every new flag off, real retrieval on the same stored chunks: 171 of 171 equal. #225 came after it: 171 of 171 prompts rebuilt from saved chunks are equal with it. **To be repeated on the release branch.**
+- **Versions left out inside the query (A2):** measured, no gain, the flag stays off (#231, `docs/design/version-retrieval.md`).
+- **Prompt injection (A6):** 6 of 8 false commands had no effect, 2 did, in 4 runs with and 4 without #225, on CPU. No prompt is changed from it (`docs/ops/injection-check.md`).
+- **Table rows:** the public part is measured (#208), the private part waits for the owner. The flag is off.
+- **Next:** the first rehearsal of the held-out v7 procedure before 2027-01-10; features stop at the end of 2027-01-10.
+
 ## The label of a cited answer -- 2026-12-31
 
 - **Merged (#224):** "Đã xác minh nguồn" is now "Có trích dẫn, hãy mở nguồn để kiểm tra"; the count of unverified points stays. `eaka-pilot` shows the old label until the next build.
@@ -7,13 +17,13 @@
 ## Delete follows the server's `can_delete` -- 2026-12-31
 
 - **Merged (#223):** the document page shows "Xóa" by `can_delete` of the status, never by the role. It is in the DEC-070 list for `demo-2027-01-18`.
-- **Merged (#226):** the steps for a document whose processing failed follow `can_delete` too. Not tried with a real backend yet, like #223 and #224.
+- **Merged (#226):** the steps for a document whose processing failed follow `can_delete` too. Tried with a real backend on 2027-01-01, like #223 and #224 (#229).
 
 ## The demo build comes from `main` (DEC-070) -- 2026-12-31
 
 - **Next build, `demo-2027-01-18`:** cut from `main` at the end of 2027-01-10, when features stop. `demo-2026-12-30-r2` is not made.
-- **Condition:** the prompts of the 171 dev questions equal those of the tag `demo-2026-12-30` with every new flag off. First run on 2027-01-02; without a known cause for a failure by the end of 2027-01-05, the owner chooses again.
-- **State:** `eaka-pilot` still runs `100148f`. #205 is merged; #200 and #201 wait for review.
+- **Condition:** the prompts of the 171 dev questions equal those of the tag `demo-2026-12-30` with every new flag off. The first run was due on 2027-01-02; it was done earlier and holds (above).
+- **State:** `eaka-pilot` still runs `100148f`. #205, #200 and #201 are merged.
 
 ## The demo moves to 2027-01-18 (DEC-068) -- 2026-12-29
 

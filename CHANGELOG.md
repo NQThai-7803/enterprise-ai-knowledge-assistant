@@ -6,6 +6,57 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### A source boundary forged in a document is removed from the prompt -- 2027-01-01
+
+- **Security:** `--- SOURCE_n END ---`, `</retrieved_context>` and the other boundaries of the prompt become `[removed]` when they stand in the title or text of a source. Only the prompt changes: stored text, citations and validation keep the words as written. No flag (#225).
+- **Not solved by it:** a false amount inside such a source is still repeated (`docs/ops/injection-check.md`).
+
+### The interface tried on a real server, with a fake model -- 2027-01-01
+
+- **Added:** the workflow `UI smoke` starts a temporary stack on GitHub Actions and goes through seven situations in a browser: Delete, a grant to Staff, Tải xuống, the duplicate-code warning, processing again, the help for a failed document, and the label of an answer (#229). It says nothing about the quality of an answer.
+- **Changed:** the fake model of the UAT stack reads the prompt of the simple mode, the default since DEC-040.
+
+### Prompt injection check with the real model (A6) -- 2027-01-01
+
+- **Added:** a public set of 8 invented documents with one false command each, its runner, and the set `injection` of `eval.yml` (#221, #227).
+- **Measured:** 6 of 8 commands had no effect in 8 runs, 2 did. Results and limits: `docs/ops/injection-check.md` (#230).
+
+### Versions that do not apply, left out inside the query (off) -- 2026-12-31
+
+- **Added:** `RAG_VERSION_FILTER_IN_QUERY_ENABLED` (default `false`): the versions that do not apply are left out of both retrieval queries, next to the permission filter (#218).
+- **Measured on 2027-01-01:** no question gained its passages and none lost them, so it fails its rule and stays off (#231).
+
+### A warning for a document code already in use -- 2026-12-31
+
+- **Added:** the upload page names the documents the uploader can see that have the same code, and says to choose the one being replaced. It never blocks the upload, and a hidden document gives no warning (#222).
+
+### Viewing recorded apart from downloading -- 2026-12-31
+
+- **Added:** the audit event `DOCUMENT_VIEWED` for opening a document in the browser, and `view` in the audit statistics (#217). Older `DOCUMENT_DOWNLOADED` records include views and are not changed.
+- **Changed:** "Tải xuống" on the viewer page asks the server for the file, so it is recorded as a download. The audit page can filter by the new event (#219).
+
+### Staff may only be given VIEW on a document -- 2026-12-31
+
+- **Changed:** `EDIT` or `MANAGE` for a Staff user is refused with `422 DOCUMENT_PERMISSION_STAFF_VIEW_ONLY` (#214), and the page offers Staff the view level only (#220). Existing grants are not changed.
+
+### A failed document can be processed again -- 2026-12-31
+
+- **Added:** `POST /documents/{id}/reprocess` for whoever can manage a `FAILED` document, `can_reprocess` in its status, the audit event `DOCUMENT_REPROCESSED`, and the button "Xử lý lại" (#201). It shares the rate limit of the upload, with one counter for both (#215).
+- **Added:** `can_delete` in the status of a document (#216).
+
+### CORS headers on errors of the outer middlewares -- 2026-12-31
+
+- **Fixed:** `400 Invalid host header` now has the CORS headers for an allowed origin. An unhandled `500` still has none (#200).
+
+### PNG and JPEG on the upload page -- 2026-12-30
+
+- **Fixed:** the page accepted PDF only, while the API takes PDF, PNG and JPEG (#205). `API_ERROR_CODES.md` says so too (#210).
+
+### Table rows, version 3 (off) -- 2026-12-30
+
+- **Changed:** `DOCUMENT_TABLE_ROW_CHUNKING_ENABLED` (still `false`) finds rows in two-column tables and none in page frames: a right row in 110 of 111 tables of corpus V3, 40 before (#206).
+- **Added:** the plan and the script that measure retrieval with these rows, and a private set of 15 questions (#207, #208, #209). The part on private data has not run.
+
 ### The label of a cited answer asks the reader to check -- 2026-12-31
 
 - **Changed:** an answer with citations is labelled "Có trích dẫn, hãy mở nguồn để kiểm tra" instead of "Đã xác minh nguồn", which promised more than the validator checks. The count " · N ý chưa xác minh" stays. On a phone the label with its count takes two lines.

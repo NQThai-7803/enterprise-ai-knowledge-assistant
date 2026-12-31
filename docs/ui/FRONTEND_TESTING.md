@@ -116,6 +116,9 @@ The suite must not route/intercept API calls to fake responses. It may use backe
 - **What it checks:** the Delete button by `can_delete`, a grant to Staff (view level only), Tải xuống with its audit event, the duplicate-code warning, reprocessing a failed document, the help for a failed document with and without the right to fix it, and the label of an answer. Each refusal is checked on the screen and in the API.
 - **What it does not check:** the quality of an answer. The model returns fixed sentences.
 - **It needs a freshly seeded stack:** the reprocess test turns the seeded failed document into a ready one.
+- **The control (2026-12-31), to show that the tests can fail:** the same spec with the interface of the demo tag failed 7 of 7, each at the check it is about; today's interface passed 7 of 7 (`0775a58`, run 53009085262).
+  - **Control commit:** `9d345665949a57d1fd02295ade589d3b638358a1`, run 53009085659. It is `0775a58` with `frontend/src` of `100148f` and a push trigger in the workflow; the backend is that of `main` at `a2a6a6a`.
+  - Its branch is deleted. The owner keeps the commit, the logs and the screenshots outside the repository. To make it again: `git checkout 100148f -- frontend/src` on top of `0775a58`.
 
 ### Run order on the demo stack
 
