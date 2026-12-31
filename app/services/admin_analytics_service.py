@@ -348,6 +348,7 @@ class AdminAnalyticsService:
             failures=failures,
             login=_sum_actions(action_counts, lambda action: action.startswith("AUTH_LOGIN_")),
             upload=action_counts.get("DOCUMENT_UPLOADED", 0),
+            view=action_counts.get("DOCUMENT_VIEWED", 0),
             download=action_counts.get("DOCUMENT_DOWNLOADED", 0),
             delete=action_counts.get("DOCUMENT_DELETED", 0),
             permission=_sum_actions(

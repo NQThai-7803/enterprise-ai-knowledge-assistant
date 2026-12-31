@@ -550,7 +550,7 @@ Storage keys and local paths are never returned. If metadata exists but the loca
 
 ### GET `/documents/{document_id}/preview`
 
-BR-2. The same bytes, view policy, errors and audit event (`DOCUMENT_DOWNLOADED`) as `/download`, for showing the file in the browser:
+BR-2. The same bytes, view policy and errors as `/download`, for showing the file in the browser. Its audit event is `DOCUMENT_VIEWED` (since 2026-12-31; `DOCUMENT_DOWNLOADED` before):
 
 - `Content-Type`: stored MIME type (`application/pdf`, `image/png`, or `image/jpeg`; uploads accept nothing else)
 - `Content-Disposition: inline; filename="..."`
@@ -1130,7 +1130,8 @@ The stable `event_type` values (`app/audit/events.py`, `AuditEventType`). The fi
 | `USER_REACTIVATED` | reserved, not written (reactivation writes `USER_STATUS_CHANGED`) | — |
 | `DEPARTMENT_CREATED` / `DEPARTMENT_UPDATED` / `DEPARTMENT_DELETED` | Department changes | `DEPARTMENT` |
 | `DOCUMENT_UPLOADED` / `DOCUMENT_UPDATED` / `DOCUMENT_DELETED` | Document changes (metadata `supersedes_document_id_before` on an update that replaced a version link its caller could not see) | `DOCUMENT` |
-| `DOCUMENT_DOWNLOADED` | a download, or a preview (`/documents/{id}/preview`) | `DOCUMENT` |
+| `DOCUMENT_VIEWED` | the file is opened in the browser (`/documents/{id}/preview`) | `DOCUMENT` |
+| `DOCUMENT_DOWNLOADED` | a download (`/documents/{id}/download`). Records written before a server ran the version of 2026-12-31 or later also include views; they are not changed | `DOCUMENT` |
 | `DOCUMENT_REPROCESSED` | a `FAILED` Document is queued again (metadata `status_before`, `status_after`); once more with outcome `FAILURE` and `error_code` when the queue refused it | `DOCUMENT` |
 | `DOCUMENT_PERMISSION_GRANTED` / `DOCUMENT_PERMISSION_UPDATED` / `DOCUMENT_PERMISSION_REVOKED` | direct grant changes | `DOCUMENT_PERMISSION` |
 | `CHAT_SESSION_CREATED` / `CHAT_SESSION_DELETED` | chat session changes | `CHAT_SESSION` |
@@ -1563,7 +1564,7 @@ Returns helpful/not-helpful counts, percentages, and daily trend counts. Feedbac
 
 ### GET `/admin/analytics/audit`
 
-Returns aggregate audit counts for login, upload, download, delete, permission, admin actions, success/failure outcomes, and top actions. Audit metadata, IP addresses, user agents, request bodies, target IDs, and business content are not returned.
+Returns aggregate audit counts for login, upload, view (`DOCUMENT_VIEWED`), download (`DOCUMENT_DOWNLOADED`; see its note on older records in "Audit event types"), delete, permission, admin actions, success/failure outcomes, and top actions. Audit metadata, IP addresses, user agents, request bodies, target IDs, and business content are not returned.
 
 ### GET `/admin/reports/export`
 

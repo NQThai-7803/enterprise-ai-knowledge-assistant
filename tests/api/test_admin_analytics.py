@@ -432,7 +432,7 @@ def test_admin_user_analytics_and_overview(
     assert overview["active_users"] == 2
     assert overview["documents"] == 3
     assert overview["feedback"] == 1
-    assert overview["audit_events"] == 7
+    assert overview["audit_events"] == 9
     assert overview["total_tokens"] == 270
 
 
