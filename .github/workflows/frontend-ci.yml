@@ -109,6 +109,14 @@ jobs:
             '${{ steps.playwright.outcome }}' '${{ steps.build.outcome }}' \
             > ci-artifacts/gate-outcomes.txt
 
+      - name: Keep the traces of a failed browser test
+        if: failure() && steps.playwright.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-playwright-traces
+          path: frontend/test-results
+          retention-days: 7
+
       - name: Preserve bounded frontend quality evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
