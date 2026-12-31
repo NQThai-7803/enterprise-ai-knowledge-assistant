@@ -22,7 +22,7 @@
 | DOCUMENT_FILE_TYPE_INVALID | 415 | File extension or MIME type is not supported |
 | DOCUMENT_FILE_TOO_LARGE | 413 | Uploaded file exceeds size limit |
 | DOCUMENT_FILE_EMPTY | 400 | Uploaded file is empty |
-| DOCUMENT_FILE_SIGNATURE_INVALID | 415 | PDF magic bytes are missing or invalid |
+| DOCUMENT_FILE_SIGNATURE_INVALID | 415 | The first bytes of the file do not match its type (PDF, PNG or JPEG) |
 | DOCUMENT_FILENAME_INVALID | 400 | Filename is missing, empty, or too long |
 | REQUEST_TOO_LARGE | 413 | Request body exceeds configured limit |
 | DUPLICATE_DOCUMENT | 409 | Duplicate file by policy |
@@ -78,7 +78,7 @@
 
 ## TASK-009 upload error mapping
 
-- `DOCUMENT_FILE_TYPE_INVALID` is returned with HTTP `415` for non-`.pdf` filenames or non-`application/pdf` MIME types. `DOCUMENT_FILE_SIGNATURE_INVALID` is returned with HTTP `415` when `%PDF-` binary signature validation fails.
+- `DOCUMENT_FILE_TYPE_INVALID` is returned with HTTP `415` when the filename does not end in `.pdf`, `.png`, `.jpg` or `.jpeg`, or when the MIME type does not match that extension (`application/pdf`, `image/png`, `image/jpeg`). `DOCUMENT_FILE_SIGNATURE_INVALID` is returned with HTTP `415` when the first bytes of the file are not the signature of that type: `%PDF-` for PDF, `89 50 4E 47 0D 0A 1A 0A` for PNG, `FF D8 FF` for JPEG.
 - `DOCUMENT_FILE_TOO_LARGE` is returned with HTTP `413` when streamed upload bytes exceed `MAX_UPLOAD_SIZE_MB`. `REQUEST_TOO_LARGE` is returned with HTTP `413` when the whole request body exceeds `MAX_REQUEST_BODY_BYTES`, which is never taken below `MAX_UPLOAD_SIZE_MB` plus 1 MiB: a file the upload accepts always reaches its own check.
 - `DOCUMENT_FILE_EMPTY` is returned with HTTP `400` for zero-byte uploads. `DOCUMENT_FILENAME_INVALID` is returned with HTTP `400` for missing, empty, or overlong filenames.
 - `DUPLICATE_DOCUMENT` is returned with HTTP `409` only for same-uploader, non-deleted checksum duplicates. The response must not reveal the existing document id or metadata.

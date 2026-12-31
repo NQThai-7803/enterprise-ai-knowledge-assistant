@@ -17,6 +17,7 @@ Ghi chú: prompt được dán nguyên văn, chỉ che MSSV. Nhật ký được
 | 24/12/2026 | Claude Code, Claude Opus 5.6 | xem lại các hình giúp mình<br>Thái đồng ý sử dụng các hình AI đã sửa<br>Mục 9, 5 câu giữ nguyên | Đối chiếu 7 hình với mã nguồn. Sửa Hình 3.1 (bề rộng lane), 3.3 (luồng đánh giá của Admin), 3.5 (thêm 54 cột, bỏ kiểu dữ liệu, xếp lại bảng); xuất ảnh, lưu ở `docs/report/figures/` và chèn vào bản nháp Word Mục 7. | #179 | Ngày 24/12/2026: đã xem hình ERD; kiểm tra lại các kết nối, vẽ lại các đường trùng và chưa đúng theo yêu cầu của thầy. |
 | 27/12/2026 | Claude Code, Claude Opus 5.6 | Nhờ Thịnh thay hình trong PR #179 (tin nhắn của Thái, Thịnh dán lại) | Xóa 7 hình cũ do AI tạo; thêm 7 hình Thái vẽ ngày 26/12 (`So_do_Chuong_3.drawio` và 7 ảnh PNG); viết lại mô tả PR. | #179 | Ngày 27/12/2026: đã kiểm tra `Muc07_SRS_SDD_v2.docx` của Thái và các hình trong đó. |
 | 29/12/2026 | Claude Code, Claude Opus 5.6 | Xem P4, P5 bên dưới | Sửa trang tải lên nhận PNG, JPG, JPEG, viết test, sửa tài liệu liên quan (nhánh `fix/upload-png-jpeg`). | #205 | Đọc `MIME_BY_EXTENSION`, `isSupportedFile` (Claude giải thích). Chạy thử 30/12: tải `.png` lên đến Sẵn sàng; chọn được `.jpg`, `.jpeg`, `.pdf`; `.docx`, `.gif` bị chặn đúng thông báo. |
+| 30/12/2026 | Claude Code, Claude Opus 5.6 | Tin nhắn của Thái về bộ held-out v7 (Thịnh dán lại) | Tạo khung Excel trống cho held-out v7 (cột, mã câu, nhóm, ô đếm) và bảng các câu v5, v6 để đối chiếu. AI không soạn và không đọc câu hỏi, đáp án của v7. | Không có | Chưa kiểm tra. |
 
 ## Prompt đầy đủ
 
