@@ -309,7 +309,8 @@ quyết định của owner.
   - `401`: thiếu token hoặc token sai.
   - `404 RESOURCE_NOT_FOUND`: không có quyền xem, không tồn tại, hoặc đã xóa.
   - `410 DOCUMENT_FILE_UNAVAILABLE`: mất tệp.
-  - Mỗi lần xem được ghi audit `DOCUMENT_DOWNLOADED`, như tải xuống.
+  - Mỗi lần xem được ghi audit `DOCUMENT_VIEWED` (từ 2026-12-31, PR #217; trước đó ghi
+    `DOCUMENT_DOWNLOADED`, như tải xuống).
 - **Cách dùng:**
   - Vẫn cần header `Authorization: Bearer`. Cách UI đang làm vẫn đúng: `fetch` → `blob:` URL →
     gắn `#page=N` cho PDF. Chỉ cần đổi `/download` thành `/preview`.
@@ -365,7 +366,8 @@ quyết định của owner.
 - **Lưu ý cho ô chọn:**
   - `USER_DEACTIVATED` và `USER_REACTIVATED` được filter chấp nhận nhưng server **không ghi**: khóa
     hoặc mở lại tài khoản được ghi là `USER_STATUS_CHANGED`. UI có thể ẩn hai giá trị này.
-  - Xem tài liệu qua `/preview` cũng ghi là `DOCUMENT_DOWNLOADED`.
+  - Xem tài liệu qua `/preview` ghi là `DOCUMENT_VIEWED` (từ 2026-12-31, PR #217). Bản ghi cũ hơn
+    ghi `DOCUMENT_DOWNLOADED` và không được sửa.
 - **Mã lỗi:** `event_type` ngoài danh sách → `422 AUDIT_FILTER_INVALID`.
 - **Ví dụ:** `GET /api/v1/audit-logs?event_type=CHAT_NO_ANSWER_GENERATED&outcome=SUCCESS`.
 - **Không có địa chỉ IP:** `AuditLogItem` không trả IP. Server có lưu IP, nhưng spec cố ý không

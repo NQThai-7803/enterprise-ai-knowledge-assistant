@@ -3,7 +3,11 @@
 
 ## The label of a cited answer (owner, 2026-12-31)
 
-- **"Có trích dẫn, hãy mở nguồn để kiểm tra" instead of "Đã xác minh nguồn":** built on `fix/answer-label-open-source`, frontend only. Left: the PR and the owner's review, before 2027-01-08.
+- **"Có trích dẫn, hãy mở nguồn để kiểm tra" instead of "Đã xác minh nguồn":** PR #224, frontend only. Left: the owner's review, before 2027-01-08.
+
+## Delete by permission (owner, 2026-12-31)
+
+- **The document page shows "Xóa" only when `can_delete` is `true`:** DONE, #223, frontend only.
 
 ## RAG evaluation (owner, 2026-12-28)
 

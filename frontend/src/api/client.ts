@@ -413,6 +413,7 @@ async function request<T>(
 }
 
 async function download(path: string): Promise<DownloadResponse> {
+  await ensureFreshAccessToken();
   const response = await fetchWithTimeout(buildUrl(path, undefined, true), {
     method: "GET",
     headers: buildHeaders({ auth: true }),

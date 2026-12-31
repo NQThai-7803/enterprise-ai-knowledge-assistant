@@ -147,19 +147,18 @@ def _patch_prepared_hits(gas: Any, *, oracle: bool) -> None:
     original_prepare = gas.GroundedAnswerService._prepare_prompt_retrieval_hits
 
     async def retrieve(
-        self: Any, *, query: str, current_user: Any, top_k: int, document_ids: Any = None
+        self: Any, *, query: str, current_user: Any, top_k: int, **scope: Any
     ) -> Any:
         entry = gold.get(question_key(_question.get() or ""))
         if entry is None:
             return await original_retrieve(
-                self, query=query, current_user=current_user, top_k=top_k, document_ids=document_ids
+                self, query=query, current_user=current_user, top_k=top_k, **scope
             )
         # The widest retrieval the service allows; a larger top_k is INVALID_RETRIEVAL_TOP_K.
         widest = self.settings.hybrid_retrieval_max_top_k
         result = await original_retrieve(
-            self, query=query, current_user=current_user, top_k=max(top_k, widest),
-            document_ids=document_ids,
-        )  # fmt: skip
+            self, query=query, current_user=current_user, top_k=max(top_k, widest), **scope
+        )
         codes = await _document_codes({hit.document_id for hit in result.hits})
         hits = tuple(hit for hit in result.hits if is_gold(hit, codes.get(hit.document_id), entry))
         logger.warning("ABLATION oracle %s gold_hits=%d", "hit" if hits else "miss", len(hits))
@@ -448,7 +447,8 @@ def _patch_simple_trace(gas: Any) -> None:
     async def apply_versions(self: Any, hits: Any, **kwargs: Any) -> Any:
         summary = _summary.get()
         if summary is not None:
-            summary["all"] = tuple(hits)  # as above, with RAG_VERSION_COUNTERPART_ENABLED
+            # As above, with RAG_VERSION_COUNTERPART_ENABLED or RAG_VERSION_FILTER_IN_QUERY_ENABLED.
+            summary["all"] = tuple(hits)
         return await original_apply(self, hits, **kwargs)
 
     def select_hits(hits: Any, **kwargs: Any) -> Any:

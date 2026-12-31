@@ -282,6 +282,9 @@ class Settings(BaseSettings):
     # applies is retrieved when the question's retrieval missed it, and takes the place of the
     # other versions of its chain; a version the user may not read is as if it did not exist.
     rag_version_counterpart_enabled: bool = False
+    # The same document, part 4 (needs rag_version_aware_enabled): the versions that do not apply
+    # are left out inside both retrieval queries, so they take no place among the candidates.
+    rag_version_filter_in_query_enabled: bool = False
     # s5: the per-claim relevance check scores (question or part, cited sentence) with this
     # cross-encoder instead of e5 (DEC-027); loaded on first use from reranker_model_cache_path.
     rag_simple_claim_cross_encoder_enabled: bool = False

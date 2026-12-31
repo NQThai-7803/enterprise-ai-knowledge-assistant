@@ -314,16 +314,22 @@ async def version_facts_by_id(
 
 
 async def version_chains(
-    session: AsyncSession, document_ids: set[UUID], *, current_user: User
+    session: AsyncSession, document_ids: set[UUID] | None, *, current_user: User
 ) -> dict[UUID, VersionFacts]:
     """docs/design/version-retrieval.md: the facts of every version of these documents that an
-    answer to this user may use. A version they may not read is walked through inside the query,
-    and nothing about it is returned; `supersedes_id` could name one, so it stays None."""
-    if not document_ids:
+    answer to this user may use; None: of every document that has another version. A version they
+    may not read is walked through inside the query, and nothing about it is returned;
+    `supersedes_id` could name one, so it stays None."""
+    if document_ids is not None and not document_ids:
         return {}
     link = aliased(Document)
     # UNION drops repeated rows, so a loop of versions ends.
-    chain = select(Document.id).where(Document.id.in_(document_ids)).cte("chain", recursive=True)
+    start = (
+        Document.supersedes_document_id.is_not(None)
+        if document_ids is None
+        else Document.id.in_(document_ids)
+    )
+    chain = select(Document.id).where(start).cte("chain", recursive=True)
     chain = chain.union(
         select(case((link.id == chain.c.id, link.supersedes_document_id), else_=link.id)).where(
             link.supersedes_document_id.is_not(None),

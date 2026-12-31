@@ -119,6 +119,8 @@ export interface DocumentStatusResponse {
   updated_at: string;
   /** The caller may call `documents.reprocess` now: the document is FAILED and theirs to manage. */
   can_reprocess?: boolean;
+  /** The caller may call `documents.delete`. The server decides; the role alone does not tell. */
+  can_delete?: boolean;
 }
 
 export interface DocumentPermission {

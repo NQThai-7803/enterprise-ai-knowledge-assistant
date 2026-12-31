@@ -82,11 +82,13 @@ def test_a_retrieval_limited_to_documents_is_exact_after_a_rollback_too() -> Non
             statements.append(str(statement.compile(dialect=postgresql.dialect())))
             return SimpleNamespace(all=list)
 
-    for document_ids in (None, frozenset({UUID(int=1)})):
+    some = frozenset({UUID(int=1)})
+    for limits in ({}, {"document_ids": some}, {"excluded_document_ids": some}):
         asyncio.run(
             SemanticRetrievalRepository(exact_permitted_knn=False).search_permitted_chunks(
                 Session(), query_vector=[0.0] * 384, current_user=User(role=UserRole.ADMIN),
-                top_k=5, min_relevance_score=0.0, document_ids=document_ids,
+                top_k=5, min_relevance_score=0.0, **limits,
             )
         )  # fmt: skip
-    assert ["permitted_chunks" in sql for sql in statements] == [False, True]
+    assert ["permitted_chunks" in sql for sql in statements] == [False, True, True]
+    assert ["NOT IN" in sql for sql in statements] == [False, False, True]

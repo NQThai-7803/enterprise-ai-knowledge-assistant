@@ -86,6 +86,26 @@ describe("refreshAccessToken compare-and-set", () => {
   });
 });
 
+describe("documents.download", () => {
+  it("refreshes an expired token first: the viewer may have been open for a long time", async () => {
+    const expired = `h.${btoa(JSON.stringify({ exp: 1 }))}.s`;
+    setStoredTokens({ accessToken: expired, refreshToken: "old-refresh" });
+    const sent: [string, string | null][] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        sent.push([new URL(url).pathname, new Headers(init.headers).get("Authorization")]);
+        return url.endsWith("/auth/refresh") ? newTokens.clone() : new Response("%PDF");
+      }),
+    );
+
+    await apiClient.documents.download("doc-1");
+
+    expect(sent.at(-1)).toEqual(["/api/v1/documents/doc-1/download", "Bearer new-access"]);
+    expect(sent).toHaveLength(2);
+  });
+});
+
 describe("documents.upload", () => {
   /** Plays the browser's part; the test answers each request through `sent`. */
   class FakeXhr {

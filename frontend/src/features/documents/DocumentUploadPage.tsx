@@ -106,6 +106,7 @@ export function DocumentUploadPage() {
   const [dragActive, setDragActive] = useState(false);
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [versionOpen, setVersionOpen] = useState(false);
+  const [checkedCode, setCheckedCode] = useState(""); // the document code when its field was left
   const [serverError, setServerError] = useState<string | null>(null);
   const [sent, setSent] = useState(0); // share of the upload sent, 0 to 1
   // The upload goes on when the user opens another page; its end is then told by a toast.
@@ -139,6 +140,9 @@ export function DocumentUploadPage() {
     defaultValues: { access_scope: "PRIVATE", lifecycle_status: "ACTIVE" },
   });
   const fileRegister = register("file");
+  const documentCodeField = register("document_code", {
+    onBlur: (event) => setCheckedCode((event.target.value as string).trim()),
+  });
   const accessScope = watch("access_scope");
   const lifecycleStatus = watch("lifecycle_status");
   const selectedFile = watch("file")?.[0] ?? null;
@@ -164,6 +168,19 @@ export function DocumentUploadPage() {
     enabled: versionOpen,
     staleTime: 60_000,
   });
+
+  // The list holds only documents the caller can view, so the warning never tells of a hidden one.
+  const sameCodeQuery = useQuery({
+    queryKey: ["documents", "same-code", checkedCode],
+    queryFn: () => apiClient.documents.list({ page: 1, page_size: 100, search: checkedCode }),
+    enabled: Boolean(checkedCode),
+    staleTime: 60_000,
+  });
+  const sameCode = watch("supersedes_document_id")
+    ? []
+    : (sameCodeQuery.data?.data ?? []).filter(
+        (document) => document.document_code?.trim().toLowerCase() === checkedCode.toLowerCase(),
+      );
 
   const departments = useMemo(() => departmentsQuery.data?.data ?? [], [departmentsQuery.data]);
   const filteredDepartments = useMemo(() => {
@@ -474,7 +491,7 @@ export function DocumentUploadPage() {
             </summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <FieldWrapper id="document_code" label="Mã tài liệu" error={errors.document_code?.message}>
-                <TextInput id="document_code" maxLength={128} placeholder="ND-HR-007" {...register("document_code")} />
+                <TextInput id="document_code" maxLength={128} placeholder="ND-HR-007" {...documentCodeField} />
               </FieldWrapper>
               <FieldWrapper id="document_version" label="Phiên bản" error={errors.document_version?.message}>
                 <TextInput id="document_version" maxLength={64} placeholder="1.0" {...register("document_version")} />
@@ -515,6 +532,29 @@ export function DocumentUploadPage() {
                 </SelectInput>
               </FieldWrapper>
             </div>
+            {sameCode.length ? (
+              <div
+                className="mt-4 rounded-token border border-warning/40 bg-warning/5 px-3 py-2 text-sm"
+                role="status"
+                aria-labelledby="same-code"
+              >
+                <p id="same-code" className="font-medium">
+                  Mã tài liệu đã có
+                </p>
+                <ul className="mt-1 list-disc pl-5">
+                  {sameCode.map((document) => (
+                    <li key={document.id}>
+                      {document.title}
+                      {document.document_version ? ` (phiên bản ${document.document_version})` : ""}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-muted">
+                  Nếu tệp này là bản mới, hãy chọn bản cũ ở ô Thay thế tài liệu. Nếu không, trợ lý có thể dùng cả hai bản
+                  để trả lời.
+                </p>
+              </div>
+            ) : null}
           </details>
 
           {serverError ? (

@@ -169,6 +169,58 @@ describe("DocumentUploadPage", () => {
     );
   });
 
+  describe("a document code that is already in use", () => {
+    const old = { ...contractDocument, id: "old", document_code: "nd-hr-009", document_version: "1.0", title: "Nội quy cũ" };
+    const other = { ...contractDocument, id: "other", document_code: "ND-HR-0091", title: "Tài liệu khác" };
+
+    async function typeCode(user: ReturnType<typeof userEvent.setup>, code: string) {
+      await user.click(screen.getByText(/Thông tin phiên bản/));
+      await user.type(screen.getByLabelText("Mã tài liệu"), code);
+      await user.tab();
+    }
+
+    beforeEach(() => {
+      vi.mocked(apiClient.documents.list).mockResolvedValue(listResponse([old, other]));
+    });
+
+    it("warns with the documents the caller can see, and does not block the upload", async () => {
+      const user = userEvent.setup();
+      renderUploadPage();
+      await fillRequired(user);
+      await typeCode(user, " ND-HR-009 ");
+
+      const warning = await screen.findByRole("status", { name: "Mã tài liệu đã có" });
+      expect(warning).toHaveTextContent("Nội quy cũ (phiên bản 1.0)");
+      expect(warning).not.toHaveTextContent("Tài liệu khác");
+      expect(apiClient.documents.list).toHaveBeenCalledWith({ page: 1, page_size: 100, search: "ND-HR-009" });
+
+      await user.click(screen.getByRole("button", { name: "Tải lên" }));
+      await waitFor(() => expect(apiClient.documents.upload).toHaveBeenCalled());
+    });
+
+    it("says nothing once the replaced document is chosen", async () => {
+      const user = userEvent.setup();
+      renderUploadPage();
+      await typeCode(user, "ND-HR-009");
+      await screen.findByRole("status", { name: "Mã tài liệu đã có" });
+
+      await user.selectOptions(screen.getByLabelText("Thay thế tài liệu"), "old");
+
+      expect(screen.queryByRole("status", { name: "Mã tài liệu đã có" })).not.toBeInTheDocument();
+    });
+
+    it("says nothing for a code no document has", async () => {
+      const user = userEvent.setup();
+      renderUploadPage();
+      await typeCode(user, "ND-HR-00");
+
+      await waitFor(() =>
+        expect(apiClient.documents.list).toHaveBeenCalledWith({ page: 1, page_size: 100, search: "ND-HR-00" }),
+      );
+      expect(screen.queryByRole("status", { name: "Mã tài liệu đã có" })).not.toBeInTheDocument();
+    });
+  });
+
   it("checks the effective dates before sending", async () => {
     const user = userEvent.setup();
     renderUploadPage();

@@ -157,7 +157,11 @@ from app.retrieval.structured import (
     selected_structural_line_indexes,
 )
 from app.retrieval.subclaims import answer_parts, information_need_queries
-from app.retrieval.version_chains import in_their_places, missing_versions
+from app.retrieval.version_chains import (
+    in_their_places,
+    missing_versions,
+    versions_that_do_not_apply,
+)
 from app.services.audit_service import AuditContext, AuditService
 from app.services.chat_message_service import (
     ChatMessageService,
@@ -1521,7 +1525,18 @@ class GroundedAnswerService:
                     settings=self.settings, reranker=self.retrieval_reranker
                 ),
             )
+            in_query = (
+                self.settings.rag_version_aware_enabled
+                and self.settings.rag_version_filter_in_query_enabled
+            )
+            scope: dict[str, frozenset[UUID]] = {}
             try:
+                if in_query:
+                    chains = await self._version_chains(None, current_user=current_user)
+                    scope["excluded_document_ids"] = versions_that_do_not_apply(
+                        chains, as_of=retrieval_as_of()[0]
+                    )
+                    retrieve = partial(retrieve, **scope)
                 result = await retrieve(query=grounding_question)
                 if self.settings.rag_restore_question_diacritics_enabled:
                     # T07: the marks come from permitted chunks only; everything after this
@@ -1538,10 +1553,10 @@ class GroundedAnswerService:
             ranked = result.hits
             if self.settings.rag_simple_retrieve_per_part_enabled:
                 ranked = await self._simple_retrieve_parts(
-                    ranked, question=grounding_question, current_user=current_user
+                    ranked, question=grounding_question, current_user=current_user, **scope
                 )
             if self.settings.rag_version_aware_enabled:
-                if self.settings.rag_version_counterpart_enabled:
+                if in_query or self.settings.rag_version_counterpart_enabled:
                     ranked, facts = await self._simple_apply_versions(
                         ranked, question=grounding_question, current_user=current_user
                     )
@@ -1715,7 +1730,7 @@ class GroundedAnswerService:
             return await document_repository.version_facts_by_id(session, document_ids)
 
     async def _version_chains(
-        self, document_ids: set[UUID], *, current_user: User
+        self, document_ids: set[UUID] | None, *, current_user: User
     ) -> dict[UUID, VersionFacts]:
         async with self.session_provider() as session:
             return await document_repository.version_chains(
@@ -1772,6 +1787,7 @@ class GroundedAnswerService:
         *,
         question: str,
         current_user: User,
+        **scope: frozenset[UUID],
     ) -> tuple[HybridRetrievalHit, ...]:
         """Việc 10 (c): with two or more information needs, each need retrieved alone too (each
         retrieval permission-filtered as the question's), merged by rank (`_merge_by_rank`).
@@ -1792,6 +1808,7 @@ class GroundedAnswerService:
                     top_k=_chat_retrieval_candidate_top_k(
                         settings=self.settings, reranker=self.retrieval_reranker
                     ),
+                    **scope,
                 )
             except Exception as exc:
                 logger.warning(

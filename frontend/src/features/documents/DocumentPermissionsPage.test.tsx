@@ -146,6 +146,57 @@ describe("DocumentPermissionsPage", () => {
     });
   });
 
+  const levels = () =>
+    Array.from(screen.getByLabelText<HTMLSelectElement>("Quyền").options, (option) => option.value);
+
+  it("offers a Staff user the view level only, and drops a higher level chosen before", async () => {
+    const user = userEvent.setup();
+    renderPermissionsPage();
+    await screen.findByRole("option", { name: "UAT Staff — staff.uat@example.test" });
+    await user.selectOptions(screen.getByLabelText("Chọn người dùng"), ids.manager);
+    expect(levels()).toEqual(["VIEW", "EDIT", "MANAGE"]);
+    await user.selectOptions(screen.getByLabelText("Quyền"), "MANAGE");
+
+    await user.selectOptions(screen.getByLabelText("Chọn người dùng"), ids.staff);
+
+    expect(levels()).toEqual(["VIEW"]);
+    expect(screen.getByText("Nhân viên chỉ được cấp mức xem.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cấp quyền" }));
+    await waitFor(() =>
+      expect(apiClient.documents.grantPermission).toHaveBeenCalledWith(ids.document, {
+        user_id: ids.staff,
+        department_id: null,
+        permission: "VIEW",
+      }),
+    );
+  });
+
+  it("offers every level again when a Department follows a Staff user", async () => {
+    const user = userEvent.setup();
+    renderPermissionsPage();
+    await screen.findByRole("option", { name: "UAT Staff — staff.uat@example.test" });
+    await user.selectOptions(screen.getByLabelText("Chọn người dùng"), ids.staff);
+
+    await user.click(screen.getByRole("radio", { name: "Phòng ban" }));
+
+    expect(levels()).toEqual(["VIEW", "EDIT", "MANAGE"]);
+  });
+
+  it("explains the server's refusal when the recipient became Staff after the list was loaded", async () => {
+    const user = userEvent.setup();
+    vi.mocked(apiClient.documents.grantPermission).mockRejectedValueOnce(
+      new ApiError({ code: "DOCUMENT_PERMISSION_STAFF_VIEW_ONLY", message: "raw backend message", status: 422 }),
+    );
+    renderPermissionsPage();
+    await screen.findByRole("option", { name: "UAT Manager — manager.uat@example.test" });
+    await user.selectOptions(screen.getByLabelText("Chọn người dùng"), ids.manager);
+    await user.selectOptions(screen.getByLabelText("Quyền"), "EDIT");
+
+    await user.click(screen.getByRole("button", { name: "Cấp quyền" }));
+
+    expect(await screen.findByText("Nhân viên chỉ được cấp mức xem.")).toBeInTheDocument();
+  });
+
   it("blocks grant submission when no grantee is selected", async () => {
     const user = userEvent.setup();
     renderPermissionsPage();
