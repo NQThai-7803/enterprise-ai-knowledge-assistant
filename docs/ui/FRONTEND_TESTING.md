@@ -109,6 +109,14 @@ The suite must not route/intercept API calls to fake responses. It may use backe
 
   Each test notes whether its page change happened while the answer still ran (`br17-mid-flight`) or after it ended (`br17-inconclusive`, which checks the finished path only: report it as such). The unit test `src/app/sessionIsolation.test.tsx` checks the same session boundary with a fake `fetch`: the cache is empty when the next user's first request leaves.
 
+### The interface on Actions, with a fake model
+
+`.github/workflows/ui-smoke.yml` runs `tests/e2e-live/ui-flows.spec.ts` on a throwaway stack: `compose.yaml` and `compose.uat.yaml` with the frontend, the seeded accounts, and the fake model of `fake-openai-provider.mjs`. Start it by hand before a build of the demo; on a pull request it runs only when the smoke itself changes.
+
+- **What it checks:** the Delete button by `can_delete`, a grant to Staff (view level only), Tải xuống with its audit event, the duplicate-code warning, reprocessing a failed document, the help for a failed document with and without the right to fix it, and the label of an answer. Each refusal is checked on the screen and in the API.
+- **What it does not check:** the quality of an answer. The model returns fixed sentences.
+- **It needs a freshly seeded stack:** the reprocess test turns the seeded failed document into a ready one.
+
 ### Run order on the demo stack
 
 Right after `demo.ps1 reset`, run `deploy.spec.ts` **first**, before anything else asks a question, so the SSE check measures a real answer time. Then run `smoke.spec.ts` and `live-acceptance.spec.ts`.

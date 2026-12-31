@@ -25,15 +25,19 @@ function latestUserPrompt(payload) {
   return "";
 }
 
+// The prompt of RAG_ANSWER_MODE=simple, the app's default: it ends with "Question:" and wants plain text.
+const simpleQuestion = /\n\nQuestion:\n([\s\S]*)$/;
+const jsonQuestion = /Current question:\s*([\s\S]*)$/i;
+
 function currentQuestion(prompt) {
-  const match = /Current question:\s*([\s\S]*)$/i.exec(prompt);
+  const match = jsonQuestion.exec(prompt) ?? simpleQuestion.exec(prompt);
   return (match?.[1] ?? prompt).trim();
 }
 
 function sourceBlocks(prompt) {
   const sources = [];
   const pattern =
-    /--- SOURCE_(\d+) START ---\s*Document title:\s*([^\n]*)\nPage:\s*([^\n]*)\nContent:\n([\s\S]*?)\n--- SOURCE_\1 END ---/g;
+    /--- SOURCE_(\d+) START ---\s*Document title:\s*([^\n]*)\n(?:Document: [^\n]*\n)?Page:\s*([^\n]*)\nContent:\n([\s\S]*?)\n--- SOURCE_\1 END ---/g;
   for (const match of prompt.matchAll(pattern)) {
     sources.push({
       marker: `[SOURCE_${match[1]}]`,
@@ -248,6 +252,12 @@ function groundedContentForAnswer(answer) {
   return JSON.stringify({ answer: answerText, citations });
 }
 
+export function contentForPayload(payload) {
+  const answer = answerForPayload(payload);
+  const prompt = latestUserPrompt(payload);
+  return !jsonQuestion.test(prompt) && simpleQuestion.test(prompt) ? answer : groundedContentForAnswer(answer);
+}
+
 function sendJson(response, status, payload) {
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -282,8 +292,7 @@ async function handleChatCompletions(request, response) {
     return;
   }
 
-  const answer = answerForPayload(payload);
-  const content = groundedContentForAnswer(answer);
+  const content = contentForPayload(payload);
 
   if (payload.stream) {
     response.writeHead(200, {
