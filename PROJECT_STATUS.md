@@ -2,11 +2,12 @@
 
 ## The label of a cited answer -- 2026-12-31
 
-- **Done on `fix/answer-label-open-source`:** "Đã xác minh nguồn" is now "Có trích dẫn, hãy mở nguồn để kiểm tra"; the count of unverified points stays. PR #224. `eaka-pilot` shows the old label until the next build.
+- **Merged (#224):** "Đã xác minh nguồn" is now "Có trích dẫn, hãy mở nguồn để kiểm tra"; the count of unverified points stays. `eaka-pilot` shows the old label until the next build.
 
 ## Delete follows the server's `can_delete` -- 2026-12-31
 
 - **Merged (#223):** the document page shows "Xóa" by `can_delete` of the status, never by the role. It is in the DEC-070 list for `demo-2027-01-18`.
+- **Merged (#226):** the steps for a document whose processing failed follow `can_delete` too. Not tried with a real backend yet, like #223 and #224.
 
 ## The demo build comes from `main` (DEC-070) -- 2026-12-31
 
@@ -35,6 +36,8 @@
 - **Versions, part 1:** built behind `RAG_VERSION_COUNTERPART_ENABLED`, off (#191; design #190). The 171 dev prompts, rebuilt from saved traces, are equal to those of `main` with the flag off and on. Turning it on waits for the same check on the dev stack, after 2026-12-30.
 - **Grader:** a yes/no answer is graded by its conclusion (DEC-067, #188). 125 saved dev runs were graded again: 5 items change, no decision does.
 - **Held-out v5:** 60 of 80 after the test team's reading of the yes/no conclusions; the automatic grade stays 61 of 80 (`docs/eval/heldout-v5-report.md`).
+  - **Correction, 2026-12-31 (owner):** Thịnh did this reading using Claude Code. Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers.
+- **Held-out v6, correction, 2026-12-31 (owner):** Claude Code wrote the 30 questions without diacritics, not the test team. Real users may type differently. No count changes (`docs/eval/runs/rental-4.md`).
 - **A dead Redis no longer blocks the API:** one enqueue ends after about 2 s, where it took 64 s, or more than 90 s when Redis stayed silent (#192). An upload stays `UPLOADED` for the sweep; a chat question fails with `CHAT_GENERATION_ENQUEUE_FAILED`.
 - **A version link no longer reveals a hidden old version** (#194), and a Manager who cannot view the old version can edit the new one again.
 - **Open:** cancelling an answer and reading one on still have no time limit when Redis does not answer. It is in `TASKS.md` with the other work for after 2026-12-30.
@@ -63,7 +66,7 @@
 
 - **On by default:** L17, `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` (DEC-059, after the grader fix DEC-065); claim-source rebinding (DEC-060); strict follow-up cues (DEC-063).
 - **Off:** questions without diacritics (fails DEC-062's rule 1c in both jobs); sections after a refusal (DEC-064, below its bar).
-- **Held-out v6:** base 14/30 right, `nodiac` 22/30, leaks 0/30 (`docs/eval/runs/rental-4.md`).
+- **Held-out v6:** base 14/30 right, `nodiac` 22/30, leaks 0/30 (`docs/eval/runs/rental-4.md`). Claude Code wrote the questions (corrected on 2026-12-31).
 
 ## BR-7, document failure codes -- 2026-12-19
 
@@ -85,7 +88,7 @@
 ## Rental 4: DEC-062 and held-out v6 -- 2026-12-19
 
 - **Checklist updated:** DEC-062's rule for `nodiac`, held-out v6 in both jobs, 1.8-1.9 h (32,000 CP).
-- **Waiting for the test team:** held-out v6 (about 30 questions, the sha256 and the count), then its lock commit.
+- **Waiting:** held-out v6 (about 30 questions, the sha256 and the count), then its lock commit. Claude Code wrote the questions (corrected on 2026-12-31).
 
 ## Session context fixed behind a flag (DEC-063) -- 2026-12-19
 
@@ -156,7 +159,8 @@
 
 ## Held-out v5 read by hand; invented numbers checked under the flags -- 2026-12-13
 
-- **The test team's reading of v5 found no grader error,** so after reading the counts are 61 / 12 / 7 / 0 / 0, as in the automatic column. Two gold errors of their own (HO5-024, HO5-044) cancel out.
+- **The test team's reading of v5 found no grader error,** so after reading the counts are 61 / 12 / 7 / 0 / 0, as in the automatic column. Two gold errors (HO5-024, HO5-044) cancel out.
+  - **Correction, 2026-12-31 (owner):** Thịnh did this reading using Claude Code. The two gold errors are in the set that Claude Code wrote.
 - **Invented numbers (`tests/unit/test_invented_numbers_blocked.py`):** six combinations of the four flags were run, all off, all on, and each one alone. The results are identical, so no flag lets an invented number through, and nothing is turned off for the pilot.
   - A number that no source gives is blocked in an answer of one part.
   - It passes in an answer of two parts whose other part is supported, under every combination. This is phase B's L17, a strict xfail.
@@ -184,6 +188,7 @@
   - DEC-056 case "place": `final`, the first run after Ollama starts, drafts like rental 3's base; `base` and `final2` draft like rental 3's v9. Only DEV3-053 changes category.
   - v5 is read against `final2`.
 - **DEC-057:** v5 is spent, and the next independent measurement needs v6. Phase B priorities: group E (versions), group B (several documents), yes/no, person.
+  - **Correction, 2026-12-31 (owner):** v5 itself was not an independent measurement: Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers.
 - **DEC-054 points to it:** phase B's order is E (L7, L10), then B (L9), then yes/no and person.
 
 ## Held-out v5 lock committed again -- 2026-12-13

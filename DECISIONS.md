@@ -1616,11 +1616,12 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
   - **The test team's reading fills the report's second column when it arrives.** It covers grader errors only (`unit`, `number_word`), by item ID with the reason.
   - **The reading, 2026-12-13:**
     - There was no grader error. After reading the counts are 61 / 12 / 7 / 0 / 0, unchanged.
-    - Two errors in the test team's own gold, HO5-024 (wrong → correct) and HO5-044 (correct → wrong), go in opposite directions and cancel out. They are outside the rule.
+    - Two errors in the gold, HO5-024 (wrong → correct) and HO5-044 (correct → wrong), go in opposite directions and cancel out. They are outside the rule.
     - The mechanisms the team reports are in the report and in phase B (`TASKS.md`).
 - **v5 is spent,** as v3.1 was (DEC-040).
   - It is not run again, and no change is designed or tuned on it (DEC-012).
   - The next independent measurement needs held-out v6.
+- **Correction, 2026-12-31 (owner):** Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers. So v5 is not an independent measurement, and "independent" above does not describe it. Thịnh did the reading of 2026-12-13 using Claude Code. HO5-024 and HO5-044 are errors in the gold that Claude Code wrote; this record first called them the test team's own. No count changes.
 - **Phase B priorities from v5's group and trait counts (owner, 2026-12-13):**
   1. **Group E, versions:** 2 of 6 correct, 4 false refusals (dev `final2`: 3 of 6).
   2. **Group B, several documents:** 7 of 11 correct, 3 wrong (dev: 4 of 11, 5 wrong).
@@ -1803,8 +1804,9 @@ Each one can still be set to `false`.
   - `both` fails with it, and also on corpus v3 and repro in job 1 (16 > 15, DEV3-053, a draft of Ollama's numerics). `l17` wins after DEC-065 (DEC-059).
 
 **Held-out v6:**
-- **What it is:** about 30 questions the test team types without diacritics, as people do. Encrypted with age to the owner's key; its sha256 is locked in `docs/eval/heldout-v6.lock` through a PR merged with a merge commit, as v5.
+- **What it is:** about 30 questions typed without diacritics. Encrypted with age to the owner's key; its sha256 is locked in `docs/eval/heldout-v6.lock` through a PR merged with a merge commit, as v5.
 - **Who sees what:** the person who builds the system never opens it. Only `v6-public.txt`, with counts and item IDs, reaches the report.
+- **Correction, 2026-12-31 (owner):** Claude Code wrote the v6 questions. This record first said that the test team types them, as people do. An AI tool wrote them without diacritics, so they may differ from what real users type. No count and no decision changes.
 - **What runs on it:** only `base` and `nodiac`, once in each job of rental 4 (`vm.sh heldout6`).
 - **Required for `nodiac` to win:** in each job, leaks 0 and `fa_wrong` of `nodiac` ≤ `fa_wrong` of `base` + 1.
 
@@ -1860,6 +1862,7 @@ Each one can still be set to `false`.
 - **DEC-045, 052, 055, 058, 059, 060 and 062 stand,** under this reading and under the six others tried. No flag changes.
 - **DEC-054 stands by its rule.** The 9B model's lead in false answers + wrong grows from 2 to 4, and it still loses on false refusals by 1.
 - **Not changed:** a set without the field is graded as before. That includes held-out v5 and v6, which were not opened; the test team reads the six yes/no items of v5 itself.
+- **Correction, 2026-12-31 (owner):** on 2026-12-26 Thịnh read those six items using Claude Code.
 - **From now on:** numbers graded with this rule are not compared with numbers graded before it. The report above gives both for the saved runs.
 
 ## DEC-068 — The demo moves to 2027-01-18: updates allowed, frozen again from 2027-01-15 (2026-12-29)

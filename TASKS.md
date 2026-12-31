@@ -3,11 +3,12 @@
 
 ## The label of a cited answer (owner, 2026-12-31)
 
-- **"Có trích dẫn, hãy mở nguồn để kiểm tra" instead of "Đã xác minh nguồn":** PR #224, frontend only. Left: the owner's review, before 2027-01-08.
+- **"Có trích dẫn, hãy mở nguồn để kiểm tra" instead of "Đã xác minh nguồn":** DONE, #224, frontend only.
 
 ## Delete by permission (owner, 2026-12-31)
 
 - **The document page shows "Xóa" only when `can_delete` is `true`:** DONE, #223, frontend only.
+- **The steps for a failed document follow `can_delete`:** DONE, #226, frontend only.
 
 ## RAG evaluation (owner, 2026-12-28)
 
@@ -66,7 +67,7 @@ Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the U
 - **T10, clarifying questions:** trigger A built behind `RAG_CLARIFY_SUGGESTIONS_ENABLED`. Measured on the team's set: 10 of 24 against a bar of 17, so it stays off (DEC-064, #160). The buttons are in the UI (#156); `suggestions` reach `message.completed` and the snapshot (#154).
 - **Session context (repeated and unrelated questions):** DONE (DEC-063). Gates 1 and 2 passed; `RAG_FOLLOW_UP_STRICT_CUES_ENABLED` is on by default (#157).
 - **UI support:** Stop during retrieval works, and 👎 takes a note. CHECKED (PR, docs only).
-- **T08 + T11, rental 4:** DONE (`docs/eval/runs/rental-4.md`, #164; held-out v6 lock #159). L17 meets its rule and is on by default (#166) after the grader fix DEC-065 (#165).
+- **T08 + T11, rental 4:** DONE (`docs/eval/runs/rental-4.md`, #164; held-out v6 lock #159). Claude Code wrote the v6 questions (corrected on 2026-12-31). L17 meets its rule and is on by default (#166) after the grader fix DEC-065 (#165).
 - **T07, questions without diacritics:** measured in rental 4: fails rule 1c of DEC-062 in both jobs, so it stays off (DEC-061). Its code is not changed before 2026-12-30; the wrongly marked words are directions in `docs/eval/runs/rental-4.md`.
 - **T09, operations:** DONE (PR): restart policy, `pilot-close.ps1`, the leak check on `.md`.
 - **T06, feedback for a Manager:** DONE, backend: counts only. The page reads `GET /feedback/summary` (#150, UI session); the pilot gets it at T13.
@@ -135,8 +136,9 @@ Order: T23, T07, T05, T06, T09, one GPU rental (T08 + T11), the checks for the U
   - First v5 rental 2026-12-12: postponed before held-out (NVIDIA packages upgraded mid-rental, `nvidia-smi` mismatch, `seal` stopped). Dev runs graded; all three runs drafted alike (DEC-056). `vm.sh` fixed: apt frozen and NVIDIA held in `setup`, a GPU check before decrypting and after each date in `heldout`, `seal` warns instead of stopping.
   - 2026-12-13: `docs/eval/heldout-v5.lock` committed again on top of #123 (only `frozen_at` changed), so the VM runs the fixed `vm.sh`; `c00d395` is superseded.
   - DONE 2026-12-13: held-out v5 ran (lock `da57040`): 61 / 12 / 7 / 0 / 0 of 80, automatic and official; read against dev `final2` 52 / 14 / 14 (DEC-056, case "place"). Report `docs/eval/heldout-v5-report.md`; v5 is spent (DEC-057).
-  - DONE 2026-12-13: the test team's reading of the 19 wrong or false-refusal items found no grader error, so after reading the counts are 61 / 12 / 7 / 0 / 0. Two gold errors of their own (HO5-024, HO5-044) cancel out. Their mechanisms are in the report and below in phase B.
+  - DONE 2026-12-13: the test team's reading of the 19 wrong or false-refusal items found no grader error, so after reading the counts are 61 / 12 / 7 / 0 / 0. Two gold errors (HO5-024, HO5-044) cancel out. Their mechanisms are in the report and below in phase B.
   - DONE 2026-12-26: the test team read the conclusions of the 6 yes/no items graded correct (DEC-067). HO5-044 concludes nothing, so after this reading the counts are 60 / 12 / 8 / 0 / 0; the automatic 61 is not overwritten (`docs/eval/heldout-v5-report.md`).
+  - **Correction, 2026-12-31 (owner):** Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers. Thịnh did the readings of 2026-12-13 and 2026-12-26 using Claude Code. The two gold errors are in the set that Claude Code wrote. No count changes.
   - The v5 rental runs dev in the order `final`, `base`, `final2` before held-out (DEC-056; owner, 2026-12-11): `final` first, with a cold cache, as held-out v5's questions will be. About 50-60 minutes.
   - DONE 2026-12-11: DEC-055's condition holds (no v9 wrong answer is a draft that base's validators block). The commands are in `docs/ops/heldout-v5-checklist.md`, with a lock template.
 - **After held-out v5, the answer unit guard:** `answer_missing_requested_unit` (`RAG_ANSWER_UNIT_GUARD_ENABLED`, on) reads number words without diacritics, so "sau ngày" counts as a number of days and "bây giờ" as hours. The guard then passes an answer that gives no number; claim validation still runs after it. Known limitation, recorded 2026-12-12; strict-xfail test `test_answer_unit_guard_reads_number_words_with_diacritics`. Fix after v5 so the measured system does not change (owner, 2026-12-12).
