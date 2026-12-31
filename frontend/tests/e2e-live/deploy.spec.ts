@@ -139,7 +139,7 @@ test("staff: refresh through the proxy keeps the session, the cited PDF opens at
   expect((await refreshed).status(), "refresh through the proxy").toBe(200);
   await expect(answers).toHaveCount(1, { timeout: answerTimeout });
   const answer = answers.first();
-  await expect(answer, "the answer after the refresh").toContainText("Đã xác minh nguồn");
+  await expect(answer, "the answer after the refresh").toContainText("Có trích dẫn, hãy mở nguồn để kiểm tra");
   const storedAuthKeys = await page.evaluate(() =>
     ["enterprise_ai_access_token", "enterprise_ai_refresh_token"].filter((key) => sessionStorage.getItem(key) !== null),
   );

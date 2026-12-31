@@ -53,7 +53,7 @@ test("staff: answered and refused questions, preview from a citation, no uploade
   await expect(page.getByText("Chưa có tin nhắn")).toBeVisible();
 
   const answered = await ask(page, answerableQuestion, "câu 1 (có trả lời, câu đầu tiên của phiên)");
-  await expect.soft(answered, "answerable question should be ANSWERED").toContainText("Đã xác minh nguồn");
+  await expect.soft(answered, "answerable question should be ANSWERED").toContainText("Có trích dẫn, hãy mở nguồn để kiểm tra");
   await shot(page, "staff-1-chat-answered");
 
   const refused = await ask(page, refusedQuestion, "câu 2 (bị từ chối)");
@@ -354,7 +354,7 @@ async function ask(page: Page, question: string, label: string) {
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   // Pin this answer: answers.last() is lazy and would move to the next question's card.
   const card = answers.nth(before);
-  const outcome = (await card.innerText()).includes("Đã xác minh nguồn") ? "ANSWERED" : "NO_ANSWER";
+  const outcome = (await card.innerText()).includes("Có trích dẫn, hãy mở nguồn để kiểm tra") ? "ANSWERED" : "NO_ANSWER";
   test.info().annotations.push({ type: "chat-timing", description: `${label}: ${seconds} s, ${outcome}` });
   await appendFile(resolve(shotsDir, "timings.txt"), `${new Date().toISOString()} ${label}: ${seconds} s, ${outcome}\n`);
   return card;

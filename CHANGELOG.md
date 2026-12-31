@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### The label of a cited answer asks the reader to check -- 2026-12-31
+
+- **Changed:** an answer with citations is labelled "Có trích dẫn, hãy mở nguồn để kiểm tra" instead of "Đã xác minh nguồn", which promised more than the validator checks. The count " · N ý chưa xác minh" stays. On a phone the label with its count takes two lines.
+
 ### Delete shown only to those who may delete -- 2026-12-31
 
 - **Changed:** the document page shows "Xóa" only when `GET /documents/{id}/status` says `can_delete: true` (#216). While the status loads, or when it or a later check of it fails, the button is hidden. Before, every role saw it and some got a `403`. The backend is unchanged.
