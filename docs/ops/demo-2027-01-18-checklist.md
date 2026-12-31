@@ -32,6 +32,8 @@ docker ps -a --filter name=eaka-pilot- --format '{{.Names}} {{.Image}} {{.Status
 docker exec eaka-pilot-api-1 alembic current                   # 20261219_0018 (head)
 docker exec eaka-pilot-api-1 python -c $py | Set-Content -Encoding UTF8 "$KEEP\before-settings.txt"
 docker exec eaka-pilot-postgres-1 sh -c $chunks | Set-Content "$KEEP\before-chunks.txt"; Get-Content "$KEEP\before-chunks.txt"
+$grants = 'psql -U $POSTGRES_USER -d $POSTGRES_DB -Atc ''select u.role, p.permission, count(*) from document_permissions p join users u on u.id = p.user_id group by 1, 2 order by 1, 2'''
+docker exec eaka-pilot-postgres-1 sh -c $grants                # grants per role and level; the STAFF lines above VIEW are reported, never changed
 ```
 
 ## 2. Backup
