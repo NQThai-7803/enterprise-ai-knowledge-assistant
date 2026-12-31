@@ -271,6 +271,12 @@ const FAILURES = [
     reason: "Tài liệu dài hơn mức hệ thống xử lý được.",
     fix: "Tách tài liệu thành nhiều tệp ngắn hơn.",
   },
+  {
+    code: "DOCUMENT_PROCESSING_INTERRUPTED",
+    match: /stopped unexpectedly/i,
+    reason: "Việc xử lý tệp bị gián đoạn nhiều lần.",
+    fix: "Nếu là bản quét lớn, tách thành nhiều tệp nhỏ hơn.",
+  },
 ];
 
 function failureOf(code: string | null, message: string | null): { reason: string; fix: string } {
