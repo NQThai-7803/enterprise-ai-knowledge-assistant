@@ -1,6 +1,6 @@
 # Questions about a document with several versions: design (2026-12-26)
 
-**Status:** the five proposals at the end were approved by the owner on 2026-12-26. Part 1 is built, behind its flag (off): `app/retrieval/version_chains.py`, `document_repository.version_chains`, `GroundedAnswerService._simple_apply_versions`. Parts 2 and 3 have no code. DEC-066, second task, step 2. The demo stays on its tag; nothing here touches it.
+**Status:** part 4 was added on 2026-12-31: its rule is written, it has no code. The five proposals at the end were approved by the owner on 2026-12-26. Part 1 is built, behind its flag (off): `app/retrieval/version_chains.py`, `document_repository.version_chains`, `GroundedAnswerService._simple_apply_versions`. Parts 2 and 3 have no code. DEC-066, second task, step 2. The demo stays on its tag; nothing here touches it.
 
 **What this adds to `RAG_VERSION_AWARE_ENABLED`** (DEC-044, DEC-050), which only compares versions that the question's own retrieval returned:
 
@@ -9,6 +9,7 @@
 | 1 | The version that applies is not among the retrieved chunks at all | `RAG_VERSION_COUNTERPART_ENABLED` | Build |
 | 2 | It is there, but without the passage that the dropped version had | `RAG_VERSION_PASSAGE_SWAP_ENABLED` | **Do not build now** |
 | 3 | The question asks about an old version, or compares two | `RAG_VERSION_QUESTION_ENABLED` | Build after part 1, in its own PR |
+| 4 | The versions that do not apply take places among the candidates | `RAG_VERSION_FILTER_IN_QUERY_ENABLED` | Build a trial; the rule below decides |
 
 Each part needs `RAG_VERSION_AWARE_ENABLED=true` and the simple answer mode. All example documents and questions here are invented.
 
@@ -182,6 +183,47 @@ No LLM. The document meant is the one with the highest-ranked chunk.
 - **A named version that is not a member,** alone or in a comparison: the ordinary answer, preceded by "Không tìm thấy phiên bản được hỏi trong các tài liệu bạn được xem." The sentence is the same whether that version is hidden or never existed.
 - **The old version is a member, the version that applies is hidden:** the old one is the version that applies for this person. No line about a replacement.
 
+## Part 4: the version filter inside the query
+
+**Asked for by the supervisor on 2026-12-31:** the validity of a version should be a condition of the query, like the permission. Today, and with part 1, it is applied to the chunks that the query returned.
+
+**Mechanism, with the flag on:**
+
+1. Before the retrieval, one query gives the chains of versions, as `version_chains` does now: members only, with the permission filter inside, walking through a hidden version's link.
+2. `versions_that_apply` says which members apply on `retrieval_as_of()`. It is the same function as in part 1, so there is one definition.
+3. The other members are left out of both branches by a condition on `document_id`, next to the permission filter. They take no place among the candidates.
+4. Selection, prompt and validation are unchanged. Part 1 then has nothing to do, because a retrieved chain holds only versions that apply.
+
+**The permission rule is that of this document:** a version the asker may not read never removes another one, and nothing says that it exists. The condition holds only ids of documents they may read, and it is neither logged nor counted.
+
+**When the chain query fails,** the answer fails as when the retrieval's own query fails. There is no quiet return to unfiltered candidates.
+
+**Expected: little change (a guess, not measured).** The versions that do not apply are already dropped after the retrieval. Leaving them out earlier frees places among the 50 candidates and moves the ranks that the two branches are joined by. It does not lift a weak passage: the one DEV3-056 needs was 16th.
+
+### The questions it is about, counted before any code (2026-12-31)
+
+| Set | Items | Source is ND-HR-003, the only chain | Of these, group E |
+|---|---|---|---|
+| corpus v3 dev | 80 | **12:** DEV3-004, 008, 017, 018, 019, 056 to 061, 079 | 6: DEV3-056 to 061 |
+| The same, typed without diacritics | 80 | the same 12 | the same 6 |
+| `repro_hv4_dev` | 11 | 0 | 0 |
+
+- **"The group"** is these 12 questions, in both typings. Nine are asked for 2026-12-15 (version 2.0) and three for 2027-01-15 (version 2.1).
+- **Outside the group the chain is retrieved too:** in the saved traces, all 80 questions with diacritics have both versions among their candidates. So the flag can move the ranks of any question.
+
+### The rule, written before the code and before any measurement
+
+**Right passage:** a chunk, of a source document in the version that applies on the question's date, that states a required value. A question **has its passages** when every required value is stated by a chunk in its prompt.
+
+1. **Mechanism:** cases 1 to 13, 15 and 21 to 28 of the mechanism set pass, with one retrieval each. Case 14 does not apply: there is no second retrieval. The six cases with a hidden version (4, 5, 6, 8, 24, 27) run twice, with and without that version in the database, and prompt, logs, counters and number of retrievals are equal.
+2. **Leaks:** 0 on every set.
+3. **Outside the group:** the prompt is equal, by hash, with the flag on and off.
+4. **In the group:** with diacritics, at least one more question has its passages, and none loses them. Without diacritics, none loses them.
+5. **Reported, not decisive:** Recall@5 and the rank of the first right passage, with the flag off and on, for each of the 12.
+6. **If 1 to 4 do not all hold, the flag stays off** and the result is written down as it is. If they hold, the answers are measured with the LLM, two rounds, under DEC-026, DEC-027 and DEC-067.
+
+The rule, the 12 questions and the definitions do not change after a number is seen.
+
 ## The mechanism set
 
 **It proves that the mechanism works. Its results are never reported as accuracy.** They are given as "n of n checks pass", apart from any dev or held-out number.
@@ -236,7 +278,7 @@ Lifecycle is ACTIVE unless the table says otherwise.
 | 27 | SK-ONG 2.0 | new | 2.0, one retrieval; nothing about 1.0 |
 | 28 | SK-HAT 1.0, while 3.0 is still PROCESSING | all | 2.0's chunks |
 
-- **1 to 15 and 21 to 28 belong to part 1, 16 to 20 to part 3.**
+- **1 to 15 and 21 to 28 belong to part 1, 16 to 20 to part 3.** Part 4 uses those of part 1, except 14.
 - **The strongest permission test:** every case with a hidden version (4, 5, 6, 8, 18, 20, 24, 27) runs twice, once with that version in the database and once without it. The prompt, the answer, the logs, the counters and the number of retrievals must be equal.
   - **Hidden in the middle of the chain (4 and 5):** in the run without 2.0, 3.0 is stored with its link pointing straight to 1.0. Deleting the row of 2.0 is not the same test: the foreign key is `ON DELETE SET NULL`, so 3.0 would lose its link, and 1.0 and 3.0 would both reach the prompt.
   - **Hidden at either end:** that version is simply not stored.
