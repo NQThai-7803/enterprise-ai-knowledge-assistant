@@ -3,7 +3,7 @@
 ## Before the demo: the round of 2026-12-31 and 2027-01-01
 
 - **Merged for the next build:** processing again (#201, #215), `can_delete` and Delete by permission (#216, #223, #226), Staff view-only (#214, #220), views apart from downloads (#217, #219), the duplicate-code warning (#222), the answer label (#224), forged source boundaries (#225), CORS (#200), PNG and JPEG (#205). `eaka-pilot` still runs `100148f` and has none of them.
-- **The interface was tried with a real server and a fake model (#229):** 7 of 7 situations pass; with the interface of `100148f` 0 of 7 pass, as they should. Chromium on a desktop screen only.
+- **The interface was tried with a real server and a fake model (#229):** 7 of 7 situations pass; with the interface of `100148f` 0 of 7 pass, as they should (control commit `9d34566`, `docs/ui/FRONTEND_TESTING.md`). Chromium on a desktop screen only.
 - **The prompts did not change (the condition of DEC-070):** `main` at `a2a6a6a` against the tag `demo-2026-12-30`, every new flag off, real retrieval on the same stored chunks: 171 of 171 equal. #225 came after it: 171 of 171 prompts rebuilt from saved chunks are equal with it. **To be repeated on the release branch.**
 - **Versions left out inside the query (A2):** measured, no gain, the flag stays off (#231, `docs/design/version-retrieval.md`).
 - **Prompt injection (A6):** 6 of 8 false commands had no effect, 2 did, in 4 runs with and 4 without #225, on CPU. No prompt is changed from it (`docs/ops/injection-check.md`).

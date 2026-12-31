@@ -15,6 +15,7 @@ One branch and one PR per task. Features stop at the end of 2027-01-10; what is 
 - **The prompts of the 171 dev questions against the demo tag:** DONE on `a2a6a6a`, equal. Left: again on the release branch.
 - **Held-out v7, the procedure:** approved (#213, `docs/ops/heldout-v7.md`). Left: the script, Thịnh's review of it, and a first full rehearsal before 2027-01-10 that writes down the peak of RAM.
 - **The build, the backup and the way back:** NOT STARTED, 2027-01-11 to 14 (`docs/ops/demo-2027-01-18-checklist.md`).
+- **The interface test "rating icons", red now and then on CI:** cause found, a race in the test itself; the fix waits for review (#233).
 - **SonarQube:** scan again now that #200 is merged. NOT STARTED.
 
 ### After the demo
@@ -24,7 +25,6 @@ One branch and one PR per task. Features stop at the end of 2027-01-10; what is 
 - **Questions about an old version:** #204, left out of the build by DEC-070.
 - **Table rows, the private part of the measurement:** waits for the owner (`docs/design/table-chunking.md`).
 - **The PDF viewer of the browser has its own download button:** it saves the file the browser already has, so the audit log shows a view only.
-- **The interface test "rating icons" fails now and then on CI:** the cause is not known.
 
 ## The label of a cited answer (owner, 2026-12-31)
 
