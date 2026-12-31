@@ -42,26 +42,28 @@ Not covered: Windows may write part of Docker's memory to `pagefile.sys`. Readin
 |---|---|---|---|
 | 1 | Owner | Approve this procedure | done, 2026-12-31 |
 | 2 | Thịnh | Write the workbook in the template of v5 (`docs/ops/heldout-v5.md`, "What the test team delivers"), ids `HO7-001`, `HO7-002` and so on. Compare it with the dev sets: `question_leak.py heldout` | 2027-01-09 |
-| 3 | Claude Code | The script `scripts/eval/heldout_v7.ps1` and its compose overlay, then the first rehearsal | 2027-01-09 |
+| 3 | Claude Code | The script `scripts/eval/heldout_v7.ps1` and its compose overlay (done, 2027-01-01), then the first rehearsal | 2027-01-05 |
 | 4 | Thịnh | Encrypt: `age -p -o heldout_v7.xlsx.age heldout_v7.xlsx`. Send the `.age` file, the sha256 of the workbook, the item count, the `age1…` key and the result lines of step 2. Never the passphrase | 2027-01-10 |
 | 5 | Owner | With `eaka-pilot` running on the demo build: `heldout_v7.ps1 lock -Sha256 … -Items … -Recipient …` writes `docs/eval/heldout-v7.lock` (sha256, count, key, image, model, settings without secrets, the count and hash of the demo's text chunks). Commit it | 2027-01-11 |
 | 6 | Thịnh | Review `heldout_v7.ps1`, because they type the passphrase into it. The real run uses the version they reviewed: a later change needs their review again | before the run |
 | 7 | Owner | The second rehearsal, on the images of the demo build | 2027-01-11 |
 
-**Two rehearsals.** The first, before 2027-01-10, is the full one, on images that are already on the laptop. The second, on 2027-01-11, is a short repeat on the images of the demo build.
+**Two rehearsals.** The first, on 2027-01-05, is the full one, on images that are already on the laptop. The second, on 2027-01-11, is a short repeat on the images of the demo build.
 
 **The first rehearsal writes down the peak of memory:** the lowest free RAM of Windows and the highest use of each container. The 2 GB asked for below are corrected to it.
 
 **Each rehearsal** runs all four commands on a made-up workbook of three questions, each with a word that exists nowhere else. After the wipe, that word is searched in every file written since `prepare` in the Docker logs, Ollama's logs, the temporary folder, `C:\dev\eaka-private` (never the folders of v5, v6 and v7), the clone and the PowerShell history, and no Docker volume of the run may be left. **It must be found nowhere.** A file that cannot be read is named. The passphrase prompt is tried there too: typing it while the output goes through a pipe has not been tested.
 
-**The commands of a rehearsal,** all with `-Rehearsal`, which keeps its files in `C:\dev\eaka-private\heldout-v7-rehearsal`:
+**The commands of a rehearsal,** all with `-Rehearsal`, which keeps its files in `C:\dev\eaka-private\heldout-v7-rehearsal`. Only two of them ask for a passphrase, so only those need a person at the keyboard:
 
-| # | Command | |
-|---|---|---|
-| 1 | `heldout_v7.ps1 fake -Rehearsal` | makes the workbook and a key; `age` asks for a passphrase, typed twice |
-| 2 | `heldout_v7.ps1 lock -Rehearsal -Sha256 … -Items 3 -Recipient …` | `eaka-pilot` must be running, or at least its database; stop it afterwards |
-| 3 | `prepare`, `run`, `seal`, `wipe`, each with `-Rehearsal` | as on 2027-01-12; `run` asks for the passphrase |
-| 4 | `heldout_v7.ps1 search -Rehearsal` | must end with "the word was found nowhere" |
+| # | Who types | Command | |
+|---|---|---|---|
+| 1 | a person | `heldout_v7.ps1 fake -Rehearsal` | makes the workbook and a key; `age` asks for a passphrase, typed twice. Never empty: `age` would then make one up and print it |
+| 2 | Claude Code | `docker start` of postgres, redis and api of `eaka-pilot`; `heldout_v7.ps1 lock -Rehearsal -Sha256 … -Items 3 -Recipient …`; `docker stop` of the same three | reads the settings and the text chunks of the demo; writes nothing to it |
+| 3 | Claude Code | `heldout_v7.ps1 prepare -Rehearsal` | needs every other container stopped |
+| 4 | a person | `heldout_v7.ps1 run -Rehearsal` | asks for the passphrase of step 1, once |
+| 5 | Claude Code | `heldout_v7.ps1 seal -Rehearsal`, then `wipe -Rehearsal` | as on 2027-01-12 |
+| 6 | Claude Code | `heldout_v7.ps1 search -Rehearsal` | must end with "the word was found nowhere" |
 
 When the script does not run from the demo's clone, add `-EnvFile <the demo's .env>`. The last step is to delete the rehearsal's folder: the next `fake` refuses to overwrite it.
 
