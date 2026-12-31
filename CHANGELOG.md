@@ -37,6 +37,7 @@ Format follows a simplified Keep a Changelog style.
 ### Held-out v5: the yes/no conclusions read -- 2026-12-26
 
 - **Documented:** the test team read the 6 yes/no items graded correct. HO5-044 concludes nothing and counts as wrong under DEC-067: 60 / 12 / 8 / 0 / 0, 75.0% (Wilson 95%: 64.5-83.2). The automatic 61 of 80 is not overwritten, and the rule is younger than the result (`docs/eval/heldout-v5-report.md`).
+- **Correction, 2026-12-31 (owner):** Thịnh read these 6 items using Claude Code.
 
 ### The version that applies, looked up when retrieval missed it -- 2026-12-26
 
@@ -100,6 +101,7 @@ Format follows a simplified Keep a Changelog style.
 ### Rental 4 results (T08, T11; DEC-061, DEC-062) -- 2026-12-18
 
 - **Documented:** `docs/eval/runs/rental-4.md`. 1.48 h, 32,000 CP. Counts by job, set and configuration; held-out v6 with Wilson 95%: base 14/30, `nodiac` 22/30, leaks 0/30.
+- **Correction, 2026-12-31 (owner):** Claude Code wrote the held-out v6 questions, not the test team. DEC-062, the report and the checklist are corrected, and the report gets the limit. No count changes.
 - **Decided:** `nodiac` fails rule 1c of DEC-062 in both jobs and stays off; the 6 items lost to a wrong mark are read by hand there, as directions for later. L17 meets its rule (#164).
 
 ### Held-out v6 locked -- 2026-12-18
@@ -231,6 +233,7 @@ Format follows a simplified Keep a Changelog style.
 ### Held-out v5 reading; invented numbers under the Việc 9 flags -- 2026-12-13
 
 - **Changed:** `docs/eval/heldout-v5-report.md`, the "after reading" column. It holds 61 / 12 / 7 / 0 / 0, since the team found no grader error. The report also records the two gold errors that cancel out (HO5-024, HO5-044) and the mechanisms the team reports.
+- **Correction, 2026-12-31 (owner):** Thịnh did this reading using Claude Code, and the two gold errors are in the set that Claude Code wrote.
 - **Added:** `tests/unit/test_invented_numbers_blocked.py`. It runs invented questions and sources through the whole simple path under six combinations of the four Việc 9 flags.
   - A number that no source gives is blocked in an answer of one part, and the true answer is still answered.
   - Two gaps are open under every combination, as strict xfail: an invented number in a two-part answer whose other part is supported, and a number repeated from the question past the source's bound.
@@ -246,6 +249,7 @@ Format follows a simplified Keep a Changelog style.
 ### Held-out v5 report; DEC-057 -- 2026-12-13
 
 - **Added:** `docs/eval/heldout-v5-report.md`, held-out v5's report. It gives the counts, with Wilson 95% intervals, overall, per group and per trait. It also quotes the hardware lines verbatim and holds the dev runs of the same rental and the limits. The "after reading" column waits for the test team.
+- **Correction, 2026-12-31 (owner):** Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers. The runbook and the report no longer call v5 independent. No count changes.
 - **Recorded:** DEC-056, the 2026-12-13 dev runs (case "place", read against `final2`). DEC-057: v5 ran and is spent, and the phase B priorities follow from its counts.
 - **Changed:** `docs/ops/heldout-v5.md`: the run is recorded, and the reading changes a category only for grader errors (`unit`, `number_word`).
 - **Recorded (owner):** DEC-054 gets a line pointing to DEC-057. Phase B's order is group E, versions (L7, L10), then group B, several documents (L9), then yes/no and person.

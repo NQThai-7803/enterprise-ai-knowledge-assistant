@@ -2,11 +2,13 @@
 
 **Ran once on 2026-12-13: v5 is spent (DEC-057).** The report is `docs/eval/heldout-v5-report.md`.
 
-**What it is:** one independent measurement of the configuration chosen after rental 3 (DEC-055: `qwen3.5-text:4b` with the four Việc 9 flags; its condition checked on 2026-12-11), on questions nobody on the development side has seen. The test team writes held-out v5, encrypts it with age, and receives the detailed results. The owner and the developers never open the questions, the gold or the answers. They get counts, hardware and item IDs only.
+**Corrected on 2026-12-31 (owner):** Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers. Thịnh read the 19 items of step 12 on 2026-12-13 using Claude Code. Earlier versions of this file said that the test team writes the set.
+
+**What it is:** one measurement of the configuration chosen after rental 3 (DEC-055: `qwen3.5-text:4b` with the four Việc 9 flags; its condition checked on 2026-12-11), on questions kept from the owner and from the development sessions. Claude Code writes held-out v5 on Thịnh's machine; Thịnh keeps the answers, encrypts the set with age, and receives the detailed results. The owner and the developers never open the questions, the gold or the answers. They get counts, hardware and item IDs only.
 
 **Rules:**
 
-- **Once.** v5 runs exactly one time, on the final configuration, after rental 3 has chosen the flags and the choice is committed. A run that has asked its questions is never repeated or tuned against: after it, v5 is spent (as v3.1 after DEC-040), and the next independent measurement needs v6.
+- **Once.** v5 runs exactly one time, on the final configuration, after rental 3 has chosen the flags and the choice is committed. A run that has asked its questions is never repeated or tuned against: after it, v5 is spent (as v3.1 after DEC-040), and the next measurement on unseen questions needs v6.
 - **Not for design (DEC-012).** No change is made because of a v5 item.
 - **Nothing of v5 in the repository:** no question, gold, answer or source excerpt. The repository gets the workbook's sha256, the item count, the configuration and the counts.
 - **The pilot is not touched.** The run uses a rented VM and its own throwaway stack.
@@ -89,7 +91,7 @@ The report quotes it whole. It holds no question, answer or gold.
 
 | # | Who | Where | What |
 |---|---|---|---|
-| 0 | test team | their machine | write and check the workbook; send the count, the sha256 and their `age1…` key |
+| 0 | test team (Thịnh, with Claude Code) | Thịnh's machine | write and check the workbook; send the count, the sha256 and their `age1…` key |
 | 1 | owner | repository | commit `docs/eval/heldout-v5.lock` (sha256, count, the final configuration's settings, the test team's public key; template in the checklist), after the rental 3 decision and before the rental, and only once the team has sent all three of step 0. The VM runs the lock's own commit. It holds no question |
 | 2 | owner | EzyCloudX, VM | steps 1-8 of `docs/ops/cloud-eval.md` "Steps of a rental": rent, root login, `git checkout <commit of step 1>`, `vm.sh setup`, `vm.sh models qwen3.5-text:4b`, `vm.sh key`, and `cloud-eval.ps1 push`. The dev set is needed for step 5 |
 | 3 | owner, test team | chat | the owner sends the VM's `age1…` key; the team sends `heldout_v5.xlsx.age`, which may arrive during steps 4-6 |
