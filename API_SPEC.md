@@ -504,7 +504,7 @@ Implemented in TASK-010. Requires view access. Missing or inaccessible Documents
 
 ### GET `/documents/{document_id}/status`
 
-Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, `error_code`, `updated_at`, and `can_reprocess` (2026-12-29): `true` when the Document is `FAILED` and the caller can manage it, so `POST /documents/{document_id}/reprocess` would accept them. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
+Implemented in TASK-010. Uses the same view policy as detail. Returns `id`, `status`, sanitized `error_message`, `error_code`, `updated_at`, `can_reprocess` (2026-12-29): `true` when the Document is `FAILED` and the caller can manage it, so `POST /documents/{document_id}/reprocess` would accept them, and `can_delete` (2026-12-31): `true` when the caller can manage it, so `DELETE /documents/{document_id}` would accept them. Missing or inaccessible Documents return `404 RESOURCE_NOT_FOUND`.
 
 `error_code` (BR-7, 2026-12-19) is `null` unless `status` is `FAILED`, and also `null` for documents that failed before then. Match on the code, not on `error_message`, whose words may change. The codes a user can act on:
 
@@ -531,6 +531,7 @@ The Document becomes `UPLOADED`, its `error_code` and `error_message` are cleare
 | `404 RESOURCE_NOT_FOUND` | the Document is missing, deleted, or not visible to the caller |
 | `409 DOCUMENT_ALREADY_PROCESSING` | it is `UPLOADED` or `PROCESSING`. Of two requests at once, one gets this and one job is queued |
 | `409 DOCUMENT_NOT_FAILED` | it is `READY` or `ARCHIVED` |
+| `429 RATE_LIMIT_EXCEEDED` | more than `RATE_LIMIT_UPLOAD_REQUESTS` requests in `RATE_LIMIT_UPLOAD_WINDOW_SECONDS` (10 in 300 s), counted per account together with its uploads |
 | `503 DOCUMENT_QUEUE_UNAVAILABLE` | the queue refused the job; the Document is `FAILED` again, with the error it had |
 
 Audit: `DOCUMENT_REPROCESSED`, written in the transaction that changes the status. A refusal by the queue adds a second event with outcome `FAILURE`.
@@ -550,7 +551,7 @@ Storage keys and local paths are never returned. If metadata exists but the loca
 
 ### GET `/documents/{document_id}/preview`
 
-BR-2. The same bytes, view policy, errors and audit event (`DOCUMENT_DOWNLOADED`) as `/download`, for showing the file in the browser:
+BR-2. The same bytes, view policy and errors as `/download`, for showing the file in the browser. Its audit event is `DOCUMENT_VIEWED` (since 2026-12-31; `DOCUMENT_DOWNLOADED` before):
 
 - `Content-Type`: stored MIME type (`application/pdf`, `image/png`, or `image/jpeg`; uploads accept nothing else)
 - `Content-Disposition: inline; filename="..."`
@@ -596,6 +597,8 @@ Implemented in TASK-010. These endpoints are Admin-only:
 - `DELETE /documents/{document_id}/permissions/{permission_id}`
 
 Direct grants support exactly one grantee per row: either `user_id` or `department_id`. Permission levels are `VIEW`, `EDIT`, and `MANAGE`. Duplicate User or Department grants return `409 DOCUMENT_PERMISSION_ALREADY_EXISTS`. Missing inactive Users or missing Departments return `404 RESOURCE_NOT_FOUND`.
+
+A Staff User can only be given `VIEW` (2026-12-31): `EDIT` or `MANAGE` returns `422 DOCUMENT_PERMISSION_STAFF_VIEW_ONLY`, on `POST` and on `PATCH`. Departments and Managers can be given every level. Staff grants from before this rule are not changed; an Admin can lower or remove them.
 
 Direct grant changes take effect immediately because document access is read from PostgreSQL, not cached in JWTs. Direct grants are explicit allow grants only; implicit Admin, uploader, Organization scope, and Department scope access are not returned by permission list.
 
@@ -1130,7 +1133,8 @@ The stable `event_type` values (`app/audit/events.py`, `AuditEventType`). The fi
 | `USER_REACTIVATED` | reserved, not written (reactivation writes `USER_STATUS_CHANGED`) | — |
 | `DEPARTMENT_CREATED` / `DEPARTMENT_UPDATED` / `DEPARTMENT_DELETED` | Department changes | `DEPARTMENT` |
 | `DOCUMENT_UPLOADED` / `DOCUMENT_UPDATED` / `DOCUMENT_DELETED` | Document changes (metadata `supersedes_document_id_before` on an update that replaced a version link its caller could not see) | `DOCUMENT` |
-| `DOCUMENT_DOWNLOADED` | a download, or a preview (`/documents/{id}/preview`) | `DOCUMENT` |
+| `DOCUMENT_VIEWED` | the file is opened in the browser (`/documents/{id}/preview`) | `DOCUMENT` |
+| `DOCUMENT_DOWNLOADED` | a download (`/documents/{id}/download`). Records written before a server ran the version of 2026-12-31 or later also include views; they are not changed | `DOCUMENT` |
 | `DOCUMENT_REPROCESSED` | a `FAILED` Document is queued again (metadata `status_before`, `status_after`); once more with outcome `FAILURE` and `error_code` when the queue refused it | `DOCUMENT` |
 | `DOCUMENT_PERMISSION_GRANTED` / `DOCUMENT_PERMISSION_UPDATED` / `DOCUMENT_PERMISSION_REVOKED` | direct grant changes | `DOCUMENT_PERMISSION` |
 | `CHAT_SESSION_CREATED` / `CHAT_SESSION_DELETED` | chat session changes | `CHAT_SESSION` |
@@ -1563,7 +1567,7 @@ Returns helpful/not-helpful counts, percentages, and daily trend counts. Feedbac
 
 ### GET `/admin/analytics/audit`
 
-Returns aggregate audit counts for login, upload, download, delete, permission, admin actions, success/failure outcomes, and top actions. Audit metadata, IP addresses, user agents, request bodies, target IDs, and business content are not returned.
+Returns aggregate audit counts for login, upload, view (`DOCUMENT_VIEWED`), download (`DOCUMENT_DOWNLOADED`; see its note on older records in "Audit event types"), delete, permission, admin actions, success/failure outcomes, and top actions. Audit metadata, IP addresses, user agents, request bodies, target IDs, and business content are not returned.
 
 ### GET `/admin/reports/export`
 

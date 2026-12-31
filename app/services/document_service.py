@@ -350,6 +350,7 @@ class DocumentService:
         document_id: UUID,
         current_user: User,
         audit_context: AuditContext | None = None,
+        event_type: AuditEventType = AuditEventType.DOCUMENT_DOWNLOADED,
     ) -> DocumentDownload:
         storage = self._require_storage()
         upload_limits = self._require_upload_limits()
@@ -368,7 +369,7 @@ class DocumentService:
             raise DocumentFileUnavailableError()
         await AuditService(self.session).record_success(
             actor_user_id=current_user.id,
-            event_type=AuditEventType.DOCUMENT_DOWNLOADED,
+            event_type=event_type,
             target_type=AuditTargetType.DOCUMENT,
             target_id=document.id,
             context=audit_context,
@@ -526,8 +527,8 @@ class DocumentService:
             await self.session.rollback()
             raise
 
-    async def can_reprocess(self, document: Document, *, current_user: User) -> bool:
-        return document.status == DocumentStatus.FAILED and can_manage_document(
+    async def can_manage(self, document: Document, *, current_user: User) -> bool:
+        return can_manage_document(
             current_user,
             document,
             await self._get_effective_direct_permission(

@@ -17,6 +17,7 @@ from app.api.dependencies import (
     require_admin,
     require_manager_or_admin,
 )
+from app.audit.events import AuditEventType
 from app.db.session import get_db_session
 from app.document_processing.document_types import SUPPORTED_DOCUMENT_TYPES
 from app.models import (
@@ -210,7 +211,7 @@ async def get_document_status(
     return DataResponse[DocumentStatusResponse](
         data=DocumentStatusResponse.from_document(
             document,
-            can_reprocess=await service.can_reprocess(document, current_user=current_user),
+            can_manage=await service.can_manage(document, current_user=current_user),
         ),
         meta=None,
     )
@@ -222,6 +223,7 @@ async def get_document_status(
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def reprocess_document(
+    request: Request,
     document_id: UUID,
     current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
@@ -230,6 +232,7 @@ async def reprocess_document(
     ],
     audit_context: Annotated[AuditContext, Depends(get_audit_context)],
 ) -> DataResponse[DocumentStatusResponse]:
+    await enforce_upload_rate_limit(request, current_user)
     service = DocumentService(session, enqueue_processing=enqueue_processing)
     document = await service.reprocess_document(
         document_id=document_id,
@@ -239,7 +242,7 @@ async def reprocess_document(
     return DataResponse[DocumentStatusResponse](
         data=DocumentStatusResponse.from_document(
             document,
-            can_reprocess=await service.can_reprocess(document, current_user=current_user),
+            can_manage=await service.can_manage(document, current_user=current_user),
         ),
         meta=None,
     )
@@ -275,7 +278,7 @@ async def preview_document(
     upload_limits: Annotated[DocumentUploadLimits, Depends(get_document_upload_limits)],
     audit_context: Annotated[AuditContext, Depends(get_audit_context)],
 ) -> StreamingResponse:
-    """BR-2: the same bytes, access rules and audit event as download, shown inline."""
+    """BR-2: the same bytes and access rules as download, shown inline."""
     download = await DocumentService(
         session,
         storage=storage,
@@ -284,6 +287,7 @@ async def preview_document(
         document_id=document_id,
         current_user=current_user,
         audit_context=audit_context,
+        event_type=AuditEventType.DOCUMENT_VIEWED,
     )
     return _file_response(download, disposition="inline")
 

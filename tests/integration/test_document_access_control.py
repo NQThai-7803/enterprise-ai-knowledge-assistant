@@ -581,20 +581,20 @@ def test_permission_crud_and_immediate_effect(
     async def scenario() -> None:
         async with async_session_factory_for_tests() as session:
             admin = await create_user(session, role=UserRole.ADMIN)
-            staff = await create_user(session, role=UserRole.STAFF)
+            manager = await create_user(session, role=UserRole.MANAGER)
             document = await create_document(session, uploader=admin)
             service = DocumentPermissionService(session)
 
-            assert document.id not in await document_ids_for_user(session, staff)
+            assert document.id not in await document_ids_for_user(session, manager)
             created = await service.create_permission(
                 document_id=document.id,
                 payload=DocumentPermissionCreate(
-                    user_id=staff.id,
+                    user_id=manager.id,
                     permission=DocumentPermissionLevel.VIEW,
                 ),
                 current_user=admin,
             )
-            assert document.id in await document_ids_for_user(session, staff)
+            assert document.id in await document_ids_for_user(session, manager)
             listed = await service.list_permissions(document_id=document.id)
             assert [permission.id for permission in listed] == [created.id]
 
@@ -611,7 +611,7 @@ def test_permission_crud_and_immediate_effect(
                 permission_id=created.id,
                 current_user=admin,
             )
-            assert document.id not in await document_ids_for_user(session, staff)
+            assert document.id not in await document_ids_for_user(session, manager)
 
     run_async(scenario())
 

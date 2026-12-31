@@ -13,8 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.api.dependencies import get_document_upload_limits
 from app.main import app
 from app.models import (
+    Department,
     Document,
     DocumentAccessScope,
+    DocumentPermission,
     DocumentPermissionLevel,
     DocumentStatus,
     User,
@@ -323,6 +325,68 @@ def test_staff_patch_and_delete_are_rejected(
     assert delete.json()["error"]["code"] == "FORBIDDEN"
 
 
+@pytest.mark.parametrize(
+    ("role", "relation", "allowed"),
+    [
+        (UserRole.ADMIN, None, True),
+        (UserRole.MANAGER, "uploader", True),
+        (UserRole.MANAGER, "department", True),
+        (UserRole.MANAGER, DocumentPermissionLevel.MANAGE, True),
+        (UserRole.MANAGER, DocumentPermissionLevel.EDIT, False),
+        (UserRole.STAFF, "uploader", False),
+        (UserRole.STAFF, "department", False),
+        (UserRole.STAFF, DocumentPermissionLevel.MANAGE, False),
+    ],
+)
+def test_status_says_whether_the_caller_may_delete(
+    api_client: TestClient,
+    documents_storage: LocalFileStorage,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_department: Callable[..., Any],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+    role: UserRole,
+    relation: str | DocumentPermissionLevel | None,
+    allowed: bool,
+) -> None:
+    """The page shows its delete button by `can_delete`, so it must agree with DELETE."""
+    admin = make_user(role=UserRole.ADMIN)
+    in_department = relation == "department"
+    department_id = make_department().id if in_department else None
+    caller = make_user(role=role, department_id=department_id)
+    document = make_document(
+        async_session_factory_for_tests,
+        uploader=caller if relation == "uploader" else admin,
+        access_scope=(
+            DocumentAccessScope.DEPARTMENT if in_department else DocumentAccessScope.PRIVATE
+        ),
+        department_id=department_id,
+    )
+
+    async def grant() -> None:
+        async with async_session_factory_for_tests() as session:
+            session.add(
+                DocumentPermission(
+                    document_id=document.id,
+                    user_id=caller.id,
+                    permission=relation,
+                    created_by=admin.id,
+                )
+            )
+            await session.commit()
+
+    if isinstance(relation, DocumentPermissionLevel):
+        run_async(grant())
+    url, headers = f"/api/v1/documents/{document.id}", make_auth_headers(caller)
+
+    shown = api_client.get(f"{url}/status", headers=headers)
+    deleted = api_client.delete(url, headers=headers)
+
+    assert shown.status_code == 200
+    assert deleted.status_code == (204 if allowed else 403)
+    assert shown.json()["data"].get("can_delete") is allowed
+
+
 def test_permission_endpoints_require_admin(
     api_client: TestClient,
     documents_storage: LocalFileStorage,
@@ -351,14 +415,14 @@ def test_permission_create_patch_delete(
     make_auth_headers: Callable[[User], dict[str, str]],
 ) -> None:
     admin = make_user(role=UserRole.ADMIN)
-    staff = make_user(role=UserRole.STAFF)
+    manager = make_user(role=UserRole.MANAGER)
     document = make_document(async_session_factory_for_tests, uploader=admin)
     headers = make_auth_headers(admin)
 
     created = api_client.post(
         f"/api/v1/documents/{document.id}/permissions",
         headers=headers,
-        json={"user_id": str(staff.id), "permission": "VIEW"},
+        json={"user_id": str(manager.id), "permission": "VIEW"},
     )
     permission_id = created.json()["data"]["id"]
     listed = api_client.get(f"/api/v1/documents/{document.id}/permissions", headers=headers)
@@ -379,6 +443,100 @@ def test_permission_create_patch_delete(
     assert patched.json()["data"]["permission"] == DocumentPermissionLevel.MANAGE
     assert deleted.status_code == 204
     assert deleted.content == b""
+
+
+@pytest.mark.parametrize("level", ["EDIT", "MANAGE"])
+def test_staff_may_only_be_given_view(
+    level: str,
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    admin = make_user(role=UserRole.ADMIN)
+    staff = make_user(role=UserRole.STAFF)
+    document = make_document(async_session_factory_for_tests, uploader=admin)
+    headers = make_auth_headers(admin)
+    url = f"/api/v1/documents/{document.id}/permissions"
+
+    created = api_client.post(
+        url, headers=headers, json={"user_id": str(staff.id), "permission": level}
+    )
+    assert api_client.get(url, headers=headers).json()["data"] == []
+    view = api_client.post(
+        url, headers=headers, json={"user_id": str(staff.id), "permission": "VIEW"}
+    )
+    updated = api_client.patch(
+        f"{url}/{view.json()['data']['id']}", headers=headers, json={"permission": level}
+    )
+
+    for refused in (created, updated):
+        assert refused.status_code == 422
+        assert refused.json()["error"]["code"] == "DOCUMENT_PERMISSION_STAFF_VIEW_ONLY"
+    assert view.status_code == 201
+    listed = api_client.get(url, headers=headers).json()["data"]
+    assert [grant["permission"] for grant in listed] == ["VIEW"]
+
+
+@pytest.mark.parametrize("level", ["EDIT", "MANAGE"])
+def test_managers_and_departments_may_still_be_given_more_than_view(
+    level: str,
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_department: Callable[..., Department],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    admin = make_user(role=UserRole.ADMIN)
+    manager = make_user(role=UserRole.MANAGER)
+    department = make_department()
+    document = make_document(async_session_factory_for_tests, uploader=admin)
+    headers = make_auth_headers(admin)
+    url = f"/api/v1/documents/{document.id}/permissions"
+
+    for grantee in ({"user_id": str(manager.id)}, {"department_id": str(department.id)}):
+        created = api_client.post(url, headers=headers, json={**grantee, "permission": level})
+        updated = api_client.patch(
+            f"{url}/{created.json()['data']['id']}", headers=headers, json={"permission": level}
+        )
+
+        assert created.status_code == 201
+        assert updated.status_code == 200
+        assert updated.json()["data"]["permission"] == level
+
+
+def test_a_staff_grant_from_before_the_rule_is_kept_and_can_be_lowered(
+    api_client: TestClient,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    admin = make_user(role=UserRole.ADMIN)
+    staff = make_user(role=UserRole.STAFF)
+    document = make_document(async_session_factory_for_tests, uploader=admin)
+    headers = make_auth_headers(admin)
+    url = f"/api/v1/documents/{document.id}/permissions"
+
+    async def old_grant() -> None:
+        async with async_session_factory_for_tests() as session:
+            session.add(
+                DocumentPermission(
+                    document_id=document.id,
+                    user_id=staff.id,
+                    permission=DocumentPermissionLevel.MANAGE,
+                    created_by=admin.id,
+                )
+            )
+            await session.commit()
+
+    run_async(old_grant())
+
+    [grant] = api_client.get(url, headers=headers).json()["data"]
+    lowered = api_client.patch(f"{url}/{grant['id']}", headers=headers, json={"permission": "VIEW"})
+
+    assert grant["permission"] == "MANAGE"
+    assert lowered.status_code == 200
+    assert lowered.json()["data"]["permission"] == "VIEW"
 
 
 def test_duplicate_permission_returns_409(
@@ -470,6 +628,59 @@ def test_document_preview_is_inline_with_the_download_access_rules(
     assert gone.status_code == 410
     assert gone.json()["error"]["code"] == "DOCUMENT_FILE_UNAVAILABLE"
     assert api_client.get(url).status_code == 401
+
+
+def test_view_download_and_delete_are_three_audit_events(
+    api_client: TestClient,
+    documents_storage: LocalFileStorage,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    """US-16: who opened, downloaded or deleted a document. A refused request writes nothing."""
+    admin = make_user(role=UserRole.ADMIN)
+    reader = make_user(role=UserRole.STAFF)
+    other = make_user(role=UserRole.STAFF)
+    document = create_storage_document(
+        async_session_factory_for_tests, documents_storage, uploader=reader
+    )
+    missing = make_document(async_session_factory_for_tests, uploader=reader)
+    url = f"/api/v1/documents/{document.id}"
+
+    def events(target: Document, **filters: str) -> list[tuple[str, str, str, dict[str, Any]]]:
+        response = api_client.get(
+            "/api/v1/audit-logs",
+            params={"target_id": str(target.id), **filters},
+            headers=make_auth_headers(admin),
+        )
+        assert response.status_code == 200, response.text
+        return sorted(
+            (item["event_type"], item["outcome"], item["actor_user_id"], item["metadata"])
+            for item in response.json()["items"]
+        )
+
+    assert api_client.get(f"{url}/preview", headers=make_auth_headers(reader)).status_code == 200
+    viewed = ("DOCUMENT_VIEWED", "SUCCESS", str(reader.id), {})
+    assert events(document) == [viewed]
+
+    assert api_client.get(f"{url}/download", headers=make_auth_headers(reader)).status_code == 200
+    downloaded = ("DOCUMENT_DOWNLOADED", "SUCCESS", str(reader.id), {})
+    assert events(document) == [downloaded, viewed]
+
+    for path in ("preview", "download"):
+        hidden = api_client.get(f"{url}/{path}", headers=make_auth_headers(other))
+        gone = api_client.get(
+            f"/api/v1/documents/{missing.id}/{path}", headers=make_auth_headers(reader)
+        )
+        assert (hidden.status_code, gone.status_code) == (404, 410)
+    assert events(document) == [downloaded, viewed]
+    assert events(missing) == []
+
+    assert api_client.delete(url, headers=make_auth_headers(admin)).status_code == 204
+    deleted = ("DOCUMENT_DELETED", "SUCCESS", str(admin.id), {"status_before": "UPLOADED"})
+    assert events(document) == [deleted, downloaded, viewed]
+    assert events(document, event_type="DOCUMENT_VIEWED") == [viewed]
+    assert events(document, event_type="DOCUMENT_DOWNLOADED") == [downloaded]
 
 
 def test_search_by_document_code_stays_inside_the_access_filter(
