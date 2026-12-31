@@ -32,6 +32,8 @@ const defaultGrant: PermissionForm = {
   permission: "VIEW",
 };
 
+const STAFF_VIEW_ONLY = "Nhân viên chỉ được cấp mức xem.";
+
 const GRANTEE_TYPES = [
   ["user", "Người dùng"],
   ["department", "Phòng ban"],
@@ -105,6 +107,9 @@ export function DocumentPermissionsPage() {
   const activeSelectorError = grantDraft.grantee_type === "user" ? usersQuery.isError : departmentsQuery.isError;
   const activeSelectorEmpty = grantDraft.grantee_type === "user" ? users.length === 0 : departments.length === 0;
 
+  const isStaff = (userId: string) => usersById.get(userId)?.role === "STAFF";
+  const staffSelected = grantDraft.grantee_type === "user" && isStaff(grantDraft.grantee_id);
+
   const duplicateGrant = permissions.some((permission) => {
     const granteeMatches =
       grantDraft.grantee_type === "user"
@@ -150,7 +155,18 @@ export function DocumentPermissionsPage() {
     },
   });
   const granteeIdField = register("grantee_id", {
-    onChange: (event) => setGrantDraft((current) => ({ ...current, grantee_id: event.target.value })),
+    onChange: (event) => {
+      const granteeId = event.target.value as string;
+      const staff = isStaff(granteeId); // department ids are not in the user list
+      if (staff) {
+        setValue("permission", "VIEW");
+      }
+      setGrantDraft((current) => ({
+        ...current,
+        grantee_id: granteeId,
+        permission: staff ? "VIEW" : current.permission,
+      }));
+    },
   });
   const permissionField = register("permission", {
     onChange: (event) =>
@@ -277,9 +293,14 @@ export function DocumentPermissionsPage() {
               })}
             </div>
           )}
-          <FieldWrapper id="permission" label="Quyền" error={errors.permission?.message}>
+          <FieldWrapper
+            id="permission"
+            label="Quyền"
+            error={errors.permission?.message}
+            help={staffSelected ? STAFF_VIEW_ONLY : undefined}
+          >
             <SelectInput id="permission" {...permissionField}>
-              {(["VIEW", "EDIT", "MANAGE"] as const).map((level) => (
+              {(staffSelected ? (["VIEW"] as const) : (["VIEW", "EDIT", "MANAGE"] as const)).map((level) => (
                 <option key={level} value={level}>
                   {permissionLevelLabels[level]}
                 </option>
@@ -447,6 +468,9 @@ function normalizeFilter(value: string) {
 
 function grantErrorMessage(error: unknown): string {
   if (isApiError(error)) {
+    if (error.code === "DOCUMENT_PERMISSION_STAFF_VIEW_ONLY") {
+      return STAFF_VIEW_ONLY;
+    }
     if (error.status === 422) {
       return "Vui lòng chọn người dùng hoặc phòng ban hợp lệ.";
     }
