@@ -237,11 +237,8 @@ test("The label of an answer: open the source, never a claim that it was verifie
   test.setTimeout(processingTimeout + 240_000);
   const id = await upload(
     "admin",
-    `Quy định nghỉ hằng năm ${stamp}`,
-    await makePdf(
-      context,
-      "Người lao động làm việc trong điều kiện bình thường được nghỉ hằng năm 12 ngày hưởng nguyên lương.",
-    ),
+    `Giới thiệu Nova Digital ${stamp}`,
+    await makePdf(context, "NovaAssist là trợ lý AI doanh nghiệp của Nova Digital, trả lời có trích dẫn."),
     { access_scope: "ORGANIZATION" },
   );
   await expect.poll(async () => (await status("admin", id)).status, { timeout: processingTimeout }).toBe("READY");
@@ -251,13 +248,13 @@ test("The label of an answer: open the source, never a claim that it was verifie
   await expect(page.getByText("Chưa có tin nhắn")).toBeVisible();
 
   // The two sentences come from the fake model: only the label around them is under test.
-  const answered = await ask(page, "Người lao động được nghỉ hằng năm bao nhiêu ngày?");
+  const answered = await ask(page, "NovaAssist là gì?");
   await expect(answered).toContainText("Có trích dẫn, hãy mở nguồn để kiểm tra");
   await expect(answered).toContainText("1 trích dẫn · chỉ từ tài liệu bạn được phép xem");
   await expect(answered.getByRole("button", { name: "Mở trích dẫn 1" })).toBeVisible();
   await shot(page, "label-1-answered");
 
-  const refused = await ask(page, "Giá cổ phiếu của công ty hôm nay là bao nhiêu?");
+  const refused = await ask(page, "Thời tiết ngày mai ra sao?");
   await expect(refused).toContainText("Chưa xác minh được");
   await expect(refused).toContainText("Không có trích dẫn");
   await expect(refused).not.toContainText("hãy mở nguồn để kiểm tra");
