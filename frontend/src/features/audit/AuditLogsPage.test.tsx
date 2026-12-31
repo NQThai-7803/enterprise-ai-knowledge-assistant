@@ -25,12 +25,13 @@ describe("AuditLogsPage", () => {
     vi.mocked(apiClient.audit.list).mockResolvedValue(emptyPage);
   });
 
-  it("offers the 24 BR-9 event types and sends the contract example filter", async () => {
+  it("offers the 25 event types, a view apart from a download, and sends the contract example filter", async () => {
     const user = userEvent.setup();
     renderPage();
 
     const select = screen.getByLabelText("Loại sự kiện");
-    expect(within(select).getAllByRole("option")).toHaveLength(25);
+    expect(within(select).getAllByRole("option")).toHaveLength(26);
+    expect(within(select).getByRole("option", { name: "DOCUMENT_VIEWED" })).toBeInTheDocument();
     expect(within(select).getByRole("option", { name: "USER_DEACTIVATED (không còn ghi)" })).toBeInTheDocument();
 
     await user.selectOptions(select, "CHAT_NO_ANSWER_GENERATED");
