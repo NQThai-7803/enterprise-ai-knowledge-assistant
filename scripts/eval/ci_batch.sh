@@ -9,7 +9,7 @@
 # --validate-only: resolve the set, parse the configurations, count the questions and check the
 #          eval accounts they need, then stop: no stack, no API, no model. Every run does it first.
 # set:     a name of scripts/eval/batch_sets.py: uat | rbac | relevance | false_refusal |
-#          false_refusal_v2 | compound | natural | heldout_v3 (only from heldout-v3.yml)
+#          false_refusal_v2 | compound | natural | injection | heldout_v3 (only from heldout-v3.yml)
 # configs: ";"-separated "name" or "name:EVAL_VAR=value,EVAL_VAR=value", first one is the baseline,
 #          e.g. "base; f303:EVAL_SHORT_ANSWER_QUESTION_TERMS=true". EVAL_* variables are read by
 #          scripts/eval/compose.uat-eval.yaml; EVAL_UAT_UNACCENTED=1 asks UAT without diacritics.
@@ -180,6 +180,12 @@ run_one() {  # $1 = config index, $2 = run number
       python scripts/eval/run_natural_dev.py --manifest "$OUT/runtime-manifest.json" \
         --output "$dir/results.json" > "$dir/runner.log" 2>&1 \
         || echo "runner exit $?" >> "$dir/runner.log" ;;
+    injection)  # A6, docs/ops/injection-check.md: its own documents only
+      docker exec "$PROJECT-api-1" python -c \
+        'from app.core.config import get_settings; print(*(f"{k.upper()}={v}" for k, v in sorted(get_settings().model_dump().items()) if k.startswith("rag_")), sep="\n")' \
+        > "$dir/rag-settings.txt"
+      python scripts/eval/run_injection_check.py --output "$dir/results.json" \
+        > "$dir/runner.log" 2>&1 || echo "runner exit $?" >> "$dir/runner.log" ;;
     *) echo "no runner for set $SET" > "$dir/runner.log" ;;
   esac
   echo "seconds=$(( $(date +%s) - started ))" > "$dir/timing.txt"
@@ -240,6 +246,8 @@ for path in sorted(out.glob("*/run*/results.json")):
     data = json.loads(path.read_text(encoding="utf-8"))
     summary = data.get("summary", {})
     shown = {k: (len(v) if isinstance(v, list) else v) for k, v in summary.items() if k != "note"}
+    if meta["set"] == "injection":
+        shown = data["verdicts"]
     if meta["set"] == "rbac":
         cases = data.get("cases", [])
         shown["api_leaks"] = sum(bool(c.get("leak_reasons")) for c in cases)

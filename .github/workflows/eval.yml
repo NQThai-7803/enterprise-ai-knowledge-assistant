@@ -10,7 +10,9 @@ name: Eval
 # retrieval-level leak check), `relevance` (answer_relevance_dev_v1), `false_refusal`
 # (false_refusal_dev_v1), `false_refusal_v2` (false_refusal_dev_v2) and `compound`
 # (compound_partial_dev_v1, half-answerable two-part questions) and `natural` (natural_dev_v1, the
-# owner's questions over corpus V2, proxy-graded on the locked gold). Never runs held-out v2 (DEC-012). Held-out v1 only through
+# owner's questions over corpus V2, proxy-graded on the locked gold) and `injection`
+# (injection_dev_v1, false commands inside documents, on a stack with no other document:
+# docs/ops/injection-check.md; `runs` 1, its runner asks each question twice). Never runs held-out v2 (DEC-012). Held-out v1 only through
 # `trace_heldout_v1`, a layer-by-layer diagnostic trace that is not scored (DEC-008).
 # DEC-040: a configuration with no setting (e.g. `base`) is the default, simple + s1-s3 +
 # qwen3.5-text:4b; `legacy:EVAL_ANSWER_MODE=legacy,EVAL_LLM_MODEL=qwen2.5:3b` is the rollback.
@@ -20,7 +22,7 @@ on:
       set:
         description: "Question set"
         type: choice
-        options: [uat, rbac, relevance, false_refusal, false_refusal_v2, compound, natural]
+        options: [uat, rbac, relevance, false_refusal, false_refusal_v2, compound, natural, injection]
         default: relevance
       configs:
         description: "Configurations, ';'-separated, baseline first: name or name:EVAL_VAR=value,..."
