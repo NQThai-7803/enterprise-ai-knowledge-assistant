@@ -15,7 +15,7 @@ const QUESTION = "Một năm được nghỉ phép bao nhiêu ngày?";
 const ANSWER = "Nhân viên được nghỉ 12 ngày phép năm.";
 const EXCERPT = "Điều 7. Người lao động được nghỉ 12 ngày phép năm, hưởng nguyên lương.";
 const EVIDENCE = "12 ngày";
-const VERIFIED = "Đã xác minh nguồn"; // one per ANSWERED answer card
+const VERIFIED = "Có trích dẫn, hãy mở nguồn để kiểm tra"; // one per ANSWERED answer card
 
 const users: Record<"admin" | "staff", AuthenticatedUser> = {
   admin: { id: "admin-1", email: "admin@example.test", full_name: "Quản trị", role: "ADMIN", department_id: null, department_name: null, is_active: true },

@@ -1,5 +1,9 @@
 # Project Status
 
+## The label of a cited answer -- 2026-12-31
+
+- **Done on `fix/answer-label-open-source`:** "Đã xác minh nguồn" is now "Có trích dẫn, hãy mở nguồn để kiểm tra"; the count of unverified points stays. No PR yet. `eaka-pilot` shows the old label until the next build.
+
 ## The demo build comes from `main` (DEC-070) -- 2026-12-31
 
 - **Next build, `demo-2027-01-18`:** cut from `main` at the end of 2027-01-10, when features stop. `demo-2026-12-30-r2` is not made.

@@ -55,7 +55,7 @@ test("ask, open Tài liệu, come back: the whole answer with its citations, onc
   await expect(conversation(page).getByText(routeQuestion)).toBeVisible();
   const answers = conversation(page).locator("article");
   await expect(answers).toHaveCount(1, { timeout: answerTimeout });
-  await expect(answers.first()).toContainText("Đã xác minh nguồn");
+  await expect(answers.first()).toContainText("Có trích dẫn, hãy mở nguồn để kiểm tra");
   const [, answer] = await storedMessages(page, sessionId);
   expect(answer.status, "stored answer").toBe("COMPLETED");
   expect(answer.citations, "citations of the stored answer").toBeGreaterThan(0);
