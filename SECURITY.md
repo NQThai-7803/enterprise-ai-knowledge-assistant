@@ -524,7 +524,7 @@ Implemented controls:
 - HSTS is added only when `APP_ENV=production` and the request scheme is HTTPS.
 - Global body-size middleware rejects oversized `Content-Length` and streamed bodies with `413 REQUEST_TOO_LARGE` without logging the body.
 - Upload error codes now distinguish file size, empty file, file type, PDF signature, and filename validation failures.
-- Rate limiting covers `POST /auth/login`, `POST /auth/refresh`, `POST /documents/upload`, `POST /chat/sessions/{id}/messages`, and `PUT /messages/{id}/feedback`.
+- Rate limiting covers `POST /auth/login`, `POST /auth/refresh`, `POST /documents/upload`, `POST /documents/{id}/reprocess` (one counter with the upload), `POST /chat/sessions/{id}/messages`, and `PUT /messages/{id}/feedback`.
 - Rate-limit identity: login per client address and account (the email, hashed), refresh per client address, authenticated actions per User ID; Manager/Admin do not bypass limits. Before 2026-12-03 login counted per address only, so behind one proxy one person's 5 wrong passwords locked every user out for 60 s.
 - Redis rate-limit outages fail open in development/test. In production, login, refresh, upload, and chat fail closed; feedback remains fail-open as non-critical.
 - Database pool, database connect timeout, Redis connect/socket timeout, Redis health interval, and Celery task time limits are bounded by configuration.
