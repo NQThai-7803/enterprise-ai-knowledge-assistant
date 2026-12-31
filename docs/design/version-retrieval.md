@@ -1,6 +1,6 @@
 # Questions about a document with several versions: design (2026-12-26)
 
-**Status:** part 4 was added on 2026-12-31: its rule is written, it has no code. The five proposals at the end were approved by the owner on 2026-12-26. Part 1 is built, behind its flag (off): `app/retrieval/version_chains.py`, `document_repository.version_chains`, `GroundedAnswerService._simple_apply_versions`. Parts 2 and 3 have no code. DEC-066, second task, step 2. The demo stays on its tag; nothing here touches it.
+**Status:** part 4 was added on 2026-12-31 and measured on 2027-01-01: it fails point 4 of its rule, so its flag stays off. The five proposals at the end were approved by the owner on 2026-12-26. Part 1 is built, behind its flag (off): `app/retrieval/version_chains.py`, `document_repository.version_chains`, `GroundedAnswerService._simple_apply_versions`. Parts 2 and 3 have no code. DEC-066, second task, step 2. The demo stays on its tag; nothing here touches it.
 
 **What this adds to `RAG_VERSION_AWARE_ENABLED`** (DEC-044, DEC-050), which only compares versions that the question's own retrieval returned:
 
@@ -9,7 +9,7 @@
 | 1 | The version that applies is not among the retrieved chunks at all | `RAG_VERSION_COUNTERPART_ENABLED` | Build |
 | 2 | It is there, but without the passage that the dropped version had | `RAG_VERSION_PASSAGE_SWAP_ENABLED` | **Do not build now** |
 | 3 | The question asks about an old version, or compares two | `RAG_VERSION_QUESTION_ENABLED` | Build after part 1, in its own PR |
-| 4 | The versions that do not apply take places among the candidates | `RAG_VERSION_FILTER_IN_QUERY_ENABLED` | Build a trial; the rule below decides |
+| 4 | The versions that do not apply take places among the candidates | `RAG_VERSION_FILTER_IN_QUERY_ENABLED` | Built and measured: no gain, **the flag stays off** |
 
 Each part needs `RAG_VERSION_AWARE_ENABLED=true` and the simple answer mode. All example documents and questions here are invented.
 
@@ -235,6 +235,33 @@ No LLM. The document meant is the one with the highest-ranked chunk.
 **Point 1 was changed by the owner on 2026-12-31, after the code and before any measurement,** because the rule was written wrongly for this filter. It first asked all 22 cases to pass as written. The nine cases rank the version that applies below five other passages, so that part 1 has something to look up. A filter leaves passages out and lifts none, so they could not pass, whatever the code. This is the last change.
 
 From here on the rule, the 12 questions and the definitions do not change.
+
+### Result (2027-01-01): point 4 does not hold, the flag stays off
+
+**The filter brought no question its passages, and no question lost any.** Retrieval only, no LLM, on the laptop: `main` at `a2a6a6a`, the stored chunks and vectors of corpus v3 and of `repro_hv4_dev`, 171 questions.
+
+| Point | Result | |
+|---|---|---|
+| 1. Mechanism (in CI, #218) | 13 of 13 cases as written; 9 of 9 by the amended criterion | holds |
+| 2. Leaks | 0 on every set, flag off and on | holds |
+| 3. Outside the group | with diacritics 44 of 52 before and after; without 30 of 52; `repro_hv4_dev` 11 of 11. None lost | holds |
+| 4. In the group | with diacritics **7 of 12 before and after, none gained**; without diacritics 4 of 12, none lost | **does not hold** |
+
+- **Control:** the flag off, measured twice, gives 171 of 171 equal prompts and ranks. So the changes below come from the flag.
+- **The flag did act:** the first retrieval changed for 160 of 171 questions, and the prompt for 51. The number of searches is the same.
+- **Point 5, reported only:** mean Recall@5 of the 12 questions stays at 0.708 with diacritics and 0.375 without.
+  - With diacritics, the first right passage moves by one place for three questions: up for DEV3-058 (7 to 6) and DEV3-079 (13 to 12), down for DEV3-059 (1 to 2).
+  - Still without their passages: DEV3-004, 008, 056, 058 and 079. DEV3-008 has both values in the top 5 and not in the prompt.
+
+**Questions whose prompt changed, 51 of 171:**
+
+| Set | With a required value | Without one (point 3 says nothing about them) |
+|---|---|---|
+| With diacritics, 21 | DEV3-004, 006, 007, 018, 019, 021, 024, 026, 027, 029, 036, 043, 049, 058, 059, 060, 076, 078 | DEV3-062, 068, 072 |
+| Without diacritics, 30 | DEV3-002, 003, 004, 006, 010, 011, 014, 015, 018, 019, 020, 026, 027, 029, 032, 035, 044, 045, 053, 056, 057, 058, 059, 061, 076, 079, 080 | DEV3-054, 062, 069 |
+| `repro_hv4_dev`, 0 | none | none |
+
+**By point 6 the work on part 4 stops here:** no answer is measured with the LLM. The code stays behind its flag, and the version is still checked after the retrieval, as before.
 
 ## The mechanism set
 
