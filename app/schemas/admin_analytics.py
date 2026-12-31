@@ -194,6 +194,7 @@ class AdminAuditAnalyticsResponse(BaseModel):
     failures: int = Field(ge=0)
     login: int = Field(ge=0)
     upload: int = Field(ge=0)
+    view: int = Field(ge=0)
     download: int = Field(ge=0)
     delete: int = Field(ge=0)
     permission: int = Field(ge=0)

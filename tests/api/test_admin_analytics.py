@@ -195,6 +195,22 @@ async def seed_analytics_rows(
             ),
             AuditLog(
                 user_id=admin.id,
+                action="DOCUMENT_VIEWED",
+                outcome="SUCCESS",
+                entity_type="DOCUMENT",
+                metadata_json={},
+                created_at=now - timedelta(minutes=48),
+            ),
+            AuditLog(
+                user_id=admin.id,
+                action="DOCUMENT_VIEWED",
+                outcome="SUCCESS",
+                entity_type="DOCUMENT",
+                metadata_json={},
+                created_at=now - timedelta(minutes=48),
+            ),
+            AuditLog(
+                user_id=admin.id,
                 action="DOCUMENT_DOWNLOADED",
                 outcome="SUCCESS",
                 entity_type="DOCUMENT",
@@ -367,9 +383,10 @@ def test_admin_analytics_returns_expected_aggregates(
     assert feedback["not_helpful"] == 0
     assert feedback["helpful_percent"] == 100
 
-    assert audit["total_events"] == 7
+    assert audit["total_events"] == 9
     assert audit["login"] == 1
     assert audit["upload"] == 1
+    assert audit.get("view") == 2
     assert audit["download"] == 1
     assert audit["delete"] == 1
     assert audit["permission"] == 1
@@ -415,7 +432,7 @@ def test_admin_user_analytics_and_overview(
     assert overview["active_users"] == 2
     assert overview["documents"] == 3
     assert overview["feedback"] == 1
-    assert overview["audit_events"] == 7
+    assert overview["audit_events"] == 9
     assert overview["total_tokens"] == 270
 
 
