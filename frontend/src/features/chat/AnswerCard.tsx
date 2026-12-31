@@ -108,8 +108,8 @@ export function AnswerCard({
       {groundingStatus === "ANSWERED" ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-0.5 font-medium text-success">
-            <Check className="h-3.5 w-3.5" aria-hidden={true} />
-            Đã xác minh nguồn
+            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden={true} />
+            Có trích dẫn, hãy mở nguồn để kiểm tra
             {unverifiedCount > 0 ? ` · ${unverifiedCount} ý chưa xác minh` : null}
           </span>
           <span className="text-muted">{citations.length} trích dẫn · chỉ từ tài liệu bạn được phép xem</span>

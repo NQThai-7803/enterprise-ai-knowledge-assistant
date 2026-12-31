@@ -1,8 +1,12 @@
 # Project Status
 
+## The label of a cited answer -- 2026-12-31
+
+- **Done on `fix/answer-label-open-source`:** "Đã xác minh nguồn" is now "Có trích dẫn, hãy mở nguồn để kiểm tra"; the count of unverified points stays. PR #224. `eaka-pilot` shows the old label until the next build.
+
 ## Delete follows the server's `can_delete` -- 2026-12-31
 
-- **Done on `fix/hide-delete-by-permission`:** the document page shows "Xóa" by `can_delete` of the status, never by the role. It is in the DEC-070 list for `demo-2027-01-18`. No PR yet.
+- **Merged (#223):** the document page shows "Xóa" by `can_delete` of the status, never by the role. It is in the DEC-070 list for `demo-2027-01-18`.
 
 ## The demo build comes from `main` (DEC-070) -- 2026-12-31
 

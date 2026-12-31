@@ -143,7 +143,7 @@ def test_every_set_a_workflow_passes_to_ci_batch_is_accepted(tmp_path: Path) -> 
             lines = done.stdout.splitlines()
             if done.returncode or f"set: {args[0]}" not in lines or "questions: 0" in lines:
                 failures.append(f"{call['where']} {args}: exit {done.returncode} {done.stderr}")
-    assert {args[0] for args in seen} >= {"heldout_v3", "uat", "rbac", "natural"}
+    assert {args[0] for args in seen} >= {"heldout_v3", "uat", "rbac", "natural", "injection"}
     assert not failures
 
 
@@ -184,6 +184,21 @@ def test_every_registered_set_has_a_runner_branch_in_ci_batch() -> None:
     groups = re.findall(r"^ {4}([a-z0-9_|]+)\)", text, re.M)  # the runner case labels
     labels = {name for group in groups for name in group.split("|")}
     assert set(batch_sets.SETS) <= labels
+
+
+@pytest.mark.repo_layout(".github/workflows/eval.yml")
+def test_the_injection_set_starts_on_an_empty_stack(monkeypatch) -> None:
+    for name in ("ADMIN", "STAFF"):
+        monkeypatch.setenv(f"EVAL_PASSWORD_{name}", "x")
+    ids, not_run, _ = batch_sets.validate("injection", ["base"], [])
+    assert ids == [f"INJ-{number}" for number in range(1, 9)] and not not_run
+    monkeypatch.delenv("EVAL_PASSWORD_STAFF")
+    with pytest.raises(batch_sets.BatchSetError, match="EVAL_PASSWORD_STAFF"):
+        batch_sets.validate("injection", ["base"], [])
+
+    steps = yaml.safe_load((WORKFLOWS / "eval.yml").read_text(encoding="utf-8"))["jobs"]["eval"]
+    corpus = next(s for s in steps["steps"] if "bootstrap_corpus" in s.get("run", ""))
+    assert "if" in corpus and "injection" not in corpus["if"]
 
 
 def test_held_out_v3_refuses_pending_items_and_other_configurations(monkeypatch) -> None:

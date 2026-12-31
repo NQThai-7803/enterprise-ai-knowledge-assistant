@@ -82,9 +82,21 @@ describe("DocumentDetailPage", () => {
     expect(screen.queryByText("Người tải lên")).not.toBeInTheDocument();
   });
 
-  const withStatus = (status: DocumentStatus, errorMessage: string | null = null, errorCode: string | null = null) =>
+  const withStatus = (
+    status: DocumentStatus,
+    errorMessage: string | null = null,
+    errorCode: string | null = null,
+    canDelete = true,
+  ) =>
     vi.mocked(apiClient.documents.status).mockResolvedValue({
-      data: { id: "uuid", status, error_message: errorMessage, error_code: errorCode, updated_at: "2026-11-20T08:00:00Z" },
+      data: {
+        id: "uuid",
+        status,
+        error_message: errorMessage,
+        error_code: errorCode,
+        updated_at: "2026-11-20T08:00:00Z",
+        can_delete: canDelete,
+      },
       meta: null,
     });
   const steps = async () =>
@@ -157,12 +169,13 @@ describe("DocumentDetailPage", () => {
     expect(screen.getByText(fix)).toBeInTheDocument();
   });
 
-  it("sends a user who cannot upload to someone who can", async () => {
-    currentUser = { ...contractManager, role: "STAFF" };
-    withStatus("FAILED", "The PDF file is invalid or corrupted.");
+  it.each(["STAFF", "MANAGER"] as const)("sends a %s who may not delete it to someone who can", async (role) => {
+    currentUser = { ...contractManager, role };
+    withStatus("FAILED", "The PDF file is invalid or corrupted.", null, false);
     renderPage();
 
     expect(await screen.findByText(/Hãy báo người tải lên hoặc quản trị viên/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Xóa tài liệu này\./)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Tải tệp lên lại" })).not.toBeInTheDocument();
   });
 

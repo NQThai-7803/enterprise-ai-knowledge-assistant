@@ -69,7 +69,7 @@ describe("AnswerCard", () => {
 
     expect(screen.getByText("Chưa xác minh được")).toBeInTheDocument();
     expect(screen.getByText("Chưa có câu trả lời…")).toBeInTheDocument();
-    expect(screen.queryByText(/Đã xác minh nguồn/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Có trích dẫn, hãy mở nguồn để kiểm tra/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Mở trích dẫn/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hữu ích" })).toBeInTheDocument();
   });
@@ -77,7 +77,7 @@ describe("AnswerCard", () => {
   it("renders the server's segments: unverified grey without numbers, verified with its chips", () => {
     renderMessage(answeredMessage);
 
-    expect(screen.getByText(/Đã xác minh nguồn · 1 ý chưa xác minh/)).toBeInTheDocument();
+    expect(screen.getByText(/Có trích dẫn, hãy mở nguồn để kiểm tra · 1 ý chưa xác minh/)).toBeInTheDocument();
     expect(screen.getByText("1 trích dẫn · chỉ từ tài liệu bạn được phép xem")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mở trích dẫn 1" })).toBeInTheDocument();
     expect(
@@ -89,7 +89,7 @@ describe("AnswerCard", () => {
   it("does not classify sentences by wording when segments are null", () => {
     renderMessage({ ...answeredMessage, segments: null });
 
-    expect(screen.getByText("Đã xác minh nguồn")).toBeInTheDocument();
+    expect(screen.getByText("Có trích dẫn, hãy mở nguồn để kiểm tra")).toBeInTheDocument();
     expect(screen.queryByText(/ý chưa xác minh/)).not.toBeInTheDocument();
     expect(document.querySelector(".text-muted p, p .text-muted")).toBeNull();
     expect(screen.getByRole("button", { name: "Mở trích dẫn 1" })).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe("AnswerCard", () => {
   it("shows no verification label for an answer stored before grounding_status existed", () => {
     renderMessage({ ...answeredMessage, grounding_status: null, segments: null });
 
-    expect(screen.queryByText(/Đã xác minh nguồn/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Có trích dẫn, hãy mở nguồn để kiểm tra/)).not.toBeInTheDocument();
     expect(screen.queryByText("Chưa xác minh được")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mở trích dẫn 1" })).toBeInTheDocument();
   });

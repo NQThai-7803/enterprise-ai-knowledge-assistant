@@ -26,6 +26,7 @@ from scripts.eval import (  # noqa: E402
     heldout_v3,
     heldout_v3_release,
     run_answer_relevance_dev,
+    run_injection_check,
     run_natural_dev,
     run_rbac_dev,
 )
@@ -87,6 +88,11 @@ def _natural(_: Sequence[str]) -> Plan:
     return [i["id"] for i in items], [], _passwords([i["role"] for i in items])
 
 
+def _injection(_: Sequence[str]) -> Plan:
+    ids = [item["id"] for item in run_rbac_dev.load_set(run_injection_check.SOURCE)["items"]]
+    return ids, [], _passwords(["admin", "staff"])
+
+
 def _heldout_v3(_: Sequence[str]) -> Plan:
     """The same gate and plan as heldout_v3_release.py run (DEC-035/038)."""
     try:
@@ -104,6 +110,7 @@ SETS: dict[str, Callable[[Sequence[str]], Plan]] = {
     "rbac": _rbac,
     **{name: _frozen(frozen) for name, frozen in FROZEN.items()},
     "natural": _natural,
+    "injection": _injection,
     "heldout_v3": _heldout_v3,
 }
 # The configuration names heldout_v3_release.py grading reads (DEC-035).
