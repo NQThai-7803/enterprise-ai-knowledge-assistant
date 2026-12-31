@@ -285,6 +285,10 @@ class Settings(BaseSettings):
     # The same document, part 4 (needs rag_version_aware_enabled): the versions that do not apply
     # are left out inside both retrieval queries, so they take no place among the candidates.
     rag_version_filter_in_query_enabled: bool = False
+    # The same document, "The note on a document that has ended" (needs
+    # rag_version_aware_enabled): an answer citing a document whose effective_to is past gets
+    # "đã hết hiệu lực sau ngày <ngày>" with its citation. The prompt does not change.
+    rag_ended_document_note_enabled: bool = False
     # s5: the per-claim relevance check scores (question or part, cited sentence) with this
     # cross-encoder instead of e5 (DEC-027); loaded on first use from reranker_model_cache_path.
     rag_simple_claim_cross_encoder_enabled: bool = False
