@@ -21,6 +21,7 @@
 - **Versions, part 1:** built behind `RAG_VERSION_COUNTERPART_ENABLED`, off (#191; design #190). The 171 dev prompts, rebuilt from saved traces, are equal to those of `main` with the flag off and on. Turning it on waits for the same check on the dev stack, after 2026-12-30.
 - **Grader:** a yes/no answer is graded by its conclusion (DEC-067, #188). 125 saved dev runs were graded again: 5 items change, no decision does.
 - **Held-out v5:** 60 of 80 after the test team's reading of the yes/no conclusions; the automatic grade stays 61 of 80 (`docs/eval/heldout-v5-report.md`).
+  - **Correction, 2026-12-31 (owner):** Thịnh did this reading using Claude Code. Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers.
 - **A dead Redis no longer blocks the API:** one enqueue ends after about 2 s, where it took 64 s, or more than 90 s when Redis stayed silent (#192). An upload stays `UPLOADED` for the sweep; a chat question fails with `CHAT_GENERATION_ENQUEUE_FAILED`.
 - **A version link no longer reveals a hidden old version** (#194), and a Manager who cannot view the old version can edit the new one again.
 - **Open:** cancelling an answer and reading one on still have no time limit when Redis does not answer. It is in `TASKS.md` with the other work for after 2026-12-30.
@@ -170,6 +171,7 @@
   - DEC-056 case "place": `final`, the first run after Ollama starts, drafts like rental 3's base; `base` and `final2` draft like rental 3's v9. Only DEV3-053 changes category.
   - v5 is read against `final2`.
 - **DEC-057:** v5 is spent, and the next independent measurement needs v6. Phase B priorities: group E (versions), group B (several documents), yes/no, person.
+  - **Correction, 2026-12-31 (owner):** v5 itself was not an independent measurement: Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers.
 - **DEC-054 points to it:** phase B's order is E (L7, L10), then B (L9), then yes/no and person.
 
 ## Held-out v5 lock committed again -- 2026-12-13

@@ -2,6 +2,11 @@
 
 Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5.md`. This file holds counts, hardware and dev item IDs only: no v5 question, gold or answer.
 
+**Corrected on 2026-12-31 (owner). No count changes.**
+
+- **Who wrote the set:** Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers.
+- **Who read the 6 yes/no items on 2026-12-26:** Thịnh, using Claude Code.
+
 ## Header
 
 - **Date:** 2026-12-13, started 06:16 UTC.
@@ -94,7 +99,7 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
 ### Đọc kết luận có/không, 26/12
 
 - **Why:** the grader that ran on the VM never compared the conclusion of a yes/no answer with the gold. DEC-067 found this on the dev sets on 2026-12-25.
-- **Who read what:** the test team read the 6 yes/no items that were graded correct, and sent the item IDs and their decisions. v5 was not opened or graded again on the development side.
+- **Who read what:** Thịnh, using Claude Code, read the 6 yes/no items that were graded correct again, and sent the item IDs and the decisions. v5 was not opened or graded again on the development side.
 
 | Items | Reading | Category |
 |---|---|---|
@@ -108,7 +113,7 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
 | After this reading | 60 | 12 | 8 | 0 | 0 | 75.0% [64.5, 83.2] | 5 of 11 |
 
 - **61 of 80 stays the automatic grade.** It is not overwritten; 60 of 80 stands beside it.
-- **The rule came after the result was known.** v5 ran on 2026-12-13 and DEC-067 is of 2026-12-25, so 60 of 80 is a correction made afterwards, not a second independent measurement.
+- **The rule came after the result was known.** v5 ran on 2026-12-13 and DEC-067 is of 2026-12-25, so 60 of 80 is a correction made afterwards, not a second measurement.
 - **This reading can only lower the count,** because only items graded correct were read.
 - **HO5-044 is the item already named on 2026-12-13,** above, among the test team's own gold errors. It is counted once.
 - **HO5-024 stays outside the rule:** it is still wrong, as in the automatic grade.
@@ -152,6 +157,7 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
 
 ## Limits
 
+- **An AI tool wrote the questions, and the same tool develops the system.** Claude Code wrote v5 and works on the code. The questions may be worded more like the dev sets than people's own questions are. Nothing here measures that difference.
 - **One run, on one machine.** The machine is a rented RTX 5080 VM, not the pilot's machine.
   - On dev, the owner's machine and the cloud differed on 4 of 80 items (rental 1).
   - A second v5 run on the pilot machine is not allowed.
@@ -164,5 +170,5 @@ Held-out v5 ran once, on 2026-12-13, on a rented GPU VM, by `docs/ops/heldout-v5
   - v5's numbers were measured with this limit. A wrong answer of this kind counts as wrong, so the counts are right, but the validator did not block it.
   - Whether HO5-039 is this case is not known: no v5 item was looked at.
   - The fix is behind `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED`, off by default and off in the pilot.
-- **v5 is spent (DEC-057):** it is not run again, and nothing is designed or tuned on it. The next independent measurement needs held-out v6.
+- **v5 is spent (DEC-057):** it is not run again, and nothing is designed or tuned on it. The next measurement on unseen questions needs held-out v6.
 - **Per-item analysis stays with the test team** (the sealed results). They may report item IDs with a mechanism, never a question or gold.

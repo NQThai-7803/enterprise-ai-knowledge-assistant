@@ -28,6 +28,7 @@ Format follows a simplified Keep a Changelog style.
 ### Held-out v5: the yes/no conclusions read -- 2026-12-26
 
 - **Documented:** the test team read the 6 yes/no items graded correct. HO5-044 concludes nothing and counts as wrong under DEC-067: 60 / 12 / 8 / 0 / 0, 75.0% (Wilson 95%: 64.5-83.2). The automatic 61 of 80 is not overwritten, and the rule is younger than the result (`docs/eval/heldout-v5-report.md`).
+- **Correction, 2026-12-31 (owner):** Thịnh read these 6 items using Claude Code.
 
 ### The version that applies, looked up when retrieval missed it -- 2026-12-26
 
@@ -237,6 +238,7 @@ Format follows a simplified Keep a Changelog style.
 ### Held-out v5 report; DEC-057 -- 2026-12-13
 
 - **Added:** `docs/eval/heldout-v5-report.md`, held-out v5's report. It gives the counts, with Wilson 95% intervals, overall, per group and per trait. It also quotes the hardware lines verbatim and holds the dev runs of the same rental and the limits. The "after reading" column waits for the test team.
+- **Correction, 2026-12-31 (owner):** Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers. The runbook and the report no longer call v5 independent. No count changes.
 - **Recorded:** DEC-056, the 2026-12-13 dev runs (case "place", read against `final2`). DEC-057: v5 ran and is spent, and the phase B priorities follow from its counts.
 - **Changed:** `docs/ops/heldout-v5.md`: the run is recorded, and the reading changes a category only for grader errors (`unit`, `number_word`).
 - **Recorded (owner):** DEC-054 gets a line pointing to DEC-057. Phase B's order is group E, versions (L7, L10), then group B, several documents (L9), then yes/no and person.

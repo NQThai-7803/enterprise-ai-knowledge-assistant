@@ -1621,6 +1621,7 @@ The UAT gain of 2a is no larger than the variation of base between jobs.
 - **v5 is spent,** as v3.1 was (DEC-040).
   - It is not run again, and no change is designed or tuned on it (DEC-012).
   - The next independent measurement needs held-out v6.
+- **Correction, 2026-12-31 (owner):** Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers. So v5 is not an independent measurement, and "independent" above does not describe it. No count changes.
 - **Phase B priorities from v5's group and trait counts (owner, 2026-12-13):**
   1. **Group E, versions:** 2 of 6 correct, 4 false refusals (dev `final2`: 3 of 6).
   2. **Group B, several documents:** 7 of 11 correct, 3 wrong (dev: 4 of 11, 5 wrong).
@@ -1860,6 +1861,7 @@ Each one can still be set to `false`.
 - **DEC-045, 052, 055, 058, 059, 060 and 062 stand,** under this reading and under the six others tried. No flag changes.
 - **DEC-054 stands by its rule.** The 9B model's lead in false answers + wrong grows from 2 to 4, and it still loses on false refusals by 1.
 - **Not changed:** a set without the field is graded as before. That includes held-out v5 and v6, which were not opened; the test team reads the six yes/no items of v5 itself.
+- **Correction, 2026-12-31 (owner):** on 2026-12-26 Thịnh read those six items using Claude Code.
 - **From now on:** numbers graded with this rule are not compared with numbers graded before it. The report above gives both for the saved runs.
 
 ## DEC-068 — The demo moves to 2027-01-18: updates allowed, frozen again from 2027-01-15 (2026-12-29)
