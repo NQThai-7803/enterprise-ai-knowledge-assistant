@@ -531,6 +531,7 @@ The Document becomes `UPLOADED`, its `error_code` and `error_message` are cleare
 | `404 RESOURCE_NOT_FOUND` | the Document is missing, deleted, or not visible to the caller |
 | `409 DOCUMENT_ALREADY_PROCESSING` | it is `UPLOADED` or `PROCESSING`. Of two requests at once, one gets this and one job is queued |
 | `409 DOCUMENT_NOT_FAILED` | it is `READY` or `ARCHIVED` |
+| `429 RATE_LIMIT_EXCEEDED` | more than `RATE_LIMIT_UPLOAD_REQUESTS` requests in `RATE_LIMIT_UPLOAD_WINDOW_SECONDS` (10 in 300 s), counted per account together with its uploads |
 | `503 DOCUMENT_QUEUE_UNAVAILABLE` | the queue refused the job; the Document is `FAILED` again, with the error it had |
 
 Audit: `DOCUMENT_REPROCESSED`, written in the transaction that changes the status. A refusal by the queue adds a second event with outcome `FAILURE`.

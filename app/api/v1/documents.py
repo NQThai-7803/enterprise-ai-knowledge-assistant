@@ -222,6 +222,7 @@ async def get_document_status(
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def reprocess_document(
+    request: Request,
     document_id: UUID,
     current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
@@ -230,6 +231,7 @@ async def reprocess_document(
     ],
     audit_context: Annotated[AuditContext, Depends(get_audit_context)],
 ) -> DataResponse[DocumentStatusResponse]:
+    await enforce_upload_rate_limit(request, current_user)
     service = DocumentService(session, enqueue_processing=enqueue_processing)
     document = await service.reprocess_document(
         document_id=document_id,

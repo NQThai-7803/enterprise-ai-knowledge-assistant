@@ -6,6 +6,7 @@ import asyncio
 import uuid
 from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,6 +15,8 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.dependencies import get_document_processing_enqueue
+from app.core import rate_limit
+from app.core.config import Settings
 from app.core.exceptions import DocumentAlreadyProcessingError
 from app.main import app
 from app.models import (
@@ -336,3 +339,51 @@ def test_a_document_a_worker_took_is_not_failed_by_a_late_refusal(failed: Failed
 
     assert (response.status_code, response.json()["data"]["status"]) == (202, "PROCESSING")
     assert failed.stored(document).status == DocumentStatus.PROCESSING
+
+
+@pytest.fixture
+def limiter(monkeypatch: pytest.MonkeyPatch) -> rate_limit.InMemoryFixedWindowRateLimiter:
+    """The upload limit of .env.example, counted here instead of in Redis, in one window."""
+    limiter = rate_limit.InMemoryFixedWindowRateLimiter()
+    settings = Settings(
+        _env_file=None,
+        rate_limit_enabled=True,
+        rate_limit_upload_requests=10,
+        rate_limit_upload_window_seconds=300,
+    )
+    monkeypatch.setattr(rate_limit, "get_settings", lambda: settings)
+    monkeypatch.setattr(rate_limit, "RedisFixedWindowRateLimiter", lambda _settings: limiter)
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(time=lambda: 1_000_000_000.0))
+    return limiter
+
+
+def test_the_eleventh_reprocess_in_a_window_is_refused(
+    failed: Failed, limiter: rate_limit.InMemoryFixedWindowRateLimiter
+) -> None:
+    *documents, last = [failed.add() for _ in range(11)]
+    assert {failed.reprocess(failed.admin, d.id).status_code for d in documents} == {202}
+
+    refused = failed.reprocess(failed.admin, last.id)
+
+    assert (refused.status_code, refused.json()["error"]["code"]) == (429, "RATE_LIMIT_EXCEEDED")
+    assert 0 < int(refused.headers["retry-after"]) <= 300
+    assert failed.queue == [d.id for d in documents]
+    assert failed.is_still_failed(last)
+    # The limit is per account.
+    assert failed.reprocess(failed.make_user(role=UserRole.ADMIN), last.id).status_code == 202
+
+
+def test_uploads_and_reprocesses_share_one_limit(
+    failed: Failed, limiter: rate_limit.InMemoryFixedWindowRateLimiter
+) -> None:
+    async def ten_uploads() -> None:
+        for _ in range(10):
+            await limiter.check(
+                identity=rate_limit.user_identity(failed.admin.id), rule=rate_limit.upload_rule()
+            )
+
+    run_async(ten_uploads())
+    document = failed.add()
+
+    assert failed.reprocess(failed.admin, document.id).status_code == 429
+    assert failed.is_still_failed(document)
