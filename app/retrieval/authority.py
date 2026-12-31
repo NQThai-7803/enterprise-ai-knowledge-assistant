@@ -36,9 +36,15 @@ def answer_document_filter():
     return true()
 
 
-def within_documents(document_ids: frozenset[UUID] | None):
-    """A retrieval limited to these documents, on top of the permission filter; None: no limit."""
-    return true() if document_ids is None else Document.id.in_(document_ids)
+def within_documents(
+    document_ids: frozenset[UUID] | None, excluded_document_ids: frozenset[UUID] = frozenset()
+):
+    """A retrieval limited to these documents, on top of the permission filter; None: no limit.
+    The excluded ones take no place among the candidates."""
+    return and_(
+        true() if document_ids is None else Document.id.in_(document_ids),
+        Document.id.not_in(excluded_document_ids) if excluded_document_ids else true(),
+    )
 
 
 def retrieval_as_of() -> tuple[date, str]:

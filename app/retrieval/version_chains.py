@@ -1,4 +1,4 @@
-"""docs/design/version-retrieval.md, part 1: which version of a document an answer uses."""
+"""docs/design/version-retrieval.md, parts 1 and 4: which version of a document an answer uses."""
 
 from __future__ import annotations
 
@@ -41,6 +41,15 @@ def versions_that_apply(
         if newer not in facts[older].replaces
     }
     return frozenset(started - replaced)
+
+
+def versions_that_do_not_apply(
+    facts: Mapping[UUID, VersionFacts], *, as_of: date
+) -> frozenset[UUID]:
+    """Part 4: what the question's retrieval leaves out."""
+    return frozenset().union(
+        *(group - versions_that_apply(group, facts, as_of=as_of) for group in version_groups(facts))
+    )
 
 
 def missing_versions(

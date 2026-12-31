@@ -216,7 +216,14 @@ No LLM. The document meant is the one with the highest-ranked chunk.
 
 **Right passage:** a chunk, of a source document in the version that applies on the question's date, that states a required value. A question **has its passages** when every required value is stated by a chunk in its prompt.
 
-1. **Mechanism:** cases 1 to 13, 15 and 21 to 28 of the mechanism set pass, with one retrieval each. Case 14 does not apply: there is no second retrieval. The six cases with a hidden version (4, 5, 6, 8, 24, 27) run twice, with and without that version in the database, and prompt, logs, counters and number of retrievals are equal.
+1. **Mechanism,** with one retrieval for each case:
+   - **13 cases pass as written:** 3, 4, 5, 6, 8, 9, 13, 15, 21, 24, 25, 26 and 27.
+   - **9 cases pass by the amended criterion:** 1, 2, 7, 10, 11, 12, 22, 23 and 28. Each runs in two situations:
+     - **The question misses the version that applies,** as the case is written: no chunk of another version is in the prompt.
+     - **The question finds it:** the prompt holds the version that applies and no other one. "Finds it" means that, with the flag off, both versions are retrieved and the version that applies is among the chunks selected for the prompt.
+   - The two groups are always reported apart.
+   - Case 14 does not apply: there is no second retrieval.
+   - The six cases with a hidden version (4, 5, 6, 8, 24, 27) run twice, with and without that version in the database, and prompt, logs, counters and number of retrievals are equal.
 2. **Leaks:** 0 on every set.
 3. **Outside the group:** no question loses its passages: with diacritics, without diacritics, and in `repro_hv4_dev`. The ids of the questions whose prompt changes are listed. Those without a required value are listed apart, because this check says nothing about them.
 4. **In the group:** with diacritics, at least one more question has its passages, and none loses them. Without diacritics, none loses them.
@@ -224,6 +231,8 @@ No LLM. The document meant is the one with the highest-ranked chunk.
 6. **If 1 to 4 do not all hold, the flag stays off** and the result is written down as it is. If they hold, the answers are measured with the LLM, two rounds, under DEC-026, DEC-027 and DEC-067. **Every question whose prompt changed is measured,** also outside the group and without diacritics. A question to be refused that gets an answer counts as a wrong answer under DEC-026.
 
 **Point 3 was changed by the owner on 2026-12-31, before any code or number of part 4.** It first asked for an equal prompt outside the group. Leaving chunks out earlier moves the ranks that the two branches are joined by, so a prompt can change without losing anything, and the flag would be refused for that alone. Point 6 was completed on the same day.
+
+**Point 1 was changed by the owner on 2026-12-31, after the code and before any measurement,** because the rule was written wrongly for this filter. It first asked all 22 cases to pass as written. The nine cases rank the version that applies below five other passages, so that part 1 has something to look up. A filter leaves passages out and lifts none, so they could not pass, whatever the code. This is the last change.
 
 From here on the rule, the 12 questions and the definitions do not change.
 
@@ -281,7 +290,7 @@ Lifecycle is ACTIVE unless the table says otherwise.
 | 27 | SK-ONG 2.0 | new | 2.0, one retrieval; nothing about 1.0 |
 | 28 | SK-HAT 1.0, while 3.0 is still PROCESSING | all | 2.0's chunks |
 
-- **1 to 15 and 21 to 28 belong to part 1, 16 to 20 to part 3.** Part 4 uses those of part 1, except 14.
+- **1 to 15 and 21 to 28 belong to part 1, 16 to 20 to part 3.** Part 4 uses those of part 1, except 14; nine of them by the criterion in its point 1.
 - **The strongest permission test:** every case with a hidden version (4, 5, 6, 8, 18, 20, 24, 27) runs twice, once with that version in the database and once without it. The prompt, the answer, the logs, the counters and the number of retrievals must be equal.
   - **Hidden in the middle of the chain (4 and 5):** in the run without 2.0, 3.0 is stored with its link pointing straight to 1.0. Deleting the row of 2.0 is not the same test: the foreign key is `ON DELETE SET NULL`, so 3.0 would lose its link, and 1.0 and 3.0 would both reach the prompt.
   - **Hidden at either end:** that version is simply not stored.

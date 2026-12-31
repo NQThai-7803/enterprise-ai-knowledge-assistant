@@ -131,6 +131,7 @@ class KeywordRetrievalRepository:
         top_k: int,
         min_keyword_rank: float,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> tuple[KeywordRetrievalRow, ...]:
         return await search_permitted_chunks_by_keyword(
             session,
@@ -139,6 +140,7 @@ class KeywordRetrievalRepository:
             top_k=top_k,
             min_keyword_rank=min_keyword_rank,
             document_ids=document_ids,
+            excluded_document_ids=excluded_document_ids,
         )
 
 
@@ -150,6 +152,7 @@ async def search_permitted_chunks_by_keyword(
     top_k: int,
     min_keyword_rank: float,
     document_ids: frozenset[UUID] | None = None,
+    excluded_document_ids: frozenset[UUID] = frozenset(),
 ) -> tuple[KeywordRetrievalRow, ...]:
     text_vector = func.to_tsvector(_TEXT_SEARCH_CONFIG, _KEYWORD_TEXT)
     text_query = func.websearch_to_tsquery(_TEXT_SEARCH_CONFIG, query)
@@ -189,6 +192,7 @@ async def search_permitted_chunks_by_keyword(
         keyword_rank=keyword_rank,
         prefer_current_authority=not is_historical_query(query),
         document_ids=document_ids,
+        excluded_document_ids=excluded_document_ids,
     )
     if len(primary_rows) >= top_k:
         return primary_rows
@@ -233,6 +237,7 @@ async def search_permitted_chunks_by_keyword(
         keyword_rank=fallback_rank,
         prefer_current_authority=not is_historical_query(query),
         document_ids=document_ids,
+        excluded_document_ids=excluded_document_ids,
     )
     return _merge_keyword_rows(primary_rows, fallback_rows, top_k=top_k)
 
@@ -247,6 +252,7 @@ async def _execute_keyword_search(
     keyword_rank: ColumnElement[float],
     prefer_current_authority: bool,
     document_ids: frozenset[UUID] | None,
+    excluded_document_ids: frozenset[UUID],
 ) -> tuple[KeywordRetrievalRow, ...]:
     keyword_rank_label = keyword_rank.label("keyword_rank")
     statement = (
@@ -268,7 +274,7 @@ async def _execute_keyword_search(
             Document.status == DocumentStatus.READY,
             build_accessible_document_filter(current_user),
             answer_document_filter(),
-            within_documents(document_ids),
+            within_documents(document_ids, excluded_document_ids),
             match_expression,
             keyword_rank >= min_keyword_rank,
         )

@@ -1,5 +1,6 @@
-"""RAG_VERSION_COUNTERPART_ENABLED on PostgreSQL: the cases of tests/version_mechanism_set.py with
-the real hybrid retrieval, chain query, permission filter and citation validation."""
+"""RAG_VERSION_COUNTERPART_ENABLED and RAG_VERSION_FILTER_IN_QUERY_ENABLED on PostgreSQL: the
+cases of tests/version_mechanism_set.py with the real hybrid retrieval, chain query, permission
+filter and citation validation."""
 
 from __future__ import annotations
 
@@ -41,7 +42,7 @@ from tests.integration.retrieval_helpers import (
     stable_uuid,
 )
 from tests.unit.test_grounded_answer_service import make_service, settings
-from tests.version_mechanism_set import Case, Outcome, Version
+from tests.version_mechanism_set import PART_1, PART_4, Case, Outcome, Version
 
 pytestmark = pytest.mark.integration
 Factory = async_sessionmaker[AsyncSession]
@@ -91,12 +92,15 @@ class Counting:
 
     def __init__(self, service: HybridRetrievalService, *, second_fails: bool) -> None:
         self.service, self.second_fails, self.searches = service, second_fails, 0
+        self.documents: set[Any] = set()
 
     async def retrieve(self, **kwargs: Any) -> Any:
         self.searches += 1
         if self.second_fails and self.searches == 2:
             raise RuntimeError("the second retrieval is down")
-        return await self.service.retrieve(**kwargs)
+        result = await self.service.retrieve(**kwargs)
+        self.documents |= {hit.document_id for hit in result.hits}
+        return result
 
 
 def hybrid(factory: Factory, config: Any) -> HybridRetrievalService:
@@ -121,7 +125,7 @@ def run(
 ) -> Any:
     factory = async_session_factory_for_tests
 
-    async def scenario(case: Case, family: Mapping[str, Version], on: bool) -> tuple:
+    async def scenario(case: Case, family: Mapping[str, Version], flag: str | None) -> tuple:
         async with factory() as session:
             asker = await session.get(User, stable_uuid("user:versions-asker"))
             if asker is None:
@@ -130,7 +134,7 @@ def run(
             await store(session, case, family)
         config = settings(
             rag_answer_mode="simple", rag_version_aware_enabled=True,
-            rag_version_counterpart_enabled=on, chat_retrieval_top_k=mechanism.TOP_K,
+            chat_retrieval_top_k=mechanism.TOP_K, **({flag: True} if flag else {}),
         )  # fmt: skip
         retrieval = Counting(hybrid(factory, config), second_fails=case.search_fails)
         llm = mechanism.EchoLLM()
@@ -149,11 +153,17 @@ def run(
             )
         return draft, llm, retrieval
 
-    def run_case(case: Case, *, family: Mapping[str, Version] | None = None, on: bool = True):
+    def run_case(
+        case: Case,
+        *,
+        family: Mapping[str, Version] | None = None,
+        flag: str | None = PART_1,
+    ) -> Outcome:
         monkeypatch.setattr(gas, "retrieval_as_of", lambda: (case.as_of, "EVAL_AS_OF_DATE"))
         draft, llm, retrieval = asyncio.run(
-            scenario(case, case.family if family is None else family, on)
+            scenario(case, case.family if family is None else family, flag)
         )
+        run_case.retrieved = {k for k in case.family if stable_uuid(k) in retrieval.documents}
         return Outcome(
             prompts=tuple(llm.prompts), answer=draft.content, status=draft.grounding_status.value,
             citations=len(draft.citations), searches=retrieval.searches,
@@ -181,7 +191,7 @@ def test_a_hidden_version_changes_nothing_that_shows(case: Case, run: Any) -> No
     ids=str,
 )
 def test_where_nothing_is_missing_the_prompt_equals_the_flag_off(case: Case, run: Any) -> None:
-    on, off = run(case), run(case, on=False)
+    on, off = run(case), run(case, flag=None)
     assert on.prompts == off.prompts and on.answer == off.answer
 
 
@@ -210,9 +220,16 @@ def test_a_retrieval_limited_to_documents_keeps_the_permission_filter(
             )
             for ids in ({wanted.id}, {wanted.id, hidden.id}, {hidden.id})
         ]
-        return wanted.id, found
+        without = await service.retrieve(
+            query="khinhkhicau", current_user=asker, top_k=5,
+            excluded_document_ids=frozenset({other.id}),
+        )  # fmt: skip
+        return wanted.id, found, without
 
-    wanted, (alone, with_hidden, only_hidden) = asyncio.run(scenario())
+    wanted, (alone, with_hidden, only_hidden), without = asyncio.run(scenario())
+    assert [(h.document_id, h.matched_by) for h in without.hits] == [
+        (wanted, ("semantic", "keyword"))
+    ]
     assert [(h.document_id, h.matched_by) for h in alone.hits] == [
         (wanted, ("semantic", "keyword"))
     ]
@@ -232,9 +249,11 @@ def test_the_chain_query_returns_nothing_of_a_hidden_version(
             facts = await document_repository.version_chains(
                 session, {stable_uuid("SK-HAT 1.0"), stable_uuid("SK-PHU1 ")}, current_user=asker
             )
-            return facts, await document_repository.version_facts_by_id(session, set(facts))
+            by_id = await document_repository.version_facts_by_id(session, set(facts))
+            every = await document_repository.version_chains(session, None, current_user=asker)
+            return facts, by_id, every
 
-    facts, by_id = asyncio.run(scenario())
+    facts, by_id, every = asyncio.run(scenario())
     assert {key: replace(fact, replaces=frozenset()) for key, fact in facts.items()} == {
         key: replace(fact, supersedes_id=None) for key, fact in by_id.items()
     }  # what the notes read is the same with the flag on and off
@@ -244,3 +263,51 @@ def test_the_chain_query_returns_nothing_of_a_hidden_version(
     assert set(facts) == {first, last, filler}
     assert facts[last].replaces == {first} and facts[first].replaces == frozenset()
     assert str(middle) not in repr(facts)
+    # Part 4 asks for every chain at once: the same facts, without the documents that have none.
+    assert every == {first: facts[first], last: facts[last]}
+
+
+# Part 4: the version filter inside the query.
+
+
+@pytest.mark.parametrize("case", mechanism.FILTER_CASES, ids=str)
+def test_the_filter_leaves_the_version_that_applies(case: Case, run: Any) -> None:
+    mechanism.check(case, run(case, flag=PART_4))
+
+
+@pytest.mark.parametrize("case", mechanism.FOUND_CASES, ids=str)
+def test_a_version_the_question_finds_is_the_only_one_in_the_prompt(case: Case, run: Any) -> None:
+    """ "Finds": with the flag off both are retrieved, and the one that applies is selected."""
+    off = run(case, flag=None)
+    assert run.retrieved == set(case.retrieved)
+    assert mechanism.shown(case, off) >= set(case.expected)
+
+    mechanism.check(case, run(case, flag=PART_4))
+
+
+@pytest.mark.parametrize("case", mechanism.MISSED_CASES, ids=str)
+def test_a_version_the_question_misses_is_not_lifted_and_no_other_one_stays(
+    case: Case, run: Any
+) -> None:
+    outcome = run(case, flag=PART_4)
+    assert (mechanism.shown(case, outcome), outcome.searches) == (set(), 1)
+
+
+@pytest.mark.parametrize("case", mechanism.HIDDEN_CASES, ids=str)
+def test_the_filter_shows_nothing_of_a_hidden_version(case: Case, run: Any) -> None:
+    assert run(case, flag=PART_4) == run(case, family=mechanism.without_hidden(case), flag=PART_4)
+
+
+@pytest.mark.parametrize(
+    "case", [c for c in mechanism.FILTER_CASES if c.like_flag_off and c.number != 21], ids=str
+)
+def test_where_nothing_is_left_out_the_prompt_equals_the_flag_off(case: Case, run: Any) -> None:
+    on, off = run(case, flag=PART_4), run(case, flag=None)
+    assert on.prompts == off.prompts and on.answer == off.answer
+
+
+@pytest.mark.parametrize("case", mechanism.BOTH_RETRIEVED, ids=str)
+def test_a_version_left_out_takes_no_place_among_the_candidates(case: Case, run: Any) -> None:
+    """Filtered after the retrieval, its two chunks leave two of the six places empty."""
+    on, off = (run(case, flag=flag).prompts[0][1][1] for flag in (PART_4, None))
+    assert (off.count("Content:\n"), on.count("Content:\n")) == (4, 5)
