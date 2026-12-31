@@ -28,6 +28,19 @@ from app.web_search.models import WebSearchResult
 CONTEXT_START = "<retrieved_context>"
 CONTEXT_END = "</retrieved_context>"
 
+# What the prompt itself uses to mark a source, in the spellings a model would still read as one.
+# shortcut: other spellings ("=== SOURCE 2 ===") pass, add them when a check shows one is obeyed.
+_DASH = r"[-\u2010-\u2015\u2212]"
+_LABEL = (
+    r"(?:SOURCE|CONTEXT\s+ITEM|CONVERSATION\s+MESSAGE)[\s_]*\d+(?:\s+(?:USER|ASSISTANT))?"
+    r"\s+(?:START|END)\b"
+)
+_FORGED_BOUNDARY = re.compile(
+    rf"{_DASH}\s*{_LABEL}|{_LABEL}(?=\s*{_DASH})"
+    r"|<[\s/]*(?:retrieved_context|conversation_history)\s*>",
+    re.IGNORECASE,
+)
+
 _QUERY_TERM_PATTERN = re.compile(r"\w+", re.UNICODE)
 _ACRONYM_PATTERN = re.compile(r"\b[A-Z][A-Z0-9&/+.-]{1,}\b")
 _NUMBER_UNIT_PATTERN = re.compile(r"(?<!\d)(\d+)\s*(?:\([^)]{1,80}\)\s*)?([^\W\d_]+)", re.UNICODE)
@@ -64,8 +77,15 @@ _CHANGE_EVIDENCE_CUES = (
 )
 
 
+def _bounded(label: str, body: str) -> str:
+    """The body between its two boundaries. The ones a document forges are replaced, not deleted:
+    what is left around a deleted one could join into another."""
+    body = _FORGED_BOUNDARY.sub("[removed]", body)
+    return f"--- {label} START ---\n{body}\n--- {label} END ---"
+
+
 def render_context_item(ordinal: int, text: str) -> str:
-    return f"--- CONTEXT ITEM {ordinal} START ---\n{text}\n--- CONTEXT ITEM {ordinal} END ---"
+    return _bounded(f"CONTEXT ITEM {ordinal}", text)
 
 
 def render_context(items: Sequence[SelectedContextItem]) -> str:
@@ -85,27 +105,25 @@ def render_source_context(sources: Sequence[PromptSource]) -> str:
 def render_source_context_item(source: PromptSource) -> str:
     if source.source_type == CitationSourceType.WEB:
         domain_line = _web_domain_line(source.source_url)
-        return (
-            f"--- {source.label} START ---\n"
+        return _bounded(
+            source.label,
             "Source type: WEB\n"
             f"Web source title: {source.document_title}\n"
             f"{domain_line}"
             "Content:\n"
-            f"{source.text}\n"
-            f"--- {source.label} END ---"
+            f"{source.text}",
         )
     # DEC-047 version item: the document's code, version, dates and status, when known.
     # getattr: the GPU latency replay rebuilds prompts from plain records without this field.
     document_note = getattr(source, "document_note", None)
     note = f"Document: {document_note}\n" if document_note else ""
-    return (
-        f"--- {source.label} START ---\n"
+    return _bounded(
+        source.label,
         f"Document title: {source.document_title}\n"
         f"{note}"
         f"Page: {source.start_page}\n"
         "Content:\n"
-        f"{source.text}\n"
-        f"--- {source.label} END ---"
+        f"{source.text}",
     )
 
 
@@ -115,28 +133,21 @@ def render_hit_source_context_item(
     *,
     source_text: str | None = None,
 ) -> str:
-    label = f"SOURCE_{ordinal}"
     content = hit.text if source_text is None else source_text
-    return (
-        f"--- {label} START ---\n"
-        f"Document title: {hit.document_title}\n"
-        f"Page: {hit.start_page}\n"
-        "Content:\n"
-        f"{content}\n"
-        f"--- {label} END ---"
+    return _bounded(
+        f"SOURCE_{ordinal}",
+        f"Document title: {hit.document_title}\nPage: {hit.start_page}\nContent:\n{content}",
     )
 
 
 def render_web_result_source_context_item(ordinal: int, result: WebSearchResult) -> str:
-    label = f"SOURCE_{ordinal}"
-    return (
-        f"--- {label} START ---\n"
+    return _bounded(
+        f"SOURCE_{ordinal}",
         "Source type: WEB\n"
         f"Web source title: {result.title}\n"
         f"Web source domain: {result.domain}\n"
         "Content:\n"
-        f"{result.content}\n"
-        f"--- {label} END ---"
+        f"{result.content}",
     )
 
 
