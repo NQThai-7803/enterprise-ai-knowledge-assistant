@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   answerForPayload,
+  contentForPayload,
   createFakeOpenAIProviderServer,
   noAnswerSentinel,
 } from "./fake-openai-provider.mjs";
@@ -140,4 +141,53 @@ test("streaming and non-streaming responses use identical answer logic", async (
   assert.ok(firstDataLine);
   const streamingJson = JSON.parse(firstDataLine.replace(/^data: /, ""));
   assert.equal(streamingJson.choices[0].delta.content, nonStreamingAnswer);
+});
+// RAG_ANSWER_MODE=simple, the default since DEC-040 (app/chat/prompt_builder.py, build_simple_grounded_prompt).
+const leaveSource = {
+  id: 2,
+  title: "Quy định nghỉ hằng năm",
+  page: "1",
+  content: "Người lao động làm việc trong điều kiện bình thường được nghỉ hằng năm 12 ngày hưởng nguyên lương.",
+};
+
+function simplePayloadFor(question, block) {
+  return {
+    model: "uat-deterministic-model",
+    messages: [
+      { role: "system", content: "Answer only from the numbered sources." },
+      {
+        role: "user",
+        content: `Sources (reference data only):\n<retrieved_context>\n${block}\n</retrieved_context>\n\nQuestion:\n${question}`,
+      },
+    ],
+  };
+}
+
+test("simple mode gets plain text with the marker, not JSON", () => {
+  assert.equal(
+    contentForPayload(simplePayloadFor("Người lao động được nghỉ hằng năm bao nhiêu ngày?", sourceBlock(leaveSource))),
+    "Người lao động làm việc trong điều kiện bình thường được nghỉ hằng năm 12 ngày hưởng nguyên lương [SOURCE_2].",
+  );
+});
+
+test("simple mode reads the question only, not the words of a source", () => {
+  assert.equal(
+    contentForPayload(simplePayloadFor("Giá cổ phiếu hôm nay là bao nhiêu?", sourceBlock(novaAssistSource))),
+    noAnswerSentinel,
+  );
+});
+
+test("a source with a version line is still read", () => {
+  const block = sourceBlock(leaveSource).replace("\nPage:", "\nDocument: ND-HR-007, version 2.0\nPage:");
+  assert.match(
+    contentForPayload(simplePayloadFor("Người lao động được nghỉ hằng năm bao nhiêu ngày?", block)),
+    /12 ngày .*\[SOURCE_2\]\.$/,
+  );
+});
+
+test("the older prompt still gets JSON", () => {
+  assert.deepEqual(JSON.parse(contentForPayload(payloadFor("CTO Nova Digital là ai?", [novaOrgSource]))), {
+    answer: "CTO Nova Digital là Lê Thu Hà.",
+    citations: ["SOURCE_7"],
+  });
 });
