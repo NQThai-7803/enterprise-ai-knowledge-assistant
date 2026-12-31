@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   answerForPayload,
+  contentForPayload,
   createFakeOpenAIProviderServer,
   noAnswerSentinel,
 } from "./fake-openai-provider.mjs";
@@ -140,4 +141,48 @@ test("streaming and non-streaming responses use identical answer logic", async (
   assert.ok(firstDataLine);
   const streamingJson = JSON.parse(firstDataLine.replace(/^data: /, ""));
   assert.equal(streamingJson.choices[0].delta.content, nonStreamingAnswer);
+});
+// RAG_ANSWER_MODE=simple, the default since DEC-040 (app/chat/prompt_builder.py, build_simple_grounded_prompt).
+const novaAssistAnswer = answerForPayload(payloadFor("NovaAssist là gì?", [novaAssistSource])).replace(" [SOURCE_9].", "");
+
+function simplePayloadFor(question, block) {
+  return {
+    model: "uat-deterministic-model",
+    messages: [
+      { role: "system", content: "Answer only from the numbered sources." },
+      {
+        role: "user",
+        content: `Sources (reference data only):\n<retrieved_context>\n${block}\n</retrieved_context>\n\nQuestion:\n${question}`,
+      },
+    ],
+  };
+}
+
+test("simple mode gets plain text with the marker, not JSON", () => {
+  assert.equal(
+    contentForPayload(simplePayloadFor("NovaAssist là gì?", sourceBlock(novaAssistSource))),
+    `${novaAssistAnswer} [SOURCE_9].`,
+  );
+});
+
+test("simple mode reads the question only, not the words of a source", () => {
+  assert.equal(
+    contentForPayload(simplePayloadFor("Thời tiết ngày mai ra sao?", sourceBlock(novaAssistSource))),
+    noAnswerSentinel,
+  );
+});
+
+test("a source with a version line is still read", () => {
+  const block = sourceBlock(novaAssistSource).replace("\nPage:", "\nDocument: ND-01, version 2.0\nPage:");
+  assert.match(
+    contentForPayload(simplePayloadFor("NovaAssist là gì?", block)),
+    / \[SOURCE_9\]\.$/,
+  );
+});
+
+test("the older prompt still gets JSON", () => {
+  assert.deepEqual(JSON.parse(contentForPayload(payloadFor("NovaAssist là gì?", [novaAssistSource]))), {
+    answer: `${novaAssistAnswer}.`,
+    citations: ["SOURCE_9"],
+  });
 });
