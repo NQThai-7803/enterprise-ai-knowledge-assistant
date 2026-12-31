@@ -92,6 +92,9 @@ export function DocumentDetailPage() {
   const currentStatus = statusQuery.data?.data.status ?? documentItem.status;
   const processing = currentStatus === "UPLOADED" || currentStatus === "PROCESSING";
   const errorMessage = statusQuery.data?.data.error_message ?? null;
+  // Replaces D-8. The server's answer, never the role: a Manager may not delete every document either.
+  // isSuccess, because a failed refetch keeps the old data and its old can_delete.
+  const canDelete = statusQuery.isSuccess && statusQuery.data.data.can_delete === true;
   const failure = failureOf(statusQuery.data?.data.error_code ?? null, errorMessage);
 
   return (
@@ -136,15 +139,16 @@ export function DocumentDetailPage() {
               Phân quyền
             </Link>
           ) : null}
-          {/* D-8: shown to every role as before; the backend answers 403 when the caller may not delete. */}
-          <Button
-            type="button"
-            variant="danger"
-            onClick={() => setConfirmDelete(true)}
-            icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-          >
-            Xóa
-          </Button>
+          {canDelete ? (
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => setConfirmDelete(true)}
+              icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+            >
+              Xóa
+            </Button>
+          ) : null}
         </div>
       </div>
 

@@ -6,6 +6,10 @@ Format follows a simplified Keep a Changelog style.
 
 ## [Unreleased]
 
+### Delete shown only to those who may delete -- 2026-12-31
+
+- **Changed:** the document page shows "Xóa" only when `GET /documents/{id}/status` says `can_delete: true` (#216). While the status loads, or when it or a later check of it fails, the button is hidden. Before, every role saw it and some got a `403`. The backend is unchanged.
+
 ### Recall@k and MRR of retrieval -- 2026-12-28
 
 - **Added:** `scripts/eval/retrieval_scores.py` and its test: Recall@k and MRR per question, averaged, with a 95% bootstrap over questions. The ranks before and after the version filter are two separate tables.

@@ -1,5 +1,9 @@
 # Project Status
 
+## Delete follows the server's `can_delete` -- 2026-12-31
+
+- **Done on `fix/hide-delete-by-permission`:** the document page shows "Xóa" by `can_delete` of the status, never by the role. It is in the DEC-070 list for `demo-2027-01-18`. No PR yet.
+
 ## The demo build comes from `main` (DEC-070) -- 2026-12-31
 
 - **Next build, `demo-2027-01-18`:** cut from `main` at the end of 2027-01-10, when features stop. `demo-2026-12-30-r2` is not made.
