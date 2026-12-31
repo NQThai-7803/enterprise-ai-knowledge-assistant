@@ -13,7 +13,7 @@ import { DocumentStatusBadge } from "../../components/ui/StatusBadge";
 import { ErrorState, LoadingState } from "../../components/ui/State";
 import { formatBytes, formatDateTime, formatIsoDate } from "../../lib/format";
 import { lifecycleLabels } from "../../lib/labels";
-import { canManageDocumentPermissions, canUploadDocuments, visibleDepartmentName } from "../../lib/permissions";
+import { canManageDocumentPermissions, visibleDepartmentName } from "../../lib/permissions";
 import { useAuth } from "../auth/AuthProvider";
 import { ScopeBadge } from "./ScopeBadge";
 
@@ -196,7 +196,7 @@ export function DocumentDetailPage() {
           ) : null}
           {currentStatus === "FAILED" ? (
             <div className="mt-4 rounded-token border border-danger/20 bg-danger/5 px-4 py-3 text-sm leading-6 text-ink">
-              {canUploadDocuments(user) ? (
+              {canDelete ? (
                 <>
                   <p className="font-medium">Cách làm tiếp</p>
                   <ol className="list-decimal pl-5">

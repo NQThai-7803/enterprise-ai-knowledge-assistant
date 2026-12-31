@@ -13,6 +13,7 @@ Format follows a simplified Keep a Changelog style.
 ### Delete shown only to those who may delete -- 2026-12-31
 
 - **Changed:** the document page shows "Xóa" only when `GET /documents/{id}/status` says `can_delete: true` (#216). While the status loads, or when it or a later check of it fails, the button is hidden. Before, every role saw it and some got a `403`. The backend is unchanged.
+- **Changed:** when processing failed, the steps "Cách làm tiếp" (delete the document, upload it again) follow `can_delete` too. A Manager who may not delete it now reads "Hãy báo người tải lên hoặc quản trị viên", as Staff do.
 
 ### Recall@k and MRR of retrieval -- 2026-12-28
 
