@@ -159,13 +159,14 @@ CASES = (
          changes={"SK-HAT 3.0": {"ready": False}}),
 )  # fmt: skip
 HIDDEN_CASES = tuple(case for case in CASES if case.hidden)
-# Part 4 has no second retrieval. Where the question finds the version that applies, or there is no
-# other one, a case holds as it stands.
+# Part 4 has no second retrieval. These 13 cases hold as written.
 FILTER_CASES = tuple(case for case in CASES if case.searches == 1)
-# In the others the question misses that version: the set ranks it below the fillers, so that part 1
-# has something to look up. A filter does not lift it.
+# In these 9 the question misses the version that applies: the set ranks it below the fillers, so
+# that part 1 has something to look up. A filter does not lift it, so they follow the criterion the
+# owner amended on 2026-12-31 (part 4, point 1) and run in two situations.
+# 1. As written: the question misses that version.
 MISSED_CASES = tuple(case for case in CASES if case.searches == 2 and not case.search_fails)
-# The same cases when the question finds the version that applies as well.
+# 2. The question finds it: both versions are retrieved.
 FOUND_CASES = tuple(
     replace(case, retrieved=case.retrieved + case.expected, searches=1) for case in MISSED_CASES
 )

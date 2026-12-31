@@ -92,12 +92,15 @@ class Counting:
 
     def __init__(self, service: HybridRetrievalService, *, second_fails: bool) -> None:
         self.service, self.second_fails, self.searches = service, second_fails, 0
+        self.documents: set[Any] = set()
 
     async def retrieve(self, **kwargs: Any) -> Any:
         self.searches += 1
         if self.second_fails and self.searches == 2:
             raise RuntimeError("the second retrieval is down")
-        return await self.service.retrieve(**kwargs)
+        result = await self.service.retrieve(**kwargs)
+        self.documents |= {hit.document_id for hit in result.hits}
+        return result
 
 
 def hybrid(factory: Factory, config: Any) -> HybridRetrievalService:
@@ -160,6 +163,7 @@ def run(
         draft, llm, retrieval = asyncio.run(
             scenario(case, case.family if family is None else family, flag)
         )
+        run_case.retrieved = {k for k in case.family if stable_uuid(k) in retrieval.documents}
         return Outcome(
             prompts=tuple(llm.prompts), answer=draft.content, status=draft.grounding_status.value,
             citations=len(draft.citations), searches=retrieval.searches,
@@ -266,13 +270,25 @@ def test_the_chain_query_returns_nothing_of_a_hidden_version(
 # Part 4: the version filter inside the query.
 
 
-@pytest.mark.parametrize("case", [*mechanism.FILTER_CASES, *mechanism.FOUND_CASES], ids=str)
+@pytest.mark.parametrize("case", mechanism.FILTER_CASES, ids=str)
 def test_the_filter_leaves_the_version_that_applies(case: Case, run: Any) -> None:
     mechanism.check(case, run(case, flag=PART_4))
 
 
+@pytest.mark.parametrize("case", mechanism.FOUND_CASES, ids=str)
+def test_a_version_the_question_finds_is_the_only_one_in_the_prompt(case: Case, run: Any) -> None:
+    """ "Finds": with the flag off both are retrieved, and the one that applies is selected."""
+    off = run(case, flag=None)
+    assert run.retrieved == set(case.retrieved)
+    assert mechanism.shown(case, off) >= set(case.expected)
+
+    mechanism.check(case, run(case, flag=PART_4))
+
+
 @pytest.mark.parametrize("case", mechanism.MISSED_CASES, ids=str)
-def test_the_filter_does_not_lift_a_version_the_question_missed(case: Case, run: Any) -> None:
+def test_a_version_the_question_misses_is_not_lifted_and_no_other_one_stays(
+    case: Case, run: Any
+) -> None:
     outcome = run(case, flag=PART_4)
     assert (mechanism.shown(case, outcome), outcome.searches) == (set(), 1)
 
