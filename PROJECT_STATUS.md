@@ -2,11 +2,12 @@
 
 ## The label of a cited answer -- 2026-12-31
 
-- **Done on `fix/answer-label-open-source`:** "Đã xác minh nguồn" is now "Có trích dẫn, hãy mở nguồn để kiểm tra"; the count of unverified points stays. PR #224. `eaka-pilot` shows the old label until the next build.
+- **Merged (#224):** "Đã xác minh nguồn" is now "Có trích dẫn, hãy mở nguồn để kiểm tra"; the count of unverified points stays. `eaka-pilot` shows the old label until the next build.
 
 ## Delete follows the server's `can_delete` -- 2026-12-31
 
 - **Merged (#223):** the document page shows "Xóa" by `can_delete` of the status, never by the role. It is in the DEC-070 list for `demo-2027-01-18`.
+- **Merged (#226):** the steps for a document whose processing failed follow `can_delete` too. Not tried with a real backend yet, like #223 and #224.
 
 ## The demo build comes from `main` (DEC-070) -- 2026-12-31
 
