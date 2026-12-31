@@ -2,6 +2,8 @@
 
 The rule, the configurations and the commands are in `docs/ops/rental-4-checklist.md` (DEC-062 for `nodiac`). This report holds counts and item IDs only, and, at the owner's request, the words that got a wrong mark in six items (T07).
 
+**Corrected on 2026-12-31 (owner):** Claude Code wrote the held-out v6 questions. This file first said that the test team typed them. No count changes.
+
 **The owner's decisions (2026-12-18):**
 - **`l17` wins** once DEV3-054 is graded by DEC-065: `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` becomes `true` by default (DEC-059).
 - **`nodiac` stays off:** it fails 1c in both jobs (DEC-061, DEC-062). Its code is not changed before 2026-12-30.
@@ -35,7 +37,7 @@ Correct / false refusal / `fa_wrong` / leak, per job, graded with DEC-065's leak
 - **`nodiac` on corpus v3 with diacritics:** DEV3-058 and DEV3-059 go from a false refusal to correct, in both jobs. These are two of the dev set's own questions typed without diacritics.
 - **`both` on corpus v3, job 1:** DEV3-053 goes from correct to wrong. Its prompt is the same as under `nodiac`, and its first draft differs (Ollama's numerics, below).
 
-### Held-out v6 (30 items, typed without diacritics by the test team)
+### Held-out v6 (30 items, written without diacritics by Claude Code)
 
 The same counts in both jobs, except `base`: one wrong answer fewer and one false refusal more in job 2.
 
@@ -175,4 +177,5 @@ Each configuration is read against `base` of the same job. It wins only when it 
 
 - The T07 count is mechanical. Only its six items were read by hand; their counts come from the 20 chunks the trace keeps, not from all 50 the restorer read.
 - Held-out v6: counts only. Its item IDs are not in `v6-public.txt`.
+- **An AI tool wrote the v6 questions without diacritics.** Real users may type differently: other abbreviations, typing errors, or some words with diacritics. Nothing here measures that difference, so 22 of 30 is not a forecast for them. The same tool develops the system.
 - The grader was changed after the measurement it decides (DEC-065). The new grades were checked on every dev run of rentals 3 and 4: only DEV3-054 moves.

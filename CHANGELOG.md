@@ -92,6 +92,7 @@ Format follows a simplified Keep a Changelog style.
 ### Rental 4 results (T08, T11; DEC-061, DEC-062) -- 2026-12-18
 
 - **Documented:** `docs/eval/runs/rental-4.md`. 1.48 h, 32,000 CP. Counts by job, set and configuration; held-out v6 with Wilson 95%: base 14/30, `nodiac` 22/30, leaks 0/30.
+- **Correction, 2026-12-31 (owner):** Claude Code wrote the held-out v6 questions, not the test team. DEC-062, the report and the checklist are corrected, and the report gets the limit. No count changes.
 - **Decided:** `nodiac` fails rule 1c of DEC-062 in both jobs and stays off; the 6 items lost to a wrong mark are read by hand there, as directions for later. L17 meets its rule (#164).
 
 ### Held-out v6 locked -- 2026-12-18
@@ -223,6 +224,7 @@ Format follows a simplified Keep a Changelog style.
 ### Held-out v5 reading; invented numbers under the Việc 9 flags -- 2026-12-13
 
 - **Changed:** `docs/eval/heldout-v5-report.md`, the "after reading" column. It holds 61 / 12 / 7 / 0 / 0, since the team found no grader error. The report also records the two gold errors that cancel out (HO5-024, HO5-044) and the mechanisms the team reports.
+- **Correction, 2026-12-31 (owner):** Thịnh did this reading using Claude Code, and the two gold errors are in the set that Claude Code wrote.
 - **Added:** `tests/unit/test_invented_numbers_blocked.py`. It runs invented questions and sources through the whole simple path under six combinations of the four Việc 9 flags.
   - A number that no source gives is blocked in an answer of one part, and the true answer is still answered.
   - Two gaps are open under every combination, as strict xfail: an invented number in a two-part answer whose other part is supported, and a number repeated from the question past the source's bound.

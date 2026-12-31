@@ -1,6 +1,8 @@
 # Rental 4: one-page checklist (T08 and T11)
 
-Two flags, each off by default, are measured with the LLM on corpus v3 dev, typed with and without diacritics, and on `repro_hv4_dev`. `base` and `nodiac` also run on held-out v6, about 30 questions the test team typed without diacritics (DEC-062). Held-out v5 is used and does not run again.
+**Corrected on 2026-12-31 (owner):** Claude Code wrote the held-out v6 questions. This file first said that the test team typed them.
+
+Two flags, each off by default, are measured with the LLM on corpus v3 dev, typed with and without diacritics, and on `repro_hv4_dev`. `base` and `nodiac` also run on held-out v6, about 30 questions written without diacritics by Claude Code (DEC-062). Held-out v5 is used and does not run again.
 
 | Name | Settings |
 |---|---|
@@ -56,7 +58,7 @@ Each configuration is read against `base` of the same job. It wins only when it 
 
 - [ ] #131, #134, #136, #137, #138, #139 and this PR are merged, in that order, and CI on `main` is green.
 - [ ] The rule above is accepted, or changed here and merged.
-- [ ] **Held-out v6** has arrived from the test team: `heldout_v6.xlsx.age`, encrypted to the owner's key, saved as `C:\dev\eaka-private\heldout-v6\heldout_v6.xlsx.age`, with the item count and the sha256 of the workbook as text. The template and its checks are those of held-out v5 (`docs/ops/heldout-v5.md`, "What the test team delivers"), with IDs `HO6-001`, … and every question typed without diacritics, as people type them.
+- [ ] **Held-out v6** has arrived from the test team: `heldout_v6.xlsx.age`, encrypted to the owner's key, saved as `C:\dev\eaka-private\heldout-v6\heldout_v6.xlsx.age`, with the item count and the sha256 of the workbook as text. The template and its checks are those of held-out v5 (`docs/ops/heldout-v5.md`, "What the test team delivers"), with IDs `HO6-001`, … and every question typed without diacritics.
 - [ ] `docs/eval/heldout-v6.lock` is committed in a PR merged with "Create a merge commit", after everything above. The VM runs the lock's own commit:
 
 ```json

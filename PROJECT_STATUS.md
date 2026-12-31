@@ -28,6 +28,7 @@
 - **Grader:** a yes/no answer is graded by its conclusion (DEC-067, #188). 125 saved dev runs were graded again: 5 items change, no decision does.
 - **Held-out v5:** 60 of 80 after the test team's reading of the yes/no conclusions; the automatic grade stays 61 of 80 (`docs/eval/heldout-v5-report.md`).
   - **Correction, 2026-12-31 (owner):** Thịnh did this reading using Claude Code. Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers.
+- **Held-out v6, correction, 2026-12-31 (owner):** Claude Code wrote the 30 questions without diacritics, not the test team. Real users may type differently. No count changes (`docs/eval/runs/rental-4.md`).
 - **A dead Redis no longer blocks the API:** one enqueue ends after about 2 s, where it took 64 s, or more than 90 s when Redis stayed silent (#192). An upload stays `UPLOADED` for the sweep; a chat question fails with `CHAT_GENERATION_ENQUEUE_FAILED`.
 - **A version link no longer reveals a hidden old version** (#194), and a Manager who cannot view the old version can edit the new one again.
 - **Open:** cancelling an answer and reading one on still have no time limit when Redis does not answer. It is in `TASKS.md` with the other work for after 2026-12-30.
@@ -56,7 +57,7 @@
 
 - **On by default:** L17, `RAG_CLAIM_NUMBERS_IN_EVIDENCE_ENABLED` (DEC-059, after the grader fix DEC-065); claim-source rebinding (DEC-060); strict follow-up cues (DEC-063).
 - **Off:** questions without diacritics (fails DEC-062's rule 1c in both jobs); sections after a refusal (DEC-064, below its bar).
-- **Held-out v6:** base 14/30 right, `nodiac` 22/30, leaks 0/30 (`docs/eval/runs/rental-4.md`).
+- **Held-out v6:** base 14/30 right, `nodiac` 22/30, leaks 0/30 (`docs/eval/runs/rental-4.md`). Claude Code wrote the questions (corrected on 2026-12-31).
 
 ## BR-7, document failure codes -- 2026-12-19
 
@@ -78,7 +79,7 @@
 ## Rental 4: DEC-062 and held-out v6 -- 2026-12-19
 
 - **Checklist updated:** DEC-062's rule for `nodiac`, held-out v6 in both jobs, 1.8-1.9 h (32,000 CP).
-- **Waiting for the test team:** held-out v6 (about 30 questions, the sha256 and the count), then its lock commit.
+- **Waiting:** held-out v6 (about 30 questions, the sha256 and the count), then its lock commit. Claude Code wrote the questions (corrected on 2026-12-31).
 
 ## Session context fixed behind a flag (DEC-063) -- 2026-12-19
 
@@ -149,7 +150,8 @@
 
 ## Held-out v5 read by hand; invented numbers checked under the flags -- 2026-12-13
 
-- **The test team's reading of v5 found no grader error,** so after reading the counts are 61 / 12 / 7 / 0 / 0, as in the automatic column. Two gold errors of their own (HO5-024, HO5-044) cancel out.
+- **The test team's reading of v5 found no grader error,** so after reading the counts are 61 / 12 / 7 / 0 / 0, as in the automatic column. Two gold errors (HO5-024, HO5-044) cancel out.
+  - **Correction, 2026-12-31 (owner):** Thịnh did this reading using Claude Code. The two gold errors are in the set that Claude Code wrote.
 - **Invented numbers (`tests/unit/test_invented_numbers_blocked.py`):** six combinations of the four flags were run, all off, all on, and each one alone. The results are identical, so no flag lets an invented number through, and nothing is turned off for the pilot.
   - A number that no source gives is blocked in an answer of one part.
   - It passes in an answer of two parts whose other part is supported, under every combination. This is phase B's L17, a strict xfail.

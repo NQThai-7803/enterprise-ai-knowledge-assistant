@@ -2,7 +2,7 @@
 
 **Ran once on 2026-12-13: v5 is spent (DEC-057).** The report is `docs/eval/heldout-v5-report.md`.
 
-**Corrected on 2026-12-31 (owner):** Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers. Earlier versions of this file said that the test team writes the set.
+**Corrected on 2026-12-31 (owner):** Claude Code wrote the 80 items on Thịnh's machine on 2026-12-11, and Thịnh keeps the answers. Thịnh read the 19 items of step 12 on 2026-12-13 using Claude Code. Earlier versions of this file said that the test team writes the set.
 
 **What it is:** one measurement of the configuration chosen after rental 3 (DEC-055: `qwen3.5-text:4b` with the four Việc 9 flags; its condition checked on 2026-12-11), on questions kept from the owner and from the development sessions. Claude Code writes held-out v5 on Thịnh's machine; Thịnh keeps the answers, encrypts the set with age, and receives the detailed results. The owner and the developers never open the questions, the gold or the answers. They get counts, hardware and item IDs only.
 
