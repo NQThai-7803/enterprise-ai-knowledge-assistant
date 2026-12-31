@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { CheckCircle2, ChevronLeft, Circle, Download, Lock, Trash2, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronLeft, Circle, Download, Lock, RotateCw, Trash2, XCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiClient } from "../../api/client";
@@ -62,6 +62,14 @@ export function DocumentDetailPage() {
       navigate("/documents");
     },
     onError: (error) => pushToast({ tone: "error", title: "Xóa thất bại", message: safeErrorMessage(error) }),
+  });
+
+  const reprocessMutation = useMutation({
+    mutationFn: () => apiClient.documents.reprocess(documentId as string),
+    onSuccess: () => pushToast({ tone: "success", title: "Đã đưa tài liệu vào hàng đợi" }),
+    onError: (error) => pushToast({ tone: "error", title: "Xử lý lại thất bại", message: safeErrorMessage(error) }),
+    // After an error too: someone else may have queued the document first.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["documents"] }),
   });
 
   if (detailQuery.isLoading) {
@@ -201,6 +209,20 @@ export function DocumentDetailPage() {
               ) : (
                 <p>Tài liệu này chưa dùng được để trả lời. Hãy báo người tải lên hoặc quản trị viên.</p>
               )}
+            </div>
+          ) : null}
+          {statusQuery.data?.data.can_reprocess ? (
+            <div className="mt-4">
+              <p className="mb-2 text-sm text-ink/80">Nếu tệp không có vấn đề, hãy xử lý lại tệp đã tải lên.</p>
+              <Button
+                type="button"
+                variant="secondary"
+                loading={reprocessMutation.isPending}
+                onClick={() => reprocessMutation.mutate()}
+                icon={<RotateCw className="h-4 w-4" aria-hidden="true" />}
+              >
+                Xử lý lại
+              </Button>
             </div>
           ) : null}
           <p className="mt-4 text-xs text-muted">

@@ -18,7 +18,9 @@
 | SELF_MODIFICATION_NOT_ALLOWED | 409 | Admin cannot change their own role or active status through this API |
 | DOCUMENT_NOT_READY | 409 | Document is not ready |
 | DOCUMENT_PROCESSING | 409 | Document is processing |
-| DOCUMENT_ALREADY_PROCESSING | 409 | Duplicate reprocess request |
+| DOCUMENT_ALREADY_PROCESSING | 409 | Duplicate reprocess request: the document is `UPLOADED` or `PROCESSING` |
+| DOCUMENT_NOT_FAILED | 409 | Only a `FAILED` document can be reprocessed |
+| DOCUMENT_QUEUE_UNAVAILABLE | 503 | The queue refused the reprocess job; the document is `FAILED` again |
 | DOCUMENT_FILE_TYPE_INVALID | 415 | File extension or MIME type is not supported |
 | DOCUMENT_FILE_TOO_LARGE | 413 | Uploaded file exceeds size limit |
 | DOCUMENT_FILE_EMPTY | 400 | Uploaded file is empty |

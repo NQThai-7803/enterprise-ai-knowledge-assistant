@@ -206,6 +206,33 @@ class DuplicateDocumentError(ApplicationError):
         )
 
 
+class DocumentAlreadyProcessingError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="DOCUMENT_ALREADY_PROCESSING",
+            message="The document is already waiting or being processed.",
+        )
+
+
+class DocumentNotFailedError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="DOCUMENT_NOT_FAILED",
+            message="Only a document whose processing failed can be processed again.",
+        )
+
+
+class DocumentQueueUnavailableError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="DOCUMENT_QUEUE_UNAVAILABLE",
+            message="The document could not be queued. Try again later.",
+        )
+
+
 class InternalServerError(ApplicationError):
     def __init__(self) -> None:
         super().__init__(

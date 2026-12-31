@@ -4,13 +4,16 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../../api/client";
+import { ApiError } from "../../api/errors";
 import { ToastProvider } from "../../components/feedback/ToastProvider";
 import type { AuthenticatedUser, DocumentStatus } from "../../api/types";
 import { contractDocument, contractDocumentForAdmin, contractManager } from "../../test/fixtures/contract";
 import { DocumentDetailPage } from "./DocumentDetailPage";
 
 vi.mock("../../api/client", () => ({
-  apiClient: { documents: { detail: vi.fn(), status: vi.fn(), download: vi.fn(), delete: vi.fn() } },
+  apiClient: {
+    documents: { detail: vi.fn(), status: vi.fn(), download: vi.fn(), delete: vi.fn(), reprocess: vi.fn() },
+  },
 }));
 let currentUser: AuthenticatedUser = contractManager;
 vi.mock("../auth/AuthProvider", () => ({ useAuth: () => ({ user: currentUser }) }));
@@ -161,6 +164,64 @@ describe("DocumentDetailPage", () => {
 
     expect(await screen.findByText(/Hãy báo người tải lên hoặc quản trị viên/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Tải tệp lên lại" })).not.toBeInTheDocument();
+  });
+
+  const withFailure = (canReprocess: boolean) =>
+    vi.mocked(apiClient.documents.status).mockResolvedValue({
+      data: {
+        id: "uuid",
+        status: "FAILED",
+        error_message: null,
+        error_code: "EMBEDDING_PROVIDER_UNAVAILABLE",
+        updated_at: "2026-11-20T08:00:00Z",
+        can_reprocess: canReprocess,
+      },
+      meta: null,
+    });
+
+  it("processes a failed document again and follows it", async () => {
+    withFailure(true);
+    vi.mocked(apiClient.documents.reprocess).mockImplementation(async () => {
+      withStatus("UPLOADED");
+      return { data: { id: "uuid", status: "UPLOADED", error_message: null, updated_at: "2026-11-20T08:01:00Z" }, meta: null };
+    });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Xử lý lại" }));
+
+    expect(apiClient.documents.reprocess).toHaveBeenCalledExactlyOnceWith("uuid");
+    expect(await screen.findByText("Đang chờ đến lượt xử lý")).toBeInTheDocument();
+    expect(screen.getByText("Đã đưa tài liệu vào hàng đợi")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Xử lý lại" })).not.toBeInTheDocument();
+  });
+
+  it("says why a document could not be queued, and keeps the button", async () => {
+    withFailure(true);
+    vi.mocked(apiClient.documents.reprocess).mockRejectedValue(
+      new ApiError({ code: "DOCUMENT_QUEUE_UNAVAILABLE", message: "The document could not be queued.", status: 503 }),
+    );
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Xử lý lại" }));
+
+    expect(await screen.findByText("Chưa đưa được tài liệu vào hàng đợi. Thử lại sau ít phút.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Xử lý lại" })).toBeEnabled();
+  });
+
+  it("offers no reprocessing to a user who does not manage the document", async () => {
+    withFailure(false);
+    renderPage();
+
+    expect(await screen.findByText("Hệ thống chưa xử lý được tệp này.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Xử lý lại" })).not.toBeInTheDocument();
+  });
+
+  it.each(["UPLOADED", "PROCESSING", "READY"] as const)("offers no reprocessing of a document in %s", async (status) => {
+    withStatus(status);
+    renderPage();
+
+    await waitFor(async () => expect((await steps())[0]).toBe("Xong: Đã tải lên"));
+    expect(screen.queryByRole("button", { name: "Xử lý lại" })).not.toBeInTheDocument();
   });
 
   it("asks before deleting, in the artboard's words", async () => {
