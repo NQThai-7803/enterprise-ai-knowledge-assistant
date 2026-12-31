@@ -165,6 +165,10 @@ export const apiClient = {
     status(documentId: string) {
       return request<DataResponse<DocumentStatusResponse>>(`/documents/${documentId}/status`);
     },
+    /** Only a FAILED document, and only for a caller whose status says `can_reprocess`. */
+    reprocess(documentId: string) {
+      return request<DataResponse<DocumentStatusResponse>>(`/documents/${documentId}/reprocess`, { method: "POST" });
+    },
     /** BR-19 (T05): the limits the upload enforces. Admin and Manager only. */
     uploadLimits() {
       return request<DataResponse<UploadLimits>>("/documents/upload-limits");

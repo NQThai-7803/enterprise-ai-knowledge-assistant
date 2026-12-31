@@ -92,6 +92,8 @@ const ERROR_TEXT_VI: Record<string, string> = {
   DOCUMENT_NOT_READY: "Tài liệu chưa sẵn sàng.",
   DOCUMENT_PROCESSING: "Tài liệu đang được xử lý.",
   DOCUMENT_ALREADY_PROCESSING: "Tài liệu đang được xử lý lại.",
+  DOCUMENT_NOT_FAILED: "Chỉ xử lý lại được tài liệu bị lỗi.",
+  DOCUMENT_QUEUE_UNAVAILABLE: "Chưa đưa được tài liệu vào hàng đợi. Thử lại sau ít phút.",
   DOCUMENT_FILE_TYPE_INVALID: "Định dạng tệp không được hỗ trợ.",
   DOCUMENT_FILE_TOO_LARGE: "Tệp vượt quá dung lượng cho phép.",
   DOCUMENT_FILE_EMPTY: "Tệp rỗng.",

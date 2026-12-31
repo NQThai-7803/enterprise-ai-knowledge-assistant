@@ -202,12 +202,45 @@ async def get_document_status(
     current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> DataResponse[DocumentStatusResponse]:
-    document = await DocumentService(session).get_document_status(
+    service = DocumentService(session)
+    document = await service.get_document_status(
         document_id=document_id,
         current_user=current_user,
     )
     return DataResponse[DocumentStatusResponse](
-        data=DocumentStatusResponse.from_document(document),
+        data=DocumentStatusResponse.from_document(
+            document,
+            can_reprocess=await service.can_reprocess(document, current_user=current_user),
+        ),
+        meta=None,
+    )
+
+
+@router.post(
+    "/{document_id}/reprocess",
+    response_model=DataResponse[DocumentStatusResponse],
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def reprocess_document(
+    document_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    enqueue_processing: Annotated[
+        EnqueueDocumentProcessing, Depends(get_document_processing_enqueue)
+    ],
+    audit_context: Annotated[AuditContext, Depends(get_audit_context)],
+) -> DataResponse[DocumentStatusResponse]:
+    service = DocumentService(session, enqueue_processing=enqueue_processing)
+    document = await service.reprocess_document(
+        document_id=document_id,
+        current_user=current_user,
+        audit_context=audit_context,
+    )
+    return DataResponse[DocumentStatusResponse](
+        data=DocumentStatusResponse.from_document(
+            document,
+            can_reprocess=await service.can_reprocess(document, current_user=current_user),
+        ),
         meta=None,
     )
 

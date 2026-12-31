@@ -1870,6 +1870,8 @@ Each one can still be set to `false`.
 
 - **The demo is on 2027-01-18,** no longer on 2026-12-30.
 - **The demo stack `eaka-pilot` may be updated again,** until the end of 2027-01-14. From 2027-01-15 through the demo it is frozen.
+**The next build, its start and its list are replaced by DEC-070 (2026-12-31).** The dates and the way back stand.
+
 - **The next build is `demo-2026-12-30-r2`.** The branch `release/demo-2026-12-30-r2` starts from the tag `demo-2026-12-30`, never from `main`, and takes only:
   - the four fixes: PNG and JPEG upload, Delete hidden for Staff, the CORS middleware order (#200), and a failed document processed again (#201);
   - the version link that no longer reveals a hidden old version (#194).
@@ -1880,3 +1882,27 @@ Each one can still be set to `false`.
   - an answer-changing change sits behind a flag, default `false`, turned on only under DEC-026 and DEC-027;
   - the laptop runs one stack at a time, and a dev stack or an eval starts only after the owner agrees;
   - Ollama on the laptop, its models and its parameters do not change.
+
+## DEC-070 — The demo build for 2027-01-18 comes from `main` (2026-12-31)
+
+**Owner, 2026-12-31. Replaces in DEC-068: where the next build starts and what it takes.** The dates, the way back and everything DEC-068 keeps from DEC-066 stand.
+
+- **Why the list grew:** on 2026-12-31 the supervisor asked for changes that DEC-068 does not name. One of them, versions filtered inside the query, needs #191, which already changes the answer path.
+- **Why `main`:** the tag `demo-2026-12-30` with #186, #191, #192, #194, #205, #200 and #201 differs from `main` with #200 and #201 in five runtime files: four of #206 (table rows, flag off) and the UAT seed of #193. Tried on 2026-12-31.
+- **Start:** the branch `release/demo-2027-01-18` is cut from `main` when features stop, at the end of 2027-01-10. The tag is `demo-2027-01-18`. `demo-2026-12-30-r2` is not made.
+- **What it takes:** `main` at that commit, with
+  - #200, #201, and Delete shown by the server's `can_delete`;
+  - the answer label "Có trích dẫn, hãy mở nguồn để kiểm tra";
+  - no EDIT or MANAGE for a user who is Staff;
+  - a view of a document recorded apart from a download;
+  - last, a warning when an uploaded document has the code of one the uploader can see.
+- **What it does not take:** #204, left until after the demo, and anything not merged by the end of 2027-01-10.
+- **Flags:** `DOCUMENT_TABLE_ROW_CHUNKING_ENABLED`, `RAG_VERSION_COUNTERPART_ENABLED` and every flag added after the tag `demo-2026-12-30` are `false`, unless one wins under DEC-026 and DEC-027 and the owner turns it on.
+- **The proof that the prompts did not change:** with those flags off, the messages sent to the LLM are equal, by hash, to those of the tag `demo-2026-12-30` for all 171 dev questions, on the same stored chunks. Two controls hold: the tag equals itself, and a deliberate change is seen. One different question fails.
+  - **First run on 2027-01-02: the decision point.** If it fails and the cause is not known by the end of 2027-01-05, the owner chooses again between the tag and `main`. It does not wait for the build.
+  - **Again on the release branch, before the tag.**
+- **Before the tag as well:** CI is green on the branch. If a flag is on, the questions whose prompt it changes are listed by id.
+- **Stored data:** no document is processed again. The count and the hash of `document_chunks` are equal before and after the update.
+- **After the update, on 2027-01-12 and 13:** the measurements and the rehearsal end before 17:00. Held-out v7 runs once, on 2027-01-12, on the final configuration, by a procedure the owner approves first. In the two evenings about 5 people each try the build; the trial only looks for faults that block the demo.
+- **Earlier numbers:** they describe the build they were measured on. The report names the build beside each number.
+- **The way back:** the images `demo-100148f` and the backup taken before the update. Both builds have the migration head `20261219_0018`; if a later change adds a migration, the way back includes the database.

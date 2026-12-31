@@ -130,10 +130,14 @@ class DocumentStatusResponse(BaseModel):
     # BR-7: a stable code for why processing failed (API_SPEC §7); null unless FAILED.
     error_code: str | None = None
     updated_at: datetime
+    # Whether the caller may POST /documents/{id}/reprocess now: FAILED, and theirs to manage.
+    can_reprocess: bool = False
 
     @classmethod
-    def from_document(cls, document: Document) -> DocumentStatusResponse:
-        return cls.model_validate(document)
+    def from_document(cls, document: Document, *, can_reprocess: bool) -> DocumentStatusResponse:
+        view = cls.model_validate(document)
+        view.can_reprocess = can_reprocess
+        return view
 
 
 class DocumentUploadFileType(BaseModel):

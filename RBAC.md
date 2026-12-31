@@ -158,6 +158,7 @@ Document manage/delete policy:
 - Manager can manage a Department-scoped Document in their own Department.
 - Manager can manage with direct User or Department `MANAGE` grant.
 - Staff cannot manage or delete Documents in MVP.
+- Reprocessing a failed Document (`POST /documents/{document_id}/reprocess`) requires manage permission.
 
 Direct permission management is Admin-only. Permission levels are evaluated through explicit sets for view, edit, and manage; enum string ordering and numeric hierarchy are not used.
 
