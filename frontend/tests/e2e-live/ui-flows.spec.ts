@@ -14,7 +14,7 @@ import { resolve } from "node:path";
  * the reprocess test uses up the seeded document that failed.
  */
 // channel "chromium": the full build in new headless mode has the PDF viewer the preview needs.
-test.use({ trace: "off", screenshot: "off", video: "off", channel: "chromium" });
+test.use({ trace: "off", screenshot: "off", video: "off", channel: "chromium", actionTimeout: 30_000 });
 
 const apiBaseUrl = process.env.E2E_API_BASE_URL ?? "http://127.0.0.1:8000";
 const shotsDir = process.env.SMOKE_SCREENSHOT_DIR ?? resolve(process.cwd(), "test-results", "ui-flows");
@@ -294,7 +294,7 @@ async function deleteOnScreen(page: Page): Promise<void> {
 async function downloadOnScreen(page: Page, original: Buffer): Promise<void> {
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Tải xuống" }).click(),
+    page.getByText("Tải xuống", { exact: true }).click(), // by its text: before #219 it was a link
   ]);
   expect(download.suggestedFilename()).toBe("smoke.pdf");
   expect((await readFile(await download.path())).equals(original), "the downloaded bytes are the uploaded ones").toBe(true);
