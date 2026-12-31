@@ -1907,3 +1907,33 @@ Each one can still be set to `false`.
 - **After the update, on 2027-01-12 and 13:** the measurements and the rehearsal end before 17:00. Held-out v7 runs once, on 2027-01-12, on the final configuration, by a procedure the owner approves first. In the two evenings about 5 people each try the build; the trial only looks for faults that block the demo.
 - **Earlier numbers:** they describe the build they were measured on. The report names the build beside each number.
 - **The way back:** the images `demo-100148f` and the backup taken before the update. Both builds have the migration head `20261219_0018`; if a later change adds a migration, the way back includes the database.
+
+## DEC-071 — DRAFT, not approved: the note on an ended document in the demo build (2027-01-01)
+
+**Waits for the owner. Until a decision, DEC-070 stands and `RAG_ENDED_DOCUMENT_NOTE_ENABLED` is `false` in the demo build.**
+
+- **The question:** is this flag on in `demo-2027-01-18`? With it, an answer that cites a document past its end date gets one more sentence with its citation, "Lưu ý: … đã hết hiệu lực sau ngày …" (`docs/design/version-retrieval.md`, #236).
+- **Why DEC-070 does not allow it as it stands:** a flag is turned on only when it wins under DEC-026 and DEC-027. Those count right and wrong answers on the dev sets. This flag changes neither: 0 of 171 dev answers can change, so it can never win there.
+- **The reason proposed instead: the reader is warned.** Today an answer from a rule that has ended reads exactly like one from a rule in force, although the system knows the date. A document not yet in force is announced since DEC-044; one that has ended is not.
+- **Known:** the 171 dev prompts are the same with the flag off and on, and the date comes from the metadata, not from the LLM.
+- **Not known:** how it looks with the real model and on the page. No such question has been asked.
+- **Risks:**
+  - a wrong end date typed at the upload gives a wrong note;
+  - held-out v7 is measured on the final configuration, so with the flag on.
+- **If yes, an exception to DEC-070 for this flag only,** under these conditions, all before the tag:
+  - #236 is merged by the end of 2027-01-10;
+  - the 171 prompts are equal on the release branch with the flag on;
+  - one run on GitHub Actions, with the real model and the sample below, shows the note with the flag on and none with it off.
+- **The way back:** the flag to `false` in the demo's `.env`, and the api and chat-worker containers made again. No new image.
+- **If no:** the flag stays off, and the sample below is not made.
+
+**The sample proposed, invented.** Corpus v3 cannot show the note: its one ended document, ND-HR-003 v2.0, is open to the whole company, and so is v2.1, which takes its place.
+
+| | |
+|---|---|
+| Document | ND-ADM-002 v1.0, "Quy định tạm về tủ đồ cá nhân", whole company, 1 page |
+| In force | 2026-10-01 to 2026-12-31; no newer version |
+| Question 1 | "Tủ đồ cá nhân không dùng tới sau mấy tuần sẽ bị thu lại?", answer 3 weeks |
+| Question 2 | "Làm mất chìa khóa tủ đồ phải đền bao nhiêu?", answer 80.000 đồng |
+| Expected on 2027-01-18 | "Lưu ý: ND-ADM-002 v1.0 đã hết hiệu lực sau ngày 31/12/2026 [1]." |
+| Upload | 2027-01-14, together with ND-ADM-001 and after the same three checks |
