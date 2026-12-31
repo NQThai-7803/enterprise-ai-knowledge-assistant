@@ -1,4 +1,4 @@
-# Held-out v7: runbook (written 2026-12-31, not run, not approved yet)
+# Held-out v7: runbook (approved by the owner on 2026-12-31, not run)
 
 **What it is:** one measurement of the demo build on questions kept from the owner and from every development session. It runs **once, on 2027-01-12, before 17:00**, on the owner's laptop, on the configuration already fixed for the demo (DEC-070).
 
@@ -38,14 +38,19 @@ Not covered: Windows may write part of Docker's memory to `pagefile.sys`. Readin
 
 | # | Who | What | By |
 |---|---|---|---|
-| 1 | Owner | Approve this procedure | 2027-01-07 |
+| 1 | Owner | Approve this procedure | done, 2026-12-31 |
 | 2 | Thịnh | Write the workbook in the template of v5 (`docs/ops/heldout-v5.md`, "What the test team delivers"), ids `HO7-001`, `HO7-002` and so on. Compare it with the dev sets: `question_leak.py heldout` | 2027-01-09 |
-| 3 | Claude Code | The script `scripts/eval/heldout_v7.ps1` and its compose overlay | 2027-01-09 |
+| 3 | Claude Code | The script `scripts/eval/heldout_v7.ps1` and its compose overlay, then the first rehearsal | 2027-01-09 |
 | 4 | Thịnh | Encrypt: `age -p -o heldout_v7.xlsx.age heldout_v7.xlsx`. Send the `.age` file, the sha256 of the workbook, the item count, the `age1…` key and the result lines of step 2. Never the passphrase | 2027-01-10 |
 | 5 | Owner | Commit `docs/eval/heldout-v7.lock`: sha256, count, key, build commit, settings, the count and hash of the demo's text chunks | 2027-01-11 |
-| 6 | Owner, Thịnh | The rehearsal below | 2027-01-11 |
+| 6 | Thịnh | Review `heldout_v7.ps1`, because they type the passphrase into it. The real run uses the version they reviewed: a later change needs their review again | before the run |
+| 7 | Owner | The second rehearsal, on the images of the demo build | 2027-01-11 |
 
-**The rehearsal:** all four commands on a made-up workbook of three questions, each with a word that exists nowhere else. After the wipe, that word is searched in the Docker logs, Ollama's logs, the temporary folders, `C:\dev\eaka-private` and the list of Docker volumes. **It must be found nowhere.** The passphrase prompt is tried there too: typing it while the output goes through a pipe has not been tested.
+**Two rehearsals.** The first, before 2027-01-10, is the full one, on images that are already on the laptop. The second, on 2027-01-11, is a short repeat on the images of the demo build.
+
+**The first rehearsal writes down the peak of memory:** the lowest free RAM of Windows and the highest use of each container. The 2 GB asked for below are corrected to it.
+
+**Each rehearsal** runs all four commands on a made-up workbook of three questions, each with a word that exists nowhere else. After the wipe, that word is searched in the Docker logs, Ollama's logs, the temporary folders, `C:\dev\eaka-private` and the list of Docker volumes. **It must be found nowhere.** The passphrase prompt is tried there too: typing it while the output goes through a pipe has not been tested.
 
 ## The run
 
@@ -73,7 +78,7 @@ Not covered: Windows may write part of Docker's memory to `pagefile.sys`. Readin
 
 ## Afterwards
 
-- **Thịnh reads on their own machine** every item graded wrong or false refusal, the `number_word` items, and the yes/no answers marked `to_read` (DEC-067). They send, per item id: the automatic category, the category after reading, and the reason (`unit`, `number_word`, `conclusion` or `other`). If an AI tool helps with the reading, they say so.
+- **Thịnh reads on their own machine** every item graded wrong or false refusal, the `number_word` items, and the yes/no answers marked `to_read` (DEC-067). They send, per item id: the automatic category, the category after reading, and the reason (`unit`, `number_word`, `conclusion` or `other`). **They read the results themselves, without any AI tool.**
 - **The report, `docs/eval/heldout-v7-report.md`,** gives:
   - the date, commit, images, hardware, sha256 and item count;
   - who wrote the questions, and with which tool. The word "independent" is not used for a set that an AI tool wrote (see the correction in the v5 report);
@@ -82,8 +87,10 @@ Not covered: Windows may write part of Docker's memory to `pagefile.sys`. Readin
 - **Nothing is designed or changed because of a v7 item** (DEC-012).
 - **A leak stops the demo build.** Thịnh gives the item id and the document code, and the fault is reproduced with a question made up for it.
 
-## To approve
+## Approved by the owner on 2026-12-31
 
 1. Thịnh is alone at the laptop from the passphrase to the wipe, in the owner's Windows session.
 2. What counts as the one run, as above.
 3. No trace is kept, so a wrong answer cannot be traced to a layer later.
+
+Added with the approval: the first rehearsal before 2027-01-10 with its peak of memory, the review of the script by Thịnh, and the reading without an AI tool.

@@ -209,6 +209,7 @@ No LLM. The document meant is the one with the highest-ranked chunk.
 | `repro_hv4_dev` | 11 | 0 | 0 |
 
 - **"The group"** is these 12 questions, in both typings. Nine are asked for 2026-12-15 (version 2.0) and three for 2027-01-15 (version 2.1).
+- **Without a required value:** 16 of the 80 questions, all to be refused (DEV3-046, 048, 050, 052, 054, 062 to 072), the same 16 without diacritics, and 0 of 11 in `repro_hv4_dev`.
 - **Outside the group the chain is retrieved too:** in the saved traces, all 80 questions with diacritics have both versions among their candidates. So the flag can move the ranks of any question.
 
 ### The rule, written before the code and before any measurement
@@ -217,12 +218,14 @@ No LLM. The document meant is the one with the highest-ranked chunk.
 
 1. **Mechanism:** cases 1 to 13, 15 and 21 to 28 of the mechanism set pass, with one retrieval each. Case 14 does not apply: there is no second retrieval. The six cases with a hidden version (4, 5, 6, 8, 24, 27) run twice, with and without that version in the database, and prompt, logs, counters and number of retrievals are equal.
 2. **Leaks:** 0 on every set.
-3. **Outside the group:** the prompt is equal, by hash, with the flag on and off.
+3. **Outside the group:** no question loses its passages: with diacritics, without diacritics, and in `repro_hv4_dev`. The ids of the questions whose prompt changes are listed. Those without a required value are listed apart, because this check says nothing about them.
 4. **In the group:** with diacritics, at least one more question has its passages, and none loses them. Without diacritics, none loses them.
 5. **Reported, not decisive:** Recall@5 and the rank of the first right passage, with the flag off and on, for each of the 12.
-6. **If 1 to 4 do not all hold, the flag stays off** and the result is written down as it is. If they hold, the answers are measured with the LLM, two rounds, under DEC-026, DEC-027 and DEC-067.
+6. **If 1 to 4 do not all hold, the flag stays off** and the result is written down as it is. If they hold, the answers are measured with the LLM, two rounds, under DEC-026, DEC-027 and DEC-067. **Every question whose prompt changed is measured,** also outside the group and without diacritics. A question to be refused that gets an answer counts as a wrong answer under DEC-026.
 
-The rule, the 12 questions and the definitions do not change after a number is seen.
+**Point 3 was changed by the owner on 2026-12-31, before any code or number of part 4.** It first asked for an equal prompt outside the group. Leaving chunks out earlier moves the ranks that the two branches are joined by, so a prompt can change without losing anything, and the flag would be refused for that alone. Point 6 was completed on the same day.
+
+From here on the rule, the 12 questions and the definitions do not change.
 
 ## The mechanism set
 
