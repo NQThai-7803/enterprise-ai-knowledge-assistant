@@ -597,6 +597,8 @@ Implemented in TASK-010. These endpoints are Admin-only:
 
 Direct grants support exactly one grantee per row: either `user_id` or `department_id`. Permission levels are `VIEW`, `EDIT`, and `MANAGE`. Duplicate User or Department grants return `409 DOCUMENT_PERMISSION_ALREADY_EXISTS`. Missing inactive Users or missing Departments return `404 RESOURCE_NOT_FOUND`.
 
+A Staff User can only be given `VIEW` (2026-12-31): `EDIT` or `MANAGE` returns `422 DOCUMENT_PERMISSION_STAFF_VIEW_ONLY`, on `POST` and on `PATCH`. Departments and Managers can be given every level. Staff grants from before this rule are not changed; an Admin can lower or remove them.
+
 Direct grant changes take effect immediately because document access is read from PostgreSQL, not cached in JWTs. Direct grants are explicit allow grants only; implicit Admin, uploader, Organization scope, and Department scope access are not returned by permission list.
 
 Not implemented yet:

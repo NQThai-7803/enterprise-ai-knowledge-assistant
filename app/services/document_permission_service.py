@@ -8,9 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit import AuditEventType, AuditTargetType
 from app.core.exceptions import (
     DocumentPermissionAlreadyExistsError,
+    DocumentPermissionStaffViewOnlyError,
     ResourceNotFoundError,
 )
-from app.models import DocumentPermission, User
+from app.models import DocumentPermission, DocumentPermissionLevel, User, UserRole
 from app.repositories import (
     department_repository,
     document_permission_repository,
@@ -86,6 +87,9 @@ class DocumentPermissionService:
             )
             if document_permission is None:
                 raise ResourceNotFoundError()
+            if document_permission.user_id is not None:
+                grantee = await user_repository.get_by_id(self.session, document_permission.user_id)
+                _refuse_more_than_view_for_staff(grantee, payload.permission)
             document_permission.permission = payload.permission
             await self.session.flush()
             await AuditService(self.session).record_success(
@@ -147,6 +151,7 @@ class DocumentPermissionService:
             user = await user_repository.get_by_id(self.session, payload.user_id)
             if user is None or not user.is_active:
                 raise ResourceNotFoundError()
+            _refuse_more_than_view_for_staff(user, payload.permission)
             return
         if payload.department_id is None:
             raise ResourceNotFoundError()
@@ -178,6 +183,19 @@ class DocumentPermissionService:
             existing_permission = None
         if existing_permission is not None:
             raise DocumentPermissionAlreadyExistsError()
+
+
+def _refuse_more_than_view_for_staff(
+    grantee: User | None,
+    permission: DocumentPermissionLevel,
+) -> None:
+    # Without effect while they are Staff, but it would start to work if they became a Manager.
+    if (
+        grantee is not None
+        and grantee.role == UserRole.STAFF
+        and permission != DocumentPermissionLevel.VIEW
+    ):
+        raise DocumentPermissionStaffViewOnlyError()
 
 
 def _permission_audit_metadata(permission: DocumentPermission) -> dict[str, object]:

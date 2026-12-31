@@ -30,6 +30,7 @@
 | DUPLICATE_DOCUMENT | 409 | Duplicate file by policy |
 | DOCUMENT_FILE_UNAVAILABLE | 410 | Document metadata exists but the stored file is unavailable |
 | DOCUMENT_PERMISSION_ALREADY_EXISTS | 409 | Direct Document permission grant already exists |
+| DOCUMENT_PERMISSION_STAFF_VIEW_ONLY | 422 | A Staff user can only be given `VIEW` on a Document |
 | DEPARTMENT_HAS_DOCUMENTS | 409 | Department is referenced by one or more Documents |
 | FEEDBACK_TARGET_NOT_FOUND | 404 | Feedback target is missing, non-owned, or not an ASSISTANT message |
 | FEEDBACK_RATING_INVALID | 422 | Feedback rating is invalid |

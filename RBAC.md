@@ -160,7 +160,7 @@ Document manage/delete policy:
 - Staff cannot manage or delete Documents in MVP.
 - Reprocessing a failed Document (`POST /documents/{document_id}/reprocess`) requires manage permission.
 
-Direct permission management is Admin-only. Permission levels are evaluated through explicit sets for view, edit, and manage; enum string ordering and numeric hierarchy are not used.
+Direct permission management is Admin-only. A Staff User can only be given `VIEW` (2026-12-31): a higher level has no effect for Staff, but would start to work if the account became a Manager. A Department can be given every level, because `EDIT` and `MANAGE` work only for its Managers. A Manager who becomes Staff keeps the grant, without effect. Permission levels are evaluated through explicit sets for view, edit, and manage; enum string ordering and numeric hierarchy are not used.
 
 The reusable accessible-document filter is applied in PostgreSQL for list, detail, status, and download. JWTs are not trusted for role or Department authorization; `get_current_user` reloads the User from PostgreSQL for each request.
 
