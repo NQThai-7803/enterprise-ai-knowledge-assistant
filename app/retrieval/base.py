@@ -17,6 +17,7 @@ class RetrievalService(Protocol):
         top_k: int | None = None,
         min_relevance_score: float | None = None,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> RetrievalResult: ...
 
 
@@ -30,6 +31,7 @@ class KeywordRetrievalService(Protocol):
         top_k: int | None = None,
         min_keyword_rank: float | None = None,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> KeywordRetrievalResult: ...
 
 
@@ -42,4 +44,5 @@ class HybridRetrievalService(Protocol):
         current_user: User,
         top_k: int | None = None,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> HybridRetrievalResult: ...

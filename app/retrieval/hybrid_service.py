@@ -43,6 +43,7 @@ class SemanticRetrievalBranch(Protocol):
         top_k: int | None = None,
         min_relevance_score: float | None = None,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> RetrievalResult: ...
 
 
@@ -55,6 +56,7 @@ class KeywordRetrievalBranch(Protocol):
         top_k: int | None = None,
         min_keyword_rank: float | None = None,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> KeywordRetrievalResult: ...
 
 
@@ -77,8 +79,10 @@ class HybridRetrievalService:
         current_user: User,
         top_k: int | None = None,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> HybridRetrievalResult:
-        """`document_ids` limits both branches to these documents, inside the permission filter."""
+        """`document_ids` limits both branches to these documents, `excluded_document_ids` leaves
+        those out of both, inside the permission filter."""
         validate_active_retrieval_user(current_user)
         normalized_query = validate_retrieval_query(
             query,
@@ -121,6 +125,7 @@ class HybridRetrievalService:
                     top_k=semantic_candidate_top_k,
                     min_relevance_score=self.settings.hybrid_semantic_min_relevance_score,
                     document_ids=document_ids,
+                    excluded_document_ids=excluded_document_ids,
                 )
             results = []
             for variant in queries:
@@ -132,6 +137,7 @@ class HybridRetrievalService:
                     top_k=keyword_candidate_top_k,
                     min_keyword_rank=self.settings.keyword_min_rank,
                     document_ids=document_ids,
+                    excluded_document_ids=excluded_document_ids,
                 )
                 results.append(
                     (

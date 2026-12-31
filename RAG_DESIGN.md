@@ -515,6 +515,7 @@ Final task completion still requires a live new-message runtime check proving th
   - a source with dates or another version shows its code, version, dates and status in the prompt;
   - an answer that cites a document not yet in force ends with a note.
 - With `RAG_VERSION_COUNTERPART_ENABLED` (off by default), the whole chain of versions is compared, and the version that applies is retrieved when the question's retrieval missed it (`docs/design/version-retrieval.md`, part 1).
+- With `RAG_VERSION_FILTER_IN_QUERY_ENABLED` (off by default), the versions that do not apply are left out inside both retrieval queries, next to the permission filter (the same document, part 4).
 
 ## RAG-H2.1 Reranker Authority
 

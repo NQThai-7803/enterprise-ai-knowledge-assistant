@@ -306,7 +306,7 @@ def test_a_version_left_out_takes_no_place_among_the_candidates(case: Case, run:
 def test_every_retrieval_of_the_question_leaves_the_same_versions_out(run: Any) -> None:
     run(
         mechanism.CASES[1], flag=PART_4, rag_simple_retrieve_per_part_enabled=True,
-        question="Mượn được mấy gói hạt giống? Nhà kính tắt đèn lúc mấy giờ?",
+        question="Số gói hạt giống là bao nhiêu và giờ tắt đèn nhà kính là mấy giờ?",
     )  # fmt: skip
     old = frozenset(_id(mechanism.VERSIONS[key]) for key in ("SK-HAT 1.0", "SK-HAT 2.0"))
     assert run.library.excluded == [old, old, old]

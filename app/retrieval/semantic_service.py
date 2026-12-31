@@ -44,6 +44,7 @@ class SemanticSearchRepository(Protocol):
         top_k: int,
         min_relevance_score: float,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> tuple[RetrievalRow, ...]: ...
 
 
@@ -71,6 +72,7 @@ class SemanticRetrievalService:
         top_k: int | None = None,
         min_relevance_score: float | None = None,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> RetrievalResult:
         validate_active_retrieval_user(current_user)
         normalized_query = validate_retrieval_query(
@@ -101,6 +103,7 @@ class SemanticRetrievalService:
                     top_k=resolved_top_k,
                     min_relevance_score=resolved_threshold,
                     document_ids=document_ids,
+                    excluded_document_ids=excluded_document_ids,
                 )
                 vector_db_ms = int((perf_counter() - vector_started) * 1000)
         except RetrievalError:

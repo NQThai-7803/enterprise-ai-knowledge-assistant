@@ -44,6 +44,7 @@ class SemanticRetrievalRepository:
         top_k: int,
         min_relevance_score: float,
         document_ids: frozenset[UUID] | None = None,
+        excluded_document_ids: frozenset[UUID] = frozenset(),
     ) -> tuple[RetrievalRow, ...]:
         return await search_permitted_chunks(
             session,
@@ -53,6 +54,7 @@ class SemanticRetrievalRepository:
             min_relevance_score=min_relevance_score,
             exact_permitted_knn=self.exact_permitted_knn,
             document_ids=document_ids,
+            excluded_document_ids=excluded_document_ids,
         )
 
 
@@ -65,13 +67,16 @@ async def search_permitted_chunks(
     min_relevance_score: float,
     exact_permitted_knn: bool = True,
     document_ids: frozenset[UUID] | None = None,
+    excluded_document_ids: frozenset[UUID] = frozenset(),
 ) -> tuple[RetrievalRow, ...]:
     vector = list(query_vector)
     cosine_distance = DocumentChunk.embedding.cosine_distance(vector)
     relevance_score = (1.0 - cosine_distance).label("relevance_score")
     max_cosine_distance = 1.0 - min_relevance_score
 
-    if exact_permitted_knn or document_ids is not None:  # HNSW could miss the few chunks asked for
+    # HNSW takes its candidates before the filters: it could miss the few chunks asked for, and an
+    # excluded one would keep its place.
+    if exact_permitted_knn or document_ids is not None or excluded_document_ids:
         rows = await session.execute(
             _exact_permitted_knn_statement(
                 vector=vector,
@@ -79,6 +84,7 @@ async def search_permitted_chunks(
                 top_k=top_k,
                 max_cosine_distance=max_cosine_distance,
                 document_ids=document_ids,
+                excluded_document_ids=excluded_document_ids,
             )
         )
         return _retrieval_rows(rows.all())
@@ -125,6 +131,7 @@ def _exact_permitted_knn_statement(
     top_k: int,
     max_cosine_distance: float,
     document_ids: frozenset[UUID] | None = None,
+    excluded_document_ids: frozenset[UUID] = frozenset(),
 ) -> Select:
     """Exact nearest neighbours over the chunks the user may read.
 
@@ -156,7 +163,7 @@ def _exact_permitted_knn_statement(
             Document.status == DocumentStatus.READY,
             build_accessible_document_filter(current_user),
             answer_document_filter(),
-            within_documents(document_ids),
+            within_documents(document_ids, excluded_document_ids),
         )
         .offset(0)
         .subquery("permitted_chunks")
