@@ -3,11 +3,12 @@
 
 ## The label of a cited answer (owner, 2026-12-31)
 
-- **"Có trích dẫn, hãy mở nguồn để kiểm tra" instead of "Đã xác minh nguồn":** PR #224, frontend only. Left: the owner's review, before 2027-01-08.
+- **"Có trích dẫn, hãy mở nguồn để kiểm tra" instead of "Đã xác minh nguồn":** DONE, #224, frontend only.
 
 ## Delete by permission (owner, 2026-12-31)
 
 - **The document page shows "Xóa" only when `can_delete` is `true`:** DONE, #223, frontend only.
+- **The steps for a failed document follow `can_delete`:** DONE, #226, frontend only.
 
 ## RAG evaluation (owner, 2026-12-28)
 
