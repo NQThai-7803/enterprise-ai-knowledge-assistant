@@ -472,6 +472,59 @@ def test_document_preview_is_inline_with_the_download_access_rules(
     assert api_client.get(url).status_code == 401
 
 
+def test_view_download_and_delete_are_three_audit_events(
+    api_client: TestClient,
+    documents_storage: LocalFileStorage,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+) -> None:
+    """US-16: who opened, downloaded or deleted a document. A refused request writes nothing."""
+    admin = make_user(role=UserRole.ADMIN)
+    reader = make_user(role=UserRole.STAFF)
+    other = make_user(role=UserRole.STAFF)
+    document = create_storage_document(
+        async_session_factory_for_tests, documents_storage, uploader=reader
+    )
+    missing = make_document(async_session_factory_for_tests, uploader=reader)
+    url = f"/api/v1/documents/{document.id}"
+
+    def events(target: Document, **filters: str) -> list[tuple[str, str, str, dict[str, Any]]]:
+        response = api_client.get(
+            "/api/v1/audit-logs",
+            params={"target_id": str(target.id), **filters},
+            headers=make_auth_headers(admin),
+        )
+        assert response.status_code == 200, response.text
+        return sorted(
+            (item["event_type"], item["outcome"], item["actor_user_id"], item["metadata"])
+            for item in response.json()["items"]
+        )
+
+    assert api_client.get(f"{url}/preview", headers=make_auth_headers(reader)).status_code == 200
+    viewed = ("DOCUMENT_VIEWED", "SUCCESS", str(reader.id), {})
+    assert events(document) == [viewed]
+
+    assert api_client.get(f"{url}/download", headers=make_auth_headers(reader)).status_code == 200
+    downloaded = ("DOCUMENT_DOWNLOADED", "SUCCESS", str(reader.id), {})
+    assert events(document) == [downloaded, viewed]
+
+    for path in ("preview", "download"):
+        hidden = api_client.get(f"{url}/{path}", headers=make_auth_headers(other))
+        gone = api_client.get(
+            f"/api/v1/documents/{missing.id}/{path}", headers=make_auth_headers(reader)
+        )
+        assert (hidden.status_code, gone.status_code) == (404, 410)
+    assert events(document) == [downloaded, viewed]
+    assert events(missing) == []
+
+    assert api_client.delete(url, headers=make_auth_headers(admin)).status_code == 204
+    deleted = ("DOCUMENT_DELETED", "SUCCESS", str(admin.id), {"status_before": "UPLOADED"})
+    assert events(document) == [deleted, downloaded, viewed]
+    assert events(document, event_type="DOCUMENT_VIEWED") == [viewed]
+    assert events(document, event_type="DOCUMENT_DOWNLOADED") == [downloaded]
+
+
 def test_search_by_document_code_stays_inside_the_access_filter(
     api_client: TestClient,
     documents_storage: LocalFileStorage,
