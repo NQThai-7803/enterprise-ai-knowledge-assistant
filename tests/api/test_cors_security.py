@@ -42,6 +42,36 @@ def test_unknown_origin_does_not_receive_cors_headers() -> None:
     assert "access-control-allow-origin" not in response.headers
 
 
+@pytest.mark.parametrize(
+    ("request_headers", "status_code"),
+    [
+        ({"Host": "other.example.com"}, 400),  # TrustedHostMiddleware
+        ({"Content-Length": "999999999"}, 413),  # RequestSizeLimitMiddleware
+    ],
+)
+@pytest.mark.parametrize(
+    ("origin", "allowed_origin"),
+    [
+        ("https://ui.example.com", "https://ui.example.com"),
+        ("https://evil.example.com", None),
+    ],
+)
+def test_an_error_from_another_middleware_follows_the_cors_policy(
+    request_headers: dict[str, str], status_code: int, origin: str, allowed_origin: str | None
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        cors_origins=["https://ui.example.com"],
+        trusted_hosts=["testserver"],
+    )
+    client = TestClient(create_app(settings))
+
+    response = client.post("/health/live", headers={"Origin": origin, **request_headers})
+
+    assert response.status_code == status_code
+    assert response.headers.get("access-control-allow-origin") == allowed_origin
+
+
 def test_preflight_uses_allowed_methods() -> None:
     settings = Settings(
         _env_file=None,

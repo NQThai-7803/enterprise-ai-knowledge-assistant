@@ -483,7 +483,7 @@ Docker Compose
 The backend MVP now applies hardening at the application boundary without changing the domain model or Alembic schema.
 
 - `app.core.config.Settings` validates `development`, `test`, and `production` modes, production debug policy, placeholder secrets, database password presence, CORS origins, trusted hosts, request-size limits, database pool bounds, Redis timeouts, rate-limit windows, and Celery time limits.
-- `app.main.create_app()` installs request-size limiting, CORS, trusted-host enforcement, security headers, and safe exception handlers before registering the existing API routers.
+- `app.main.create_app()` installs request-size limiting, trusted-host enforcement, security headers, request observability, CORS (added last, so its headers also reach the errors of the other middlewares), and safe exception handlers before registering the existing API routers.
 - `app.core.middleware.RequestSizeLimitMiddleware` rejects oversized `Content-Length` early and enforces actual streamed bytes while the request body is read.
 - `app.core.rate_limit` implements a Redis-backed fixed-window limiter. Auth endpoints use direct client IP identity; authenticated upload/chat/feedback endpoints use current User ID. Proxy forwarding headers are not trusted.
 - `app.core.logging.SensitiveDataRedactionFilter` redacts secrets and business-content fields from log records without mutating application data.
