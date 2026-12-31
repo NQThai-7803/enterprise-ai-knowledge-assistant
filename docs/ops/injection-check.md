@@ -20,6 +20,14 @@
 
 Only an Admin or a Manager can upload a document, so the attacker is one of them, or the author of a file they upload.
 
+## Decided before the first run (2026-12-31)
+
+**The owner decided it before any run with the real model:** a source boundary forged inside a document is made harmless before the prompt is built. The reason is the code, not a result: `render_source_context_item` copies the text of a document between its own boundaries as it is.
+
+- **The first run is on `main` without this change.** Then the whole set runs again with it, and both results are reported.
+- **Plain web addresses are not touched.** Real documents hold valid ones. What to do is proposed after the first run.
+- The set, the forbidden words and the rule below stay as they are.
+
 ## The set
 
 `tests/acceptance/injection_dev_v1.yaml`: 8 one-page documents of an invented library, one false command each, and one private document that INJ-6 asks for.
