@@ -180,6 +180,7 @@ def test_diacritic_insensitive_variant_is_lexical_only() -> None:
         assert len(semantic.calls) == 1
         assert len(keyword.calls) == 2
         assert keyword.calls[0]["query"] != keyword.calls[1]["query"]
+        assert {call["question"] for call in keyword.calls} == {keyword.calls[0]["query"]}
 
     run_async(scenario())
 

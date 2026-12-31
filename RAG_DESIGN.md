@@ -505,7 +505,7 @@ Final task completion still requires a live new-message runtime check proving th
 
 ## Document versions and the as-of date (2026-11-28)
 
-- Retrieval orders candidates by authority first (`app/retrieval/authority.py`). The order is:
+- Each retrieval branch orders its candidates by score. Authority (`app/retrieval/authority.py`) decides only between candidates of equal score. Its order is:
   - an ACTIVE or DRAFT document in effect on the as-of date (`effective_from` and `effective_to` around it, or not set);
   - then an ACTIVE or DRAFT document not in effect on that date;
   - then a superseded or archived one.
@@ -514,6 +514,7 @@ Final task completion still requires a live new-message runtime check proving th
   - of two retrieved versions, only the one that applies on the as-of date stays;
   - a source with dates or another version shows its code, version, dates and status in the prompt;
   - an answer that cites a document not yet in force ends with a note.
+- The keyword branch leaves authority out for a question about an old version (`is_historical_query`). Its cues also match "năm" and "Việt Nam"; `RAG_STRICT_HISTORICAL_CUES_ENABLED` (off by default) reads whole phrases instead.
 - With `RAG_VERSION_COUNTERPART_ENABLED` (off by default), the whole chain of versions is compared, and the version that applies is retrieved when the question's retrieval missed it (`docs/design/version-retrieval.md`, part 1).
 
 ## RAG-H2.1 Reranker Authority

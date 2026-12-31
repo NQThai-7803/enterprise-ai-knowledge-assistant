@@ -282,6 +282,10 @@ class Settings(BaseSettings):
     # applies is retrieved when the question's retrieval missed it, and takes the place of the
     # other versions of its chain; a version the user may not read is as if it did not exist.
     rag_version_counterpart_enabled: bool = False
+    # Keyword retrieval prefers the document in force between two chunks of equal rank, except for
+    # a question about an old version. On: only whole phrases about one count (app/retrieval/
+    # authority.py). Off: a cue anywhere in the text, so "năm" or "Việt Nam" counts too.
+    rag_strict_historical_cues_enabled: bool = False
     # s5: the per-claim relevance check scores (question or part, cited sentence) with this
     # cross-encoder instead of e5 (DEC-027); loaded on first use from reranker_model_cache_path.
     rag_simple_claim_cross_encoder_enabled: bool = False

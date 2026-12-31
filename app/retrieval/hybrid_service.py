@@ -55,6 +55,7 @@ class KeywordRetrievalBranch(Protocol):
         top_k: int | None = None,
         min_keyword_rank: float | None = None,
         document_ids: frozenset[UUID] | None = None,
+        question: str | None = None,
     ) -> KeywordRetrievalResult: ...
 
 
@@ -132,6 +133,7 @@ class HybridRetrievalService:
                     top_k=keyword_candidate_top_k,
                     min_keyword_rank=self.settings.keyword_min_rank,
                     document_ids=document_ids,
+                    question=variants.original,
                 )
                 results.append(
                     (
