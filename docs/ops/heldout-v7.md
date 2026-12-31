@@ -19,18 +19,20 @@
 | Place | What closes it |
 |---|---|
 | The workbook on the laptop | It arrives encrypted with a passphrase (`age -p`) that only Thịnh knows. It is decrypted through a pipe into memory, never into a Windows file |
-| The set, the answers and the graded results | They stay in a memory volume of the run's own stack |
+| The set, the answers and the graded results | They stay in a memory volume of the run's own stack. Linux may not swap it (`noswap`), and it is empty as soon as the container that holds it is gone |
 | **Chat history in the database** | The run has its own PostgreSQL, in memory. `eaka-pilot` and its database are stopped and never see a question |
-| Redis and uploaded files | In memory too |
+| Redis and uploaded files | In memory too. The one disk volume that is mounted is the demo's e5 model cache, read-only |
 | The user interface | Not started. No port is published, so no browser can open a history |
 | Container logs | Log driver `none` for the whole stack |
 | Traces | None. The images run as built, without the diagnostic patches of the dev runs |
 | Swap inside Docker | `memswap_limit` equal to `mem_limit`: the containers cannot swap |
 | Ollama's log on Windows | `OLLAMA_DEBUG` must not be set. The rehearsal searches the log for its own question |
-| The screen | The scripts print item ids, statuses, seconds and counts |
+| The screen | The scripts print item ids, statuses, seconds and counts. An error shows its type and item ids; its text goes into the sealed results |
 | The results file | Sealed to Thịnh's `age1…` key. The owner cannot open it |
 
-**None of this has been tried yet.** The rehearsal below has to prove it.
+**Tried on 2027-01-01, with one small container and no stack:** the encrypted workbook through the pipe into memory, the import, an import error without its text, the sealing, the refusal to wipe unsealed results, the wipe, and the search (it finds a word planted for it).
+
+**Not tried yet:** the stack itself, a question, the passphrase prompt, the memory it needs. The rehearsal below has to prove them.
 
 Not covered: Windows may write part of Docker's memory to `pagefile.sys`. Reading it takes forensic tools.
 
@@ -42,7 +44,7 @@ Not covered: Windows may write part of Docker's memory to `pagefile.sys`. Readin
 | 2 | Thịnh | Write the workbook in the template of v5 (`docs/ops/heldout-v5.md`, "What the test team delivers"), ids `HO7-001`, `HO7-002` and so on. Compare it with the dev sets: `question_leak.py heldout` | 2027-01-09 |
 | 3 | Claude Code | The script `scripts/eval/heldout_v7.ps1` and its compose overlay, then the first rehearsal | 2027-01-09 |
 | 4 | Thịnh | Encrypt: `age -p -o heldout_v7.xlsx.age heldout_v7.xlsx`. Send the `.age` file, the sha256 of the workbook, the item count, the `age1…` key and the result lines of step 2. Never the passphrase | 2027-01-10 |
-| 5 | Owner | Commit `docs/eval/heldout-v7.lock`: sha256, count, key, build commit, settings, the count and hash of the demo's text chunks | 2027-01-11 |
+| 5 | Owner | With `eaka-pilot` running on the demo build: `heldout_v7.ps1 lock -Sha256 … -Items … -Recipient …` writes `docs/eval/heldout-v7.lock` (sha256, count, key, image, model, settings without secrets, the count and hash of the demo's text chunks). Commit it | 2027-01-11 |
 | 6 | Thịnh | Review `heldout_v7.ps1`, because they type the passphrase into it. The real run uses the version they reviewed: a later change needs their review again | before the run |
 | 7 | Owner | The second rehearsal, on the images of the demo build | 2027-01-11 |
 
@@ -50,7 +52,18 @@ Not covered: Windows may write part of Docker's memory to `pagefile.sys`. Readin
 
 **The first rehearsal writes down the peak of memory:** the lowest free RAM of Windows and the highest use of each container. The 2 GB asked for below are corrected to it.
 
-**Each rehearsal** runs all four commands on a made-up workbook of three questions, each with a word that exists nowhere else. After the wipe, that word is searched in the Docker logs, Ollama's logs, the temporary folders, `C:\dev\eaka-private` and the list of Docker volumes. **It must be found nowhere.** The passphrase prompt is tried there too: typing it while the output goes through a pipe has not been tested.
+**Each rehearsal** runs all four commands on a made-up workbook of three questions, each with a word that exists nowhere else. After the wipe, that word is searched in every file written since `prepare` in the Docker logs, Ollama's logs, the temporary folder, `C:\dev\eaka-private` (never the folders of v5, v6 and v7), the clone and the PowerShell history, and no Docker volume of the run may be left. **It must be found nowhere.** A file that cannot be read is named. The passphrase prompt is tried there too: typing it while the output goes through a pipe has not been tested.
+
+**The commands of a rehearsal,** all with `-Rehearsal`, which keeps its files in `C:\dev\eaka-private\heldout-v7-rehearsal`:
+
+| # | Command | |
+|---|---|---|
+| 1 | `heldout_v7.ps1 fake -Rehearsal` | makes the workbook and a key; `age` asks for a passphrase, typed twice |
+| 2 | `heldout_v7.ps1 lock -Rehearsal -Sha256 … -Items 3 -Recipient …` | `eaka-pilot` must be running, or at least its database; stop it afterwards |
+| 3 | `prepare`, `run`, `seal`, `wipe`, each with `-Rehearsal` | as on 2027-01-12; `run` asks for the passphrase |
+| 4 | `heldout_v7.ps1 search -Rehearsal` | must end with "the word was found nowhere" |
+
+When the script does not run from the demo's clone, add `-EnvFile <the demo's .env>`. The last step is to delete the rehearsal's folder: the next `fake` refuses to overwrite it.
 
 ## The run
 
@@ -62,11 +75,11 @@ Not covered: Windows may write part of Docker's memory to `pagefile.sys`. Readin
 | 2 | Owner | leaves the laptop | Claude Code and every other AI tool are closed |
 | 3 | Thịnh | `heldout_v7.ps1 run` | Asks for the passphrase, checks sha256 and count, asks every question once in two groups by reference date, grades, and writes `heldout-v7-public.txt` (counts and ids) |
 | 4 | Thịnh | `heldout_v7.ps1 seal` | Writes `results-v7.tar.gz.age`, sealed to the key of the lock. Thịnh copies it to a USB stick |
-| 5 | Thịnh | `heldout_v7.ps1 wipe` | Removes the containers of `eaka-heldout7` and its memory volume, unloads the model, and shows that no container or volume of the run is left |
+| 5 | Thịnh | `heldout_v7.ps1 wipe` | Refuses while the results are not sealed. Removes the containers of `eaka-heldout7` and its two memory volumes, unloads the model, and shows that no container or volume of the run is left |
 | 6 | Thịnh | calls the owner back | The owner starts `eaka-pilot` again |
 
 - **Time:** 60 questions at the pilot's median of 23.4 s take about 25 minutes. Loading the corpus and starting the API for the second date come on top; they have not been measured. Two hours are kept free.
-- **The only volume that is removed is the one in memory that `prepare` created.** The script never runs `down -v` or any `prune`.
+- **The only volumes that are removed are the two in memory that `prepare` created:** the set with its results, and the uploaded corpus. A volume that is not in memory is never removed. The script never runs `down -v` or any `prune`.
 
 ## What counts as the one run
 

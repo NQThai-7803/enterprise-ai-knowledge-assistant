@@ -1,0 +1,97 @@
+# Held-out v7 (docs/ops/heldout-v7.md), layered last by heldout_v7.ps1, after compose.yaml,
+# compose.uat-corpus-v2.yaml and deploy/demo/compose.demo.yaml: the demo's stack with everything
+# of the run in memory. No log, no port, no swap, no restart. heldout_v7.py `check` reads the
+# running containers for the same rules.
+x-sealed: &sealed
+  restart: "no"
+  logging: !override
+    driver: none
+x-env: &env !override
+  - path: ${HELDOUT_ENV_FILE:?}  # the demo's own .env
+x-models: &models
+  type: volume
+  source: demo_models
+  target: /app/data/models
+  read_only: true
+
+services:
+  # Holds the volumes in memory from `prepare` to `wipe`: without a container they are emptied.
+  vault:
+    <<: *sealed
+    image: ${DEMO_BACKEND_IMAGE:?}
+    pull_policy: never
+    user: "0"
+    entrypoint: ["sleep", "infinity"]
+    network_mode: none
+    mem_limit: 128m  # it is charged for nothing it does not write itself
+    memswap_limit: 128m
+    volumes:
+      - private:/private
+      - uploads_data:/uploads
+  postgres:
+    <<: *sealed
+    # The database is in memory: a small write-ahead log.
+    command: ["postgres", "-c", "max_wal_size=64MB", "-c", "min_wal_size=32MB"]
+    mem_limit: 512m
+    memswap_limit: 512m
+    ports: !reset []
+    volumes: !override
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+  redis:
+    <<: *sealed
+    mem_limit: 64m
+    memswap_limit: 64m
+    ports: !reset []
+    volumes: !override
+      - type: tmpfs
+        target: /data
+  migration:
+    <<: *sealed
+    env_file: *env
+    mem_limit: 512m
+    memswap_limit: 512m
+  uat-v2-accounts:
+    <<: *sealed
+    env_file: *env
+    mem_limit: 512m
+    memswap_limit: 512m
+  worker:  # only while the corpus is loaded
+    <<: *sealed
+    env_file: *env
+    mem_limit: 1600m
+    memswap_limit: 1600m
+    volumes: !override
+      - uploads_data:/app/data/uploads
+      - *models
+  api:
+    <<: *sealed
+    env_file: *env
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    ports: !reset []
+    environment:
+      EVAL_AS_OF_DATE: ${EVAL_AS_OF_DATE:-2026-12-15}
+      # The loading of the corpus logs in as every account at once; no answer depends on these.
+      RATE_LIMIT_LOGIN_REQUESTS: "1000"
+      RATE_LIMIT_UPLOAD_REQUESTS: "1000"
+    volumes: !override
+      - uploads_data:/app/data/uploads
+      - *models
+  chat-worker:  # never started: the run asks through the synchronous route
+    <<: *sealed
+    profiles: ["never"]
+    env_file: *env
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    volumes: !override
+      - *models
+
+volumes:
+  private:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=64m,mode=0700,noswap"}
+  uploads_data:
+    driver_opts: {type: tmpfs, device: tmpfs, o: "size=64m,mode=1777,noswap"}
+  demo_models:
+    external: true
+    name: eaka-pilot_model_cache
