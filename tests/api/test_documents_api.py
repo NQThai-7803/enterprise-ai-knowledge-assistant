@@ -15,6 +15,7 @@ from app.main import app
 from app.models import (
     Document,
     DocumentAccessScope,
+    DocumentPermission,
     DocumentPermissionLevel,
     DocumentStatus,
     User,
@@ -321,6 +322,68 @@ def test_staff_patch_and_delete_are_rejected(
     assert patch.json()["error"]["code"] == "FORBIDDEN"
     assert delete.status_code == 403
     assert delete.json()["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.parametrize(
+    ("role", "relation", "allowed"),
+    [
+        (UserRole.ADMIN, None, True),
+        (UserRole.MANAGER, "uploader", True),
+        (UserRole.MANAGER, "department", True),
+        (UserRole.MANAGER, DocumentPermissionLevel.MANAGE, True),
+        (UserRole.MANAGER, DocumentPermissionLevel.EDIT, False),
+        (UserRole.STAFF, "uploader", False),
+        (UserRole.STAFF, "department", False),
+        (UserRole.STAFF, DocumentPermissionLevel.MANAGE, False),
+    ],
+)
+def test_status_says_whether_the_caller_may_delete(
+    api_client: TestClient,
+    documents_storage: LocalFileStorage,
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+    make_department: Callable[..., Any],
+    make_user: Callable[..., User],
+    make_auth_headers: Callable[[User], dict[str, str]],
+    role: UserRole,
+    relation: str | DocumentPermissionLevel | None,
+    allowed: bool,
+) -> None:
+    """The page shows its delete button by `can_delete`, so it must agree with DELETE."""
+    admin = make_user(role=UserRole.ADMIN)
+    in_department = relation == "department"
+    department_id = make_department().id if in_department else None
+    caller = make_user(role=role, department_id=department_id)
+    document = make_document(
+        async_session_factory_for_tests,
+        uploader=caller if relation == "uploader" else admin,
+        access_scope=(
+            DocumentAccessScope.DEPARTMENT if in_department else DocumentAccessScope.PRIVATE
+        ),
+        department_id=department_id,
+    )
+
+    async def grant() -> None:
+        async with async_session_factory_for_tests() as session:
+            session.add(
+                DocumentPermission(
+                    document_id=document.id,
+                    user_id=caller.id,
+                    permission=relation,
+                    created_by=admin.id,
+                )
+            )
+            await session.commit()
+
+    if isinstance(relation, DocumentPermissionLevel):
+        run_async(grant())
+    url, headers = f"/api/v1/documents/{document.id}", make_auth_headers(caller)
+
+    shown = api_client.get(f"{url}/status", headers=headers)
+    deleted = api_client.delete(url, headers=headers)
+
+    assert shown.status_code == 200
+    assert deleted.status_code == (204 if allowed else 403)
+    assert shown.json()["data"].get("can_delete") is allowed
 
 
 def test_permission_endpoints_require_admin(
