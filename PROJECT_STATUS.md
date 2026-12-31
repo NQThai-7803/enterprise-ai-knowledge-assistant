@@ -1,5 +1,11 @@
 # Project Status
 
+## The demo build comes from `main` (DEC-070) -- 2026-12-31
+
+- **Next build, `demo-2027-01-18`:** cut from `main` at the end of 2027-01-10, when features stop. `demo-2026-12-30-r2` is not made.
+- **Condition:** the prompts of the 171 dev questions equal those of the tag `demo-2026-12-30` with every new flag off. First run on 2027-01-02; without a known cause for a failure by the end of 2027-01-05, the owner chooses again.
+- **State:** `eaka-pilot` still runs `100148f`. #205 is merged; #200 and #201 wait for review.
+
 ## The demo moves to 2027-01-18 (DEC-068) -- 2026-12-29
 
 - **Demo:** `eaka-pilot` still runs `100148f`. It may be updated until the end of 2027-01-14 and is frozen from 2027-01-15 through the demo.
