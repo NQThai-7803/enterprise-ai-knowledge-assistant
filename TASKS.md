@@ -1,6 +1,10 @@
 
 # Implementation Tasks
 
+## Delete by permission (owner, 2026-12-31)
+
+- **The document page shows "Xóa" only when `can_delete` is `true`:** built on `fix/hide-delete-by-permission`, frontend only. Left: the PR and the owner's review, before 2027-01-08.
+
 ## RAG evaluation (owner, 2026-12-28)
 
 One branch and one PR per stage, each approved by the owner before the next. No change to `app/`.

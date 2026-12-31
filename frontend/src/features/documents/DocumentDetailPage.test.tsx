@@ -224,7 +224,76 @@ describe("DocumentDetailPage", () => {
     expect(screen.queryByRole("button", { name: "Xử lý lại" })).not.toBeInTheDocument();
   });
 
+  const withCanDelete = (canDelete: boolean | undefined, status: DocumentStatus = "READY") =>
+    vi.mocked(apiClient.documents.status).mockResolvedValue({
+      data: { id: "uuid", status, error_message: null, updated_at: "2026-11-20T08:00:00Z", can_delete: canDelete },
+      meta: null,
+    });
+  const deleteButton = () => screen.queryByRole("button", { name: "Xóa" });
+  /** The time of the last check is on the page only once the status has arrived. */
+  const statusShown = () => waitFor(() => expect(screen.getByText(/^Kiểm tra lần cuối/)).not.toHaveTextContent("Không có"));
+
+  it.each(["STAFF", "MANAGER", "ADMIN"] as const)("offers Delete to a %s whom the server lets delete", async (role) => {
+    currentUser = { ...contractManager, role };
+    withCanDelete(true);
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Xóa" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["STAFF", false],
+    ["MANAGER", false],
+    ["MANAGER", undefined], // a server older than can_delete
+  ] as const)("offers no Delete to a %s when can_delete is %s", async (role, canDelete) => {
+    currentUser = { ...contractManager, role };
+    withCanDelete(canDelete);
+    renderPage();
+
+    await screen.findByRole("heading", { level: 1, name: "Quy định nghỉ phép" });
+    await statusShown();
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it("offers no Delete while the status is loading", async () => {
+    vi.mocked(apiClient.documents.status).mockReturnValue(new Promise(() => undefined));
+    renderPage();
+
+    await screen.findByRole("heading", { level: 1, name: "Quy định nghỉ phép" });
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it("offers no Delete when the status cannot be loaded", async () => {
+    vi.mocked(apiClient.documents.status).mockRejectedValue(new Error("network"));
+    renderPage();
+
+    await screen.findByRole("heading", { level: 1, name: "Quy định nghỉ phép" });
+    await waitFor(() => expect(apiClient.documents.status).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it("takes Delete away when a later check of the status fails, and gives it back after a good one", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      withCanDelete(true, "PROCESSING");
+      renderPage();
+      expect(await screen.findByRole("button", { name: "Xóa" })).toBeInTheDocument();
+
+      vi.mocked(apiClient.documents.status).mockRejectedValue(new Error("network"));
+      await act(() => vi.advanceTimersByTimeAsync(5_100));
+      await waitFor(() => expect(deleteButton()).not.toBeInTheDocument());
+
+      withCanDelete(true, "PROCESSING");
+      await act(() => vi.advanceTimersByTimeAsync(5_100));
+      expect(await screen.findByRole("button", { name: "Xóa" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks before deleting, in the artboard's words", async () => {
+    withCanDelete(true);
     renderPage();
 
     await userEvent.click(await screen.findByRole("button", { name: "Xóa" }));
