@@ -2,7 +2,7 @@
 
 It proves that the mechanism works and is never reported as accuracy. The unit tests run the cases
 on an in-memory library, the integration tests on PostgreSQL, both through the service's simple
-answer path."""
+answer path. Part 4 (the filter inside the query) runs them too, without case 14."""
 
 from __future__ import annotations
 
@@ -18,6 +18,8 @@ from app.llm.models import LLMGenerationResult
 AS_OF = date(2031, 6, 15)
 QUESTION = "Xin thông tin."  # shares no word with the documents: only the vectors rank them
 TOP_K = 6
+PART_1 = "rag_version_counterpart_enabled"
+PART_4 = "rag_version_filter_in_query_enabled"
 
 
 @dataclass(frozen=True)
@@ -157,6 +159,16 @@ CASES = (
          changes={"SK-HAT 3.0": {"ready": False}}),
 )  # fmt: skip
 HIDDEN_CASES = tuple(case for case in CASES if case.hidden)
+# Part 4 has no second retrieval. Where the question finds the version that applies, or there is no
+# other one, a case holds as it stands.
+FILTER_CASES = tuple(case for case in CASES if case.searches == 1)
+# In the others the question misses that version: the set ranks it below the fillers, so that part 1
+# has something to look up. A filter does not lift it.
+MISSED_CASES = tuple(case for case in CASES if case.searches == 2 and not case.search_fails)
+# The same cases when the question finds the version that applies as well.
+FOUND_CASES = tuple(
+    replace(case, retrieved=case.retrieved + case.expected, searches=1) for case in MISSED_CASES
+)
 # Both versions already retrieved: not cases of the set, but prompts that must not move.
 BOTH_RETRIEVED = tuple(
     Case(100 + n, (f"{code} 1.0", f"{code} 2.0"), "all", (f"{code} {kept}",), 1, like_flag_off=True)
@@ -231,10 +243,14 @@ class Outcome:
         return "\n".join([*(c for p in self.prompts for _, c in p), self.answer, *self.logs])
 
 
+def shown(case: Case, outcome: Outcome) -> set[str]:
+    prompt = outcome.prompts[0][1][1]
+    return {key for key, version in case.family.items() if version.text in prompt}
+
+
 def check(case: Case, outcome: Outcome) -> None:
     prompt = outcome.prompts[0][1][1]
-    shown = tuple(key for key, version in case.family.items() if version.text in prompt)
-    assert set(shown) == set(case.expected), (shown, case.expected)
+    assert shown(case, outcome) == set(case.expected)
     assert outcome.searches == case.searches
     assert case.prompt_has is None or case.prompt_has in prompt
     assert outcome.status == "ANSWERED"
