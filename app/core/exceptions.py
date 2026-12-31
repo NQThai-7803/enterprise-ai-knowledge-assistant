@@ -566,6 +566,15 @@ class DocumentPermissionAlreadyExistsError(ApplicationError):
         )
 
 
+class DocumentPermissionStaffViewOnlyError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            code="DOCUMENT_PERMISSION_STAFF_VIEW_ONLY",
+            message="A Staff user can only be given VIEW permission.",
+        )
+
+
 class DepartmentHasDocumentsError(ApplicationError):
     def __init__(self) -> None:
         super().__init__(
