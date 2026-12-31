@@ -127,6 +127,7 @@ test("Tải xuống: the same file, logged as a download and not as a view", asy
   const views = await auditCount("DOCUMENT_VIEWED", id);
   expect(views, "views after opening the viewer").toBeGreaterThan(0);
   expect(await auditCount("DOCUMENT_DOWNLOADED", id), "downloads after opening the viewer").toBe(0);
+  await page.waitForTimeout(3_000); // let the PDF viewer paint the page before the screenshot
   await shot(page, "download-1-viewer");
 
   await downloadOnScreen(page, file);
