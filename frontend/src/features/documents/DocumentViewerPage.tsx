@@ -1,14 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Download, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiClient } from "../../api/client";
-import { ApiError } from "../../api/errors";
+import { ApiError, safeErrorMessage } from "../../api/errors";
+import { useToast } from "../../components/feedback/ToastProvider";
 import { ErrorState, LoadingState } from "../../components/ui/State";
 
 type FileState =
   | { status: "loading" }
-  | { status: "ready"; url: string; mimeType: string; filename: string | null }
+  | { status: "ready"; url: string; mimeType: string }
   | { status: "error"; error: unknown };
 
 /**
@@ -19,6 +20,7 @@ export function DocumentViewerPage() {
   const { documentId = "" } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { pushToast } = useToast();
   const requestedPage = Number(searchParams.get("page"));
   const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : null;
   const [file, setFile] = useState<FileState>({ status: "loading" });
@@ -32,17 +34,31 @@ export function DocumentViewerPage() {
   });
   const title = detailQuery.data?.data.title ?? "Tài liệu";
 
+  // Not the blob shown below: the audit log counts downloads by GET /documents/{id}/download.
+  const downloadMutation = useMutation({
+    mutationFn: () => apiClient.documents.download(documentId),
+    onSuccess: ({ blob, filename }) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename ?? detailQuery.data?.data.original_filename ?? "tai-lieu";
+      link.click();
+      URL.revokeObjectURL(url);
+    },
+    onError: (error) => pushToast({ tone: "error", title: "Tải xuống thất bại", message: safeErrorMessage(error) }),
+  });
+
   useEffect(() => {
     let cancelled = false;
     let url: string | null = null;
     apiClient.documents
       .preview(documentId)
-      .then(({ blob, filename }) => {
+      .then(({ blob }) => {
         if (cancelled) {
           return;
         }
         url = URL.createObjectURL(blob);
-        setFile({ status: "ready", url, mimeType: blob.type, filename });
+        setFile({ status: "ready", url, mimeType: blob.type });
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -75,14 +91,15 @@ export function DocumentViewerPage() {
         </div>
         <div className="flex items-center gap-2">
           {file.status === "ready" ? (
-            <a
-              href={file.url}
-              download={file.filename ?? detailQuery.data?.data.original_filename ?? "tai-lieu"}
-              className="inline-flex min-h-9 items-center gap-2 rounded-token border border-border bg-surface px-3 text-sm transition hover:bg-canvas"
+            <button
+              type="button"
+              className="inline-flex min-h-9 items-center gap-2 rounded-token border border-border bg-surface px-3 text-sm transition hover:bg-canvas disabled:opacity-60"
+              disabled={downloadMutation.isPending}
+              onClick={() => downloadMutation.mutate()}
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               Tải xuống
-            </a>
+            </button>
           ) : null}
           <button
             type="button"
