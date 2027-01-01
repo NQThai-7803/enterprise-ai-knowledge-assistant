@@ -8,12 +8,14 @@
 # -Rehearsal: the same commands on a made-up workbook, in their own directory, with these around them:
 #   heldout_v7.ps1 fake -Rehearsal     makes and encrypts the workbook (age asks for a passphrase)
 #   heldout_v7.ps1 search -Rehearsal   after wipe: looks for the workbook's word on this machine
+# -Rehearsal -WrongDate: a workbook with a wrong reference date, in a directory of its own: every
+#   run must stop before the first question.
 # The screen shows item ids, statuses, seconds and counts. An error shows its type and item ids.
 # -EnvFile: the demo's .env, when the script does not run from the demo's clone.
 # This file is ASCII: Windows PowerShell 5.1 reads a file without a BOM as ANSI.
 param([Parameter(Mandatory)][ValidateSet('lock', 'prepare', 'run', 'seal', 'wipe', 'fake', 'search')]
     [string]$Action,
-    [switch]$Rehearsal, [string]$EnvFile, [string]$Sha256, [int]$Items, [string]$Recipient,
+    [switch]$Rehearsal, [switch]$WrongDate, [string]$EnvFile, [string]$Sha256, [int]$Items, [string]$Recipient,
     [switch]$Discard)  # wipe only: throws away results that were not sealed
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
@@ -21,7 +23,11 @@ Set-Location $Root
 $Project = 'eaka-heldout7'
 $Dir = 'C:\dev\eaka-private\heldout-v7'
 $Lock = "$Root\docs\eval\heldout-v7.lock"
-if ($Rehearsal) { $Dir = "$Dir-rehearsal"; $Lock = "$Dir\heldout-v7.lock" }
+if ($WrongDate -and -not $Rehearsal) { throw '-WrongDate is for -Rehearsal' }
+if ($Rehearsal) {
+    $Dir = "$Dir-rehearsal$(if ($WrongDate) { '-wrong-date' })"
+    $Lock = "$Dir\heldout-v7.lock"
+}
 $Book = "$Dir\heldout_v7.xlsx.age"
 $Public = "$Dir\heldout-v7-public.txt"
 $Sealed = "$Dir\results-v7.tar.gz.age"
@@ -81,6 +87,13 @@ function Get-ModelDigest([string]$Model) {
     $found = (Invoke-RestMethod 'http://127.0.0.1:11434/api/tags').models | Where-Object { $_.name -eq $Model }
     if (-not $found) { throw "Ollama has no $Model" }
     $found.digest
+}
+function Assert-Ollama($LockData) {
+    foreach ($scope in 'Process', 'User', 'Machine') {
+        if ([Environment]::GetEnvironmentVariable('OLLAMA_DEBUG', $scope)) { throw "OLLAMA_DEBUG is set ($scope): Ollama would log the prompts" }
+    }
+    $name = $LockData.settings.LLM_OLLAMA_MODEL
+    if ((Get-ModelDigest $name) -ne $LockData.model_digest) { throw "$name is not the model of the lock" }
 }
 function Assert-Gpu([string]$Model) {
     # an empty prompt only loads the model
@@ -151,11 +164,8 @@ switch ($Action) {
         $free = Get-FreeGB
         if ($free -lt $MinFreeGB) { throw "$free GB of RAM are free, $MinFreeGB are needed" }
         if ((Get-Docker image inspect $lockData.image --format '{{.Id}}') -ne $lockData.image_id) { throw "$($lockData.image) is not the image of the lock" }
-        foreach ($scope in 'Process', 'User', 'Machine') {
-            if ([Environment]::GetEnvironmentVariable('OLLAMA_DEBUG', $scope)) { throw "OLLAMA_DEBUG is set ($scope): Ollama would log the prompts" }
-        }
+        Assert-Ollama $lockData
         $model = $lockData.settings.LLM_OLLAMA_MODEL
-        if ((Get-ModelDigest $model) -ne $lockData.model_digest) { throw "$model is not the model of the lock" }
         [IO.File]::WriteAllText($Started, (Get-Date -Format o))
         Remove-Item $Memory -ErrorAction SilentlyContinue
         # Throwaway passwords, in the environment of this window and in the volume in memory.
@@ -181,6 +191,7 @@ switch ($Action) {
             "text chunks: as in the demo ($($lockData.chunks.count))"
             Assert-Stack
             Assert-Gpu $model
+            Invoke-Docker exec "$Project-vault-1" touch /private/prepared  # `run` asks for it
         } finally { Stop-Job $log; Remove-Job $log }
         Show-Memory
         'READY. The owner closes every AI tool and leaves the laptop. Thinh: heldout_v7.ps1 run'
@@ -189,16 +200,22 @@ switch ($Action) {
         $lockData = Read-Lock
         if (Test-Path $Public) { throw "held-out v7 ran already ($Public): it runs once" }
         Assert-Stack
+        if (-not (Test-Private 'prepared')) { throw 'prepare did not finish: heldout_v7.ps1 wipe, then prepare' }
+        Assert-Ollama $lockData
         $model = $lockData.settings.LLM_OLLAMA_MODEL
         Assert-Gpu $model
-        if (-not (Test-Private 'heldout_v7.yaml')) {  # a stopped run goes on with the rest
+        $import = -not (Test-Private 'heldout_v7.yaml')  # a stopped run goes on with the rest
+        if ($import) {
             Invoke-Pipe "age -d `"$Book`" | docker $(($Box + $InMemory) -join ' ') -i --network none --entrypoint dd $env:DEMO_BACKEND_IMAGE of=/private/heldout_v7.xlsx status=none"
-            $sum = "$(Invoke-Docker exec "$Project-vault-1" sha256sum /private/heldout_v7.xlsx)".Split(' ')[0]
-            if ($sum -ne $lockData.sha256) { throw 'the passphrase is wrong, or this is not the workbook of the lock' }
+        }
+        # Every run makes the two checks below, also one that goes on: the lock or the set may be wrong.
+        $sum = "$(Invoke-Docker exec "$Project-vault-1" sha256sum /private/heldout_v7.xlsx)".Split(' ')[0]
+        if ($sum -ne $lockData.sha256) { throw 'the passphrase is wrong, or this is not the workbook of the lock' }
+        if ($import) {
             Invoke-Set 'import', '/private/heldout_v7.xlsx', $Set, '--id-prefix', 'HO7-', '--count', $lockData.items
             if ($Code) { throw 'the workbook was not imported: no question was asked' }
-            Invoke-Tool @() 'dates', $Set
         }
+        Invoke-Tool @() 'dates', $Set
         $log = Start-MemoryLog
         try {
             foreach ($date in $Dates) {
@@ -230,9 +247,10 @@ switch ($Action) {
         $lockData = Read-Lock
         if (-not (Test-Private 'graded.json')) { throw 'no graded results: heldout_v7.ps1 run' }
         $size = [long]"$(Invoke-Tool @() 'pack')".Trim()
-        Invoke-Pipe "docker exec $Project-vault-1 cat /private/results-v7.tar.gz | age -r $($lockData.age_recipient) -o `"$Sealed`""
+        Invoke-Pipe "docker exec $Project-vault-1 cat /private/results-v7.tar.gz | age -r $($lockData.age_recipient) -o `"$Sealed.part`""
         # age writes a little more than it reads: less means that the pipe was cut
-        if ((Get-Item $Sealed).Length -le $size) { Remove-Item $Sealed; throw 'the sealed file is not whole: seal again' }
+        if ((Get-Item "$Sealed.part").Length -le $size) { Remove-Item "$Sealed.part"; throw 'the sealed file is not whole: seal again' }
+        Move-Item -Force "$Sealed.part" $Sealed  # `wipe` takes a file of this name for whole results
         "$Sealed`nsha256 $((Get-FileHash $Sealed -Algorithm SHA256).Hash.ToLower())"
         'Copy it to the USB stick, then: heldout_v7.ps1 wipe'
     }
@@ -255,7 +273,8 @@ switch ($Action) {
         New-Item -ItemType Directory -Force $Dir | Out-Null
         $env:DEMO_BACKEND_IMAGE = Invoke-Docker inspect eaka-pilot-api-1 --format '{{.Config.Image}}'
         $plain = "$Dir\heldout_v7.xlsx"
-        $word = Invoke-Docker @Box --network none -v "${Dir}:/out" --entrypoint python $env:DEMO_BACKEND_IMAGE $Tool fake /out/heldout_v7.xlsx
+        $wrong = @(if ($WrongDate) { '--wrong-date' })
+        $word = Invoke-Docker @Box --network none -v "${Dir}:/out" --entrypoint python $env:DEMO_BACKEND_IMAGE $Tool fake /out/heldout_v7.xlsx @wrong
         [IO.File]::WriteAllText("$Dir\word.txt", $word)
         age -p -o $Book $plain
         if ($LASTEXITCODE) { throw 'age -p failed' }
