@@ -132,6 +132,35 @@ def test_the_made_up_workbook_passes_the_real_import(tmp_path: Path) -> None:
     assert v7.fake_workbook(tmp_path / "again.xlsx") != word
 
 
+def test_a_wrong_date_passes_the_import_and_is_stopped_by_dates_every_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    book, out = tmp_path / "book.xlsx", tmp_path / "set.yaml"
+    assert v7.main(["fake", str(book), "--wrong-date"]) == 0
+    word = capsys.readouterr().out.strip()
+    assert corpus_v3_dev.main(["import", str(book), str(out), "--id-prefix", "HO7-", "--count",
+                               str(len(v7.FAKE_ITEMS))]) == 0  # fmt: skip
+    capsys.readouterr()
+    for _ in range(2):
+        assert v7.main(["dates", str(out)]) == 1
+        shown = "".join(capsys.readouterr())
+        assert "HO7-003" in shown and "HO7-001" not in shown and word not in shown
+
+
+def _run_block() -> str:
+    script = (ROOT / "scripts/eval/heldout_v7.ps1").read_text(encoding="ascii")
+    return script[script.index("\n    'run' {") : script.index("\n    'seal' {")]
+
+
+@pytest.mark.parametrize("check", ["-ne $lockData.sha256", "'dates', $Set", "Assert-Stack"])
+def test_a_check_before_the_first_question_is_made_by_every_run(check: str) -> None:
+    """Not only by the run that imports the workbook: `run` is also the command that goes on."""
+    before = _run_block().split("Start-MemoryLog")[0]
+    lines = [line for line in before.splitlines() if check in line]
+    assert len(lines) == 1
+    assert len(lines[0]) - len(lines[0].lstrip()) == 8  # the block's own level, inside no `if`
+
+
 def test_the_sealed_results_hold_no_password_and_not_the_workbook(tmp_path: Path) -> None:
     for name in ("env.json", v7.BOOK, "heldout_v7.yaml", "graded.json", "errors.txt"):
         (tmp_path / name).write_text(name, encoding="utf-8")

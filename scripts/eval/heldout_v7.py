@@ -13,7 +13,8 @@ usage (from heldout_v7.ps1):
       an error shows its type and item ids; its text goes to /private/errors.txt.
   heldout_v7.py dates <set>     exit 1 unless every item has one of the two reference dates.
   heldout_v7.py pack            /private/results-v7.tar.gz; prints its size in bytes.
-  heldout_v7.py fake <xlsx>     the made-up workbook of a rehearsal; prints its word.
+  heldout_v7.py fake <xlsx> [--wrong-date]   the made-up workbook of a rehearsal; prints its word.
+      --wrong-date: HO7-003 has a date that the import accepts and `dates` refuses.
 """
 
 from __future__ import annotations
@@ -184,10 +185,12 @@ _FAKE_COLUMNS = (
 )  # fmt: skip
 
 
-def fake_workbook(path: Path) -> str:
+def fake_workbook(path: Path, wrong_date: bool = False) -> str:
     """The rehearsal's workbook: each question holds a word that exists nowhere else."""
     word = "zq" + "".join(secrets.choice("bcdfghjklmnpqrstvwxz") for _ in range(14))
     rows = [_FAKE_COLUMNS, *([c.format(word=word) for c in item] for item in FAKE_ITEMS)]
+    if wrong_date:
+        rows[-1][_FAKE_COLUMNS.index("Ngày tham chiếu")] = "2027-01-16"
     cells = "".join(
         f'<row r="{r}">'
         + "".join(
@@ -235,7 +238,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub.add_parser("save-env")
     sub.add_parser("dates").add_argument("set", type=Path)
     sub.add_parser("pack")
-    sub.add_parser("fake").add_argument("workbook", type=Path)
+    p = sub.add_parser("fake")
+    p.add_argument("workbook", type=Path)
+    p.add_argument("--wrong-date", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "lock":
         lock = make_lock(
@@ -266,7 +271,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.command == "pack":
         print(pack().stat().st_size)
     elif args.command == "fake":
-        print(fake_workbook(args.workbook))
+        print(fake_workbook(args.workbook, args.wrong_date))
     return 0
 
 

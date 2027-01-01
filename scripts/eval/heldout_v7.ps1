@@ -8,12 +8,14 @@
 # -Rehearsal: the same commands on a made-up workbook, in their own directory, with these around them:
 #   heldout_v7.ps1 fake -Rehearsal     makes and encrypts the workbook (age asks for a passphrase)
 #   heldout_v7.ps1 search -Rehearsal   after wipe: looks for the workbook's word on this machine
+# -Rehearsal -WrongDate: a workbook with a wrong reference date, in a directory of its own: every
+#   run must stop before the first question.
 # The screen shows item ids, statuses, seconds and counts. An error shows its type and item ids.
 # -EnvFile: the demo's .env, when the script does not run from the demo's clone.
 # This file is ASCII: Windows PowerShell 5.1 reads a file without a BOM as ANSI.
 param([Parameter(Mandatory)][ValidateSet('lock', 'prepare', 'run', 'seal', 'wipe', 'fake', 'search')]
     [string]$Action,
-    [switch]$Rehearsal, [string]$EnvFile, [string]$Sha256, [int]$Items, [string]$Recipient,
+    [switch]$Rehearsal, [switch]$WrongDate, [string]$EnvFile, [string]$Sha256, [int]$Items, [string]$Recipient,
     [switch]$Discard)  # wipe only: throws away results that were not sealed
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
@@ -21,7 +23,11 @@ Set-Location $Root
 $Project = 'eaka-heldout7'
 $Dir = 'C:\dev\eaka-private\heldout-v7'
 $Lock = "$Root\docs\eval\heldout-v7.lock"
-if ($Rehearsal) { $Dir = "$Dir-rehearsal"; $Lock = "$Dir\heldout-v7.lock" }
+if ($WrongDate -and -not $Rehearsal) { throw '-WrongDate is for -Rehearsal' }
+if ($Rehearsal) {
+    $Dir = "$Dir-rehearsal$(if ($WrongDate) { '-wrong-date' })"
+    $Lock = "$Dir\heldout-v7.lock"
+}
 $Book = "$Dir\heldout_v7.xlsx.age"
 $Public = "$Dir\heldout-v7-public.txt"
 $Sealed = "$Dir\results-v7.tar.gz.age"
@@ -191,14 +197,18 @@ switch ($Action) {
         Assert-Stack
         $model = $lockData.settings.LLM_OLLAMA_MODEL
         Assert-Gpu $model
-        if (-not (Test-Private 'heldout_v7.yaml')) {  # a stopped run goes on with the rest
+        $import = -not (Test-Private 'heldout_v7.yaml')  # a stopped run goes on with the rest
+        if ($import) {
             Invoke-Pipe "age -d `"$Book`" | docker $(($Box + $InMemory) -join ' ') -i --network none --entrypoint dd $env:DEMO_BACKEND_IMAGE of=/private/heldout_v7.xlsx status=none"
-            $sum = "$(Invoke-Docker exec "$Project-vault-1" sha256sum /private/heldout_v7.xlsx)".Split(' ')[0]
-            if ($sum -ne $lockData.sha256) { throw 'the passphrase is wrong, or this is not the workbook of the lock' }
+        }
+        # Every run makes the two checks below, also one that goes on: the lock or the set may be wrong.
+        $sum = "$(Invoke-Docker exec "$Project-vault-1" sha256sum /private/heldout_v7.xlsx)".Split(' ')[0]
+        if ($sum -ne $lockData.sha256) { throw 'the passphrase is wrong, or this is not the workbook of the lock' }
+        if ($import) {
             Invoke-Set 'import', '/private/heldout_v7.xlsx', $Set, '--id-prefix', 'HO7-', '--count', $lockData.items
             if ($Code) { throw 'the workbook was not imported: no question was asked' }
-            Invoke-Tool @() 'dates', $Set
         }
+        Invoke-Tool @() 'dates', $Set
         $log = Start-MemoryLog
         try {
             foreach ($date in $Dates) {
@@ -255,7 +265,8 @@ switch ($Action) {
         New-Item -ItemType Directory -Force $Dir | Out-Null
         $env:DEMO_BACKEND_IMAGE = Invoke-Docker inspect eaka-pilot-api-1 --format '{{.Config.Image}}'
         $plain = "$Dir\heldout_v7.xlsx"
-        $word = Invoke-Docker @Box --network none -v "${Dir}:/out" --entrypoint python $env:DEMO_BACKEND_IMAGE $Tool fake /out/heldout_v7.xlsx
+        $wrong = @(if ($WrongDate) { '--wrong-date' })
+        $word = Invoke-Docker @Box --network none -v "${Dir}:/out" --entrypoint python $env:DEMO_BACKEND_IMAGE $Tool fake /out/heldout_v7.xlsx @wrong
         [IO.File]::WriteAllText("$Dir\word.txt", $word)
         age -p -o $Book $plain
         if ($LASTEXITCODE) { throw 'age -p failed' }
