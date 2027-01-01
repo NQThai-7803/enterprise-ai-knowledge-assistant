@@ -1,5 +1,6 @@
-"""Build the sample document of the demo scene "not yet in force" (deploy/demo/samples/README.md).
-Invented: Nova Digital has no rule on meeting rooms in corpus v3, and no question set asks for one.
+"""Build the sample documents of the demo scenes "not yet in force" and "ended"
+(deploy/demo/samples/README.md). Invented: corpus v3 has no rule on meeting rooms or lockers, and
+no question set asks for one.
 
     docker run --rm -v <repo>:/src -w /src <backend image> python deploy/demo/build_sample.py
 """
@@ -15,8 +16,7 @@ if str(ROOT) not in sys.path:
 
 from scripts.eval.build_repro_hv4 import build_pdf  # noqa: E402
 
-FILE = "ND-ADM-001_Su_dung_phong_hop_v1.0.pdf"
-DOCUMENT = {
+MEETING_ROOMS = {
     "code": "ND-ADM-001",
     "version": "1.0",
     "effective_from": "2027-02-15",
@@ -43,12 +43,43 @@ DOCUMENT = {
         ]
     ],
 }
+LOCKERS = {
+    "code": "ND-ADM-002",
+    "version": "1.0",
+    "effective_from": "2026-10-01",
+    "effective_to": "2026-12-31",
+    "title": "Quy định tạm về tủ đồ cá nhân",
+    "pages": [
+        [
+            "CÔNG TY CÔNG NGHỆ NOVA DIGITAL",
+            "QUY ĐỊNH TẠM VỀ TỦ ĐỒ CÁ NHÂN",
+            "Mã tài liệu: ND-ADM-002. Phiên bản: 1.0.",
+            "Quy định này áp dụng từ ngày 01/10/2026 đến hết ngày 31/12/2026.",
+            "",
+            "Điều 1. Cấp tủ đồ",
+            "1. Mỗi người được dùng một tủ đồ cá nhân, đăng ký tại quầy hành chính.",
+            "2. Tủ đồ không dùng tới trong 3 tuần liên tục thì bị thu lại.",
+            "",
+            "Điều 2. Chìa khóa tủ đồ",
+            "1. Mỗi tủ đồ có một chìa khóa. Người dùng không tự làm thêm chìa.",
+            "2. Người làm mất chìa khóa tủ đồ phải đền 80.000 đồng.",
+            "",
+            "Điều 3. Đồ để trong tủ",
+            "1. Không để thức ăn trong tủ đồ qua đêm.",
+            "2. Không để vật dễ cháy trong tủ đồ.",
+        ]
+    ],
+}
+DOCUMENTS = {
+    "ND-ADM-001_Su_dung_phong_hop_v1.0.pdf": MEETING_ROOMS,
+    "ND-ADM-002_Tu_do_ca_nhan_v1.0.pdf": LOCKERS,
+}
 
 
 def main() -> int:
-    out = Path(__file__).parent / "samples" / FILE
-    build_pdf(DOCUMENT, out)
-    print(out)
+    for file, document in DOCUMENTS.items():
+        build_pdf(document, Path(__file__).parent / "samples" / file)
+        print(file)
     return 0
 
 
