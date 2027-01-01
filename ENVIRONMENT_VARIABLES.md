@@ -299,6 +299,7 @@ RAG_DEDUPE_CLAIM_ANSWERS_ENABLED=true
 RAG_VERSION_AWARE_ENABLED=true
 RAG_VERSION_COUNTERPART_ENABLED=false
 RAG_VERSION_FILTER_IN_QUERY_ENABLED=false
+RAG_ENDED_DOCUMENT_NOTE_ENABLED=false
 ```
 
 Retrieval variable rules:
@@ -353,6 +354,12 @@ Retrieval variable rules:
   - Changes no answer while it is off. Turning it on follows the rule in part 4, written before any measurement.
   - **Eval:** `EVAL_VERSION_FILTER_IN_QUERY` in `scripts/eval/compose.uat-eval.yaml`, `false` by default.
   - **Measured on 2027-01-01:** no question gained its passages, so it fails its rule and stays `false`.
+- `RAG_ENDED_DOCUMENT_NOTE_ENABLED` (boolean, default `false`, 2027-01-01; `docs/design/version-retrieval.md`, "The note on a document that has ended"). Simple path only, and only with `RAG_VERSION_AWARE_ENABLED=true`:
+  - **An answer that cites a document whose `effective_to` is before the reference date** (`retrieval_as_of`) ends with the sentence "Lưu ý: <mã> đã hết hiệu lực sau ngày <ngày> [n].", where [n] is that document's citation. On the last day itself there is no note.
+  - **The backend adds it after the answer is validated.** The prompt is the same with the flag on or off.
+  - **It never mentions a newer version,** whether or not the user may read one.
+  - Changes no answer while it is off. Turning it on is a separate decision of the owner.
+  - **Eval:** `EVAL_ENDED_DOCUMENT_NOTE` in `scripts/eval/compose.uat-eval.yaml`, `false` by default.
 - `RAG_DETERMINISTIC_ROUTE_MODE` (`legacy`, `strict` or `off`; default `strict` since FIX 1, DEC-010; set `legacy` to roll back): the condition copier `_structured_condition_value_answer`, before and after the LLM. `strict` matches cues as whole words on text that keeps its diacritics and requires the chosen source span to share the question's topic. `off` removes this branch. The other deterministic branches are not affected.
 - `RAG_REPAIR_AFTER_LLM_REFUSAL_ENABLED` (boolean, default `false` since DEC-011; FIX 2 group 1): `true` restores the old behaviour. `false` stops the deterministic repair once the LLM has refused in the request. A repair after the validator rejects an LLM answer still runs.
 - `RAG_ANSWER_UNIT_GUARD_ENABLED` (boolean, default `true` since DEC-011; FIX 2 group 2): `false` restores the old behaviour. With `true`, "đồng ý" no longer makes a question a money question, and an answer to "bao nhiêu <unit>" must hold a number with that unit, on every route. An answer saying the documents do not specify the value is exempt.
