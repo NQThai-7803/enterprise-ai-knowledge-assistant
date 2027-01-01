@@ -22,7 +22,8 @@ $chunks = 'psql -U $POSTGRES_USER -d $POSTGRES_DB -Atc ''select count(*), md5(st
 ## 1. Before
 
 - [ ] The owner has said yes to the update.
-- [ ] The tag `demo-2027-01-18` exists, CI is green on it, and the 171 prompts equal those of `demo-2026-12-30` (DEC-070).
+- [ ] The tag `demo-2027-01-18` exists, CI is green on it, and the 171 prompts equal those of `demo-2026-12-30` (DEC-070), also with `RAG_ENDED_DOCUMENT_NOTE_ENABLED` on (DEC-071).
+- [ ] The three conditions of DEC-071 before the tag hold. **If one does not, the flag stays `false`:** the line of step 4 is left out, and ND-ADM-002 is not uploaded.
 - [ ] Funnel is closed. `docker ps --format '{{.Names}}'` shows only `eaka-pilot-*`. At least 2 GB of RAM are free.
 - [ ] The state before is saved:
 
@@ -69,12 +70,15 @@ docker start eaka-pilot-redis-1 eaka-pilot-api-1 eaka-pilot-worker-1 eaka-pilot-
 git fetch origin --tags; git switch --detach demo-2027-01-18
 .\deploy\demo\demo.ps1 build                                   # eaka-backend:demo-<commit>, eaka-frontend:demo-<commit>
 docker images --format '{{.Repository}}:{{.Tag}}' | Select-String 'demo-100148f'   # both old images are still there
+Add-Content .env "`nRAG_ENDED_DOCUMENT_NOTE_ENABLED=true"       # only when the three conditions of DEC-071 hold
+(Select-String -Path .env -Pattern '^RAG_ENDED_DOCUMENT_NOTE_ENABLED=').Count   # 1
+Copy-Item .env "$KEEP\new.env"
 $img = "eaka-backend:demo-$(git rev-parse --short HEAD)"
 docker run --rm --pull never -v "${PWD}\.env:/app/.env:ro" --entrypoint python $img -c $py | Set-Content -Encoding UTF8 "$KEEP\new-settings.txt"
 Compare-Object (Get-Content "$KEEP\before-settings.txt") (Get-Content "$KEEP\new-settings.txt")
 ```
 
-- [ ] The only differences are names that did not exist before. Each new flag is `False`, unless the owner turned it on under DEC-026 and DEC-027. `RAG_DIAGNOSTICS_ENABLED` may differ here: compose sets it to `false` later.
+- [ ] The only differences are names that did not exist before. Each new flag is `False`, unless the owner turned it on under DEC-026 and DEC-027. `RAG_ENDED_DOCUMENT_NOTE_ENABLED` may be `True` (DEC-071). `RAG_DIAGNOSTICS_ENABLED` may differ here: compose sets it to `false` later.
 
 ## 5. Up
 
@@ -120,8 +124,8 @@ docker exec eaka-pilot-postgres-1 sh -c $chunks                # as before-chunk
 ```
 
 - [ ] The old build passes `check -Quick`. Note how long the way back took.
-- [ ] Forward again: `git switch --detach demo-2027-01-18`, then steps 5 and 6.
-- **On the demo day,** without a migration in between, the way back is only `git switch --detach demo-2026-12-30`, then `pilot.ps1 up`. The database stays.
+- [ ] Forward again: `git switch --detach demo-2027-01-18`, `Copy-Item "$KEEP\new.env" .env`, then steps 5 and 6. Without the copy the flag of DEC-071 is lost.
+- **On the demo day,** without a migration in between, the way back is only `git switch --detach demo-2026-12-30`, then `pilot.ps1 up`. The database stays. The flag's line in `.env` may stay too: the old build ignores it.
 - **Not as in T13's way back,** which makes the PostgreSQL container again from `compose.yaml` alone, with a published port. Here the running container is used.
 - **Uploads** are restored from `before-uploads.tgz` only if the volume is lost.
 
@@ -136,12 +140,16 @@ Results are ids, statuses and times. What was not run is written down as not run
 - [ ] The Stop button. Leaving the page while an answer is being written, then coming back.
 - [ ] Every question of the demo script, twice: answer, citations, waiting time. An unstable question is reported, not fixed on its own.
 - [ ] The waiting time with three people asking at once.
-- [ ] **On 2027-01-14, not earlier:** upload `ND-ADM-001`, the sample that is not yet in force, with the values of `deploy/demo/samples/README.md`. First these three are finished:
+- [ ] **On 2027-01-14, not earlier:** upload the two samples with the values of `deploy/demo/samples/README.md`: `ND-ADM-001`, not yet in force, and `ND-ADM-002`, ended (only when the flag of DEC-071 is on). First these three are finished:
   - [ ] held-out v7;
   - [ ] the permission matrix;
   - [ ] the two evenings of the trial.
-- [ ] Ask its two questions twice each. An unstable one is left out of the script; if both are, delete the document.
-- [ ] **From this upload on, `pilot.ps1 check` prints FAIL on the lines "lists its twin's documents",** because it expects corpus v3 only, and `n` is one higher. No other FAIL line is allowed.
+- [ ] Ask the two questions of each sample, twice each. An unstable one is left out of the script; if both of a sample are, delete that document.
+- [ ] **Ask every question of the demo script again** (DEC-071, condition 4). For each one:
+  - [ ] no sample among the citations, except in the samples' own questions;
+  - [ ] the answer is still right and complete.
+  - A question that fails: delete the sample that caused it, then ask the question again.
+- [ ] **From this upload on, `pilot.ps1 check` prints FAIL on the lines "lists its twin's documents",** because it expects corpus v3 only, and `n` is higher by the number of samples. No other FAIL line is allowed.
 - [ ] A final backup, after the upload: step 2 again, into another folder.
 
 ## Turning the laptop off
