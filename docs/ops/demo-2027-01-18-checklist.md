@@ -145,6 +145,9 @@ Results are ids, statuses and times. What was not run is written down as not run
   - [ ] the permission matrix;
   - [ ] the two evenings of the trial.
 - [ ] Ask the two questions of each sample, twice each. An unstable one is left out of the script; if both of a sample are, delete that document.
+- [ ] Look at these answers in the interface too. The run on GitHub Actions (DEC-071, condition 3) showed only their text:
+  - [ ] the note "Lưu ý: …" is shown in full, with its citation number;
+  - [ ] each citation number opens the right document: ND-ADM-001 or ND-ADM-002.
 - [ ] **Ask every question of the demo script again** (DEC-071, condition 4). For each one:
   - [ ] no sample among the citations, except in the samples' own questions;
   - [ ] the answer is still right and complete.

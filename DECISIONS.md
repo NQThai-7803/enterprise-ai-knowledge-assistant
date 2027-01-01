@@ -1918,7 +1918,10 @@ Each one can still be set to `false`.
 - **Three conditions before the tag:**
   1. #236 is merged by the end of 2027-01-10 (merged on 2027-01-01).
   2. The 171 prompts are equal on the release branch with the flag on.
-  3. One run on GitHub Actions with the real model and the samples below shows the note with the flag on, and none with it off.
+  3. One run on GitHub Actions with the real model and the samples below shows the note with the flag on, and none with it off. **Held on 2027-01-01:** run 53112582642, commit `e4cfc85` of a helper branch that was not merged; its `app/` is the one of main at `bfc8e20`.
+     - 4 questions, twice with the flag on and twice with it off: 16 answers, all right, each citing only its own document.
+     - The note on ND-ADM-002: 4 of 4 answers with the flag on, 0 of 4 with it off. The note on ND-ADM-001, not yet in force: 8 of 8.
+     - **It ran on a CPU, and nobody has looked at the note in the interface.** The GPU and the context length of the demo were not part of it.
 - **If one of these three does not hold before the tag, the flag stays `false`.**
 - **Condition 4, on 2027-01-14, after ND-ADM-001 and ND-ADM-002 are uploaded:** every question of the demo script is asked again.
   - A sample may not appear among the citations of another question, and each answer is still right and complete.
