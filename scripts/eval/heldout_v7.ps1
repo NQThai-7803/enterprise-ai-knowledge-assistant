@@ -88,6 +88,13 @@ function Get-ModelDigest([string]$Model) {
     if (-not $found) { throw "Ollama has no $Model" }
     $found.digest
 }
+function Assert-Ollama($LockData) {
+    foreach ($scope in 'Process', 'User', 'Machine') {
+        if ([Environment]::GetEnvironmentVariable('OLLAMA_DEBUG', $scope)) { throw "OLLAMA_DEBUG is set ($scope): Ollama would log the prompts" }
+    }
+    $name = $LockData.settings.LLM_OLLAMA_MODEL
+    if ((Get-ModelDigest $name) -ne $LockData.model_digest) { throw "$name is not the model of the lock" }
+}
 function Assert-Gpu([string]$Model) {
     # an empty prompt only loads the model
     $body = @{ model = $Model; prompt = '' } | ConvertTo-Json
@@ -157,11 +164,8 @@ switch ($Action) {
         $free = Get-FreeGB
         if ($free -lt $MinFreeGB) { throw "$free GB of RAM are free, $MinFreeGB are needed" }
         if ((Get-Docker image inspect $lockData.image --format '{{.Id}}') -ne $lockData.image_id) { throw "$($lockData.image) is not the image of the lock" }
-        foreach ($scope in 'Process', 'User', 'Machine') {
-            if ([Environment]::GetEnvironmentVariable('OLLAMA_DEBUG', $scope)) { throw "OLLAMA_DEBUG is set ($scope): Ollama would log the prompts" }
-        }
+        Assert-Ollama $lockData
         $model = $lockData.settings.LLM_OLLAMA_MODEL
-        if ((Get-ModelDigest $model) -ne $lockData.model_digest) { throw "$model is not the model of the lock" }
         [IO.File]::WriteAllText($Started, (Get-Date -Format o))
         Remove-Item $Memory -ErrorAction SilentlyContinue
         # Throwaway passwords, in the environment of this window and in the volume in memory.
@@ -197,6 +201,7 @@ switch ($Action) {
         if (Test-Path $Public) { throw "held-out v7 ran already ($Public): it runs once" }
         Assert-Stack
         if (-not (Test-Private 'prepared')) { throw 'prepare did not finish: heldout_v7.ps1 wipe, then prepare' }
+        Assert-Ollama $lockData
         $model = $lockData.settings.LLM_OLLAMA_MODEL
         Assert-Gpu $model
         $import = -not (Test-Private 'heldout_v7.yaml')  # a stopped run goes on with the rest

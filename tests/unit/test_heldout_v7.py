@@ -152,7 +152,9 @@ def _run_block() -> str:
     return script[script.index("\n    'run' {") : script.index("\n    'seal' {")]
 
 
-@pytest.mark.parametrize("check", ["-ne $lockData.sha256", "'dates', $Set", "Assert-Stack"])
+@pytest.mark.parametrize(
+    "check", ["-ne $lockData.sha256", "'dates', $Set", "Assert-Stack", "Assert-Ollama $lockData"]
+)
 def test_a_check_before_the_first_question_is_made_by_every_run(check: str) -> None:
     """Not only by the run that imports the workbook: `run` is also the command that goes on."""
     before = _run_block().split("Start-MemoryLog")[0]
