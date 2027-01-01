@@ -1637,7 +1637,9 @@ class GroundedAnswerService:
                             current_user=current_user,
                             parts=parts,
                         )
-                    return _with_not_in_force_note(outcome, facts)
+                    return _with_validity_notes(
+                        outcome, facts, ended_note=self.settings.rag_ended_document_note_enabled
+                    )
                 reason, retry_text = outcome
                 if retry_text is None or attempt == 2:
                     break
@@ -6301,6 +6303,7 @@ def _cited_to(claim: str, label: str) -> str:
 
 
 _NOT_IN_FORCE_NOTE = "Lưu ý: {label} chưa có hiệu lực, áp dụng từ {date} [{order}]."
+_ENDED_NOTE = "Lưu ý: {label} đã hết hiệu lực sau ngày {date} [{order}]."
 
 
 def _versions_that_apply(
@@ -6374,11 +6377,13 @@ def _with_version_notes(
     )
 
 
-def _with_not_in_force_note(
-    draft: _AnswerDraft, facts: Mapping[UUID, VersionFacts]
+def _with_validity_notes(
+    draft: _AnswerDraft, facts: Mapping[UUID, VersionFacts], *, ended_note: bool
 ) -> _AnswerDraft:
-    """DEC-044: an answer citing a document not yet in force says so, with its date. The note
-    carries that document's citation (DEC-048), so it is never a "verified" line without one."""
+    """DEC-044: an answer citing a document not yet in force says so, with its date; with
+    `ended_note`, so does one citing a document that has ended. The note carries that document's
+    citation (DEC-048), so it is never a "verified" line without one. It never speaks of a newer
+    version: the asker may not be allowed to know that there is one."""
     if not facts or draft.grounding_status != GroundingStatus.ANSWERED:
         return draft
     as_of = retrieval_as_of()[0]
@@ -6390,11 +6395,14 @@ def _with_not_in_force_note(
         if document_id in notes or fact is None or order is None:
             continue
         if fact.effective_from is not None and fact.effective_from > as_of:
-            version = fact.version and f"v{fact.version}"
-            label = " ".join(filter(None, (fact.code or fact.title, version)))
-            notes[document_id] = _NOT_IN_FORCE_NOTE.format(
-                label=label, date=fact.effective_from.strftime("%d/%m/%Y"), order=order
-            )
+            note, day = _NOT_IN_FORCE_NOTE, fact.effective_from
+        elif ended_note and fact.effective_to is not None and fact.effective_to < as_of:
+            note, day = _ENDED_NOTE, fact.effective_to
+        else:
+            continue
+        version = fact.version and f"v{fact.version}"
+        label = " ".join(filter(None, (fact.code or fact.title, version)))
+        notes[document_id] = note.format(label=label, date=day.strftime("%d/%m/%Y"), order=order)
     if not notes:
         return draft
     return replace(draft, content=f"{draft.content.rstrip()}\n\n{' '.join(notes.values())}")

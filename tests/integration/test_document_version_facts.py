@@ -5,6 +5,7 @@ import uuid
 from datetime import date
 
 import pytest
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import (
@@ -50,6 +51,22 @@ async def seed_and_read(factory: async_sessionmaker[AsyncSession]) -> tuple:
         await session.commit()
         facts = await version_facts_by_id(session, {old.id, new.id})
         return facts, old.id, new.id, department.name
+
+
+def test_the_facts_of_a_document_do_not_tell_that_a_newer_version_exists(
+    async_session_factory_for_tests: async_sessionmaker[AsyncSession],
+) -> None:
+    """The note on a document that has ended reads only these facts."""
+
+    async def read() -> tuple[object, object]:
+        _, old, new, _ = await seed_and_read(async_session_factory_for_tests)
+        async with async_session_factory_for_tests() as session:
+            with_newer = await version_facts_by_id(session, {old})
+            await session.execute(delete(Document).where(Document.id == new))
+            return with_newer, await version_facts_by_id(session, {old})
+
+    with_newer, alone = asyncio.run(read())
+    assert with_newer == alone and len(alone) == 1
 
 
 def test_version_facts_read_code_version_dates_department_and_predecessor(

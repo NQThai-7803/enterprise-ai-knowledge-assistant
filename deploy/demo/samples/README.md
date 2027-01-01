@@ -32,6 +32,7 @@ Cuối câu trả lời phải có dòng do backend thêm, kèm số trích dẫ
 
 ## Trước khi dùng
 
+- **Chỉ tải lên bản demo ngày 14/01/2027,** sau khi đã chạy xong held-out v7, ma trận quyền và hai buổi dùng thử (`docs/ops/demo-2027-01-18-checklist.md`, mục 8).
 - **Chưa hỏi thử với mô hình thật.** Hỏi hai lần mỗi câu trên bản demo, cùng lúc với các câu khác của kịch bản. Câu nào không ổn định thì bỏ, không sửa hệ thống riêng cho câu đó.
-- Tài liệu này không thuộc corpus v3. `pilot.ps1 check` so danh sách tài liệu của từng tài khoản, nên sẽ báo FAIL khi có thêm tài liệu này. Tải lên sau khi `check` đã xong.
+- Tài liệu này không thuộc corpus v3. `pilot.ps1 check` so danh sách tài liệu của từng tài khoản, nên từ lúc tải lên sẽ báo FAIL ở các dòng "lists its twin's documents". Dòng khác báo FAIL là lỗi thật.
 - Xóa tài liệu khi không dùng cảnh này nữa.

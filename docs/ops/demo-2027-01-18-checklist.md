@@ -136,7 +136,13 @@ Results are ids, statuses and times. What was not run is written down as not run
 - [ ] The Stop button. Leaving the page while an answer is being written, then coming back.
 - [ ] Every question of the demo script, twice: answer, citations, waiting time. An unstable question is reported, not fixed on its own.
 - [ ] The waiting time with three people asking at once.
-- [ ] A final backup: step 2 again, into another folder.
+- [ ] **On 2027-01-14, not earlier:** upload `ND-ADM-001`, the sample that is not yet in force, with the values of `deploy/demo/samples/README.md`. First these three are finished:
+  - [ ] held-out v7;
+  - [ ] the permission matrix;
+  - [ ] the two evenings of the trial.
+- [ ] Ask its two questions twice each. An unstable one is left out of the script; if both are, delete the document.
+- [ ] **From this upload on, `pilot.ps1 check` prints FAIL on the lines "lists its twin's documents",** because it expects corpus v3 only, and `n` is one higher. No other FAIL line is allowed.
+- [ ] A final backup, after the upload: step 2 again, into another folder.
 
 ## Turning the laptop off
 

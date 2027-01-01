@@ -137,16 +137,148 @@ def test_an_answer_citing_a_document_not_yet_in_force_says_so_with_its_citation(
         retrieved_chunk_count=1, response_time_ms=1, prompt_tokens=1, completion_tokens=1,
         citations=(_citation(OLD, 1), _citation(OTHER, 2)),
     )  # fmt: skip
-    noted = gas._with_not_in_force_note(draft, _facts(date(2027, 1, 1)))
+    noted = gas._with_validity_notes(draft, _facts(date(2027, 1, 1)), ended_note=False)
     note = "Lưu ý: KH-2027 v1.0 chưa có hiệu lực, áp dụng từ 01/01/2027 [2]."
     assert noted.content == f"{draft.content}\n\n{note}"
     # DEC-048: the note is a cited sentence, never a "verified" one without a source.
     segments = gas.answer_segments(noted.content, question="Kho mo cua?", citation_ids=[1, 2])
     assert (segments[-1]["kind"], segments[-1]["citation_ids"]) == ("verified", [2])
-    unchanged = gas._with_not_in_force_note(
-        replace(draft, citations=(_citation(OLD, 1),)), _facts(date(2027, 1, 1))
+    unchanged = gas._with_validity_notes(
+        replace(draft, citations=(_citation(OLD, 1),)),
+        _facts(date(2027, 1, 1)),
+        ended_note=False,
     )
     assert unchanged.content == draft.content
+
+
+def _noted(
+    monkeypatch: pytest.MonkeyPatch,
+    facts: dict[UUID, VersionFacts],
+    cited: tuple[UUID, ...],
+    *,
+    ended_note: bool = True,
+    status: GroundingStatus = GroundingStatus.ANSWERED,
+) -> tuple[str, str]:
+    """The answer before and after the notes of its cited documents."""
+    monkeypatch.setattr(gas, "retrieval_as_of", lambda: (AS_OF, "EVAL_AS_OF_DATE"))
+    draft = gas._AnswerDraft(
+        content="Kho mo cua luc 7 gio.", grounding_status=status, retrieved_chunk_count=1,
+        response_time_ms=1, prompt_tokens=1, completion_tokens=1,
+        citations=tuple(_citation(d, n) for n, d in enumerate(cited, start=1)),
+    )  # fmt: skip
+    noted = gas._with_validity_notes(draft, facts, ended_note=ended_note)
+    return draft.content, noted.content
+
+
+ENDED = date(2026, 12, 14)  # the day before AS_OF
+ENDED_NOTE = "Lưu ý: QD-KHO-01 v1.0 đã hết hiệu lực sau ngày 14/12/2026 [1]."
+
+
+@pytest.mark.parametrize(
+    ("ends", "note"),
+    [(ENDED, ENDED_NOTE), (AS_OF, None), (date(2026, 12, 16), None), (None, None)],
+    ids=["ended", "last day", "still in force", "no end date"],
+)
+def test_an_answer_citing_a_document_that_has_ended_says_so(monkeypatch, ends, note) -> None:
+    facts = _facts(date(2027, 1, 1))
+    facts[OLD] = replace(facts[OLD], effective_to=ends)
+    before, after = _noted(monkeypatch, facts, (OLD,))
+    assert after == (f"{before}\n\n{note}" if note else before)
+    if note:  # as DEC-048: a cited sentence, never a "verified" one without a source
+        last = gas.answer_segments(after, question="Kho mo cua?", citation_ids=[1])[-1]
+        assert (last["kind"], last["citation_ids"]) == ("verified", [1])
+
+
+def test_the_note_on_an_ended_document_is_off_by_default(monkeypatch) -> None:
+    assert settings().rag_ended_document_note_enabled is False
+    facts = _facts(date(2027, 1, 1))
+    facts[OLD] = replace(facts[OLD], effective_to=ENDED)
+    before, after = _noted(monkeypatch, facts, (OLD,), ended_note=False)
+    assert after == before
+
+
+def test_two_ended_documents_get_a_note_each_and_one_cited_twice_gets_one(monkeypatch) -> None:
+    facts = _facts(date(2025, 1, 1))
+    for document_id in (OLD, OTHER):
+        facts[document_id] = replace(
+            facts[document_id], effective_from=date(2025, 1, 1), effective_to=ENDED
+        )
+    before, after = _noted(monkeypatch, facts, (OLD, OTHER, OLD))
+    other = "Lưu ý: KH-2027 v1.0 đã hết hiệu lực sau ngày 14/12/2026 [2]."
+    assert after == f"{before}\n\n{ENDED_NOTE} {other}"
+
+
+def test_a_refusal_gets_no_note(monkeypatch) -> None:
+    facts = _facts(date(2027, 1, 1))
+    facts[OLD] = replace(facts[OLD], effective_to=ENDED)
+    before, after = _noted(monkeypatch, facts, (OLD,), status=GroundingStatus.NO_ANSWER)
+    assert after == before
+
+
+def test_the_two_notes_never_speak_of_the_same_document(monkeypatch) -> None:
+    facts = _facts(date(2027, 1, 1))
+    facts[OLD] = replace(facts[OLD], effective_to=ENDED)
+    before, after = _noted(monkeypatch, facts, (OLD, OTHER))
+    coming = "Lưu ý: KH-2027 v1.0 chưa có hiệu lực, áp dụng từ 01/01/2027 [2]."
+    assert after == f"{before}\n\n{ENDED_NOTE} {coming}"
+    # The upload refuses such dates; an old row that has them still gets one note.
+    facts[OTHER] = replace(facts[OTHER], effective_to=ENDED)
+    assert _noted(monkeypatch, facts, (OTHER,))[1].count("Lưu ý") == 1
+
+
+def _ask_about_an_ended_document(
+    monkeypatch: pytest.MonkeyPatch, *, on: bool, hidden_successor: bool = False
+) -> tuple:
+    """The new version exists or not; the asker may not read it, so retrieval never returns it."""
+    monkeypatch.setattr(gas, "retrieval_as_of", lambda: (AS_OF, "EVAL_AS_OF_DATE"))
+    facts = {OLD: replace(_facts(AS_OF)[OLD], effective_to=ENDED)}
+    if hidden_successor:
+        facts[NEW] = _facts(date(2026, 12, 15))[NEW]
+    service, _, _, _, llm, _, _ = make_service(
+        retrieval=FakeRetrievalService(
+            retrieval_result(_hit(1, "Quy dinh kho ban 1. Kho mo cua luc 7 gio."))
+        ),
+        llm=SequentialFakeLLMProvider(_generation("Kho mo cua luc 7 gio [SOURCE_1].")),
+        citation_validation=StrictCitationValidation(citations=(_citation(OLD, 1),)),
+        settings_obj=settings(
+            rag_answer_mode="simple",
+            rag_version_aware_enabled=True,
+            rag_ended_document_note_enabled=on,
+        ),
+    )
+
+    async def version_facts(self: Any, ids: set[UUID]) -> dict[UUID, VersionFacts]:
+        return {k: v for k, v in facts.items() if k in ids}
+
+    monkeypatch.setattr(gas.GroundedAnswerService, "_version_facts", version_facts)
+    result = asyncio.run(
+        service.answer_question(
+            current_user=user(), session_id=chat_session().id, question="Gio nao kho mo cua?"
+        )
+    )
+    return result, [[(m.role, m.content) for m in sent] for sent in llm.message_history]
+
+
+def test_the_flag_changes_the_answer_and_not_what_the_llm_reads(monkeypatch) -> None:
+    off, sent_off = _ask_about_an_ended_document(monkeypatch, on=False)
+    on, sent_on = _ask_about_an_ended_document(monkeypatch, on=True)
+    assert sent_on == sent_off and len(sent_on) == 1
+    plain = off.assistant_message.content
+    assert "hết hiệu lực" not in plain
+    assert on.assistant_message.content == f"{plain}\n\n{ENDED_NOTE}"
+
+
+def test_a_newer_version_the_asker_may_not_read_changes_nothing(monkeypatch, caplog) -> None:
+    caplog.set_level("DEBUG")
+    alone, sent_alone = _ask_about_an_ended_document(monkeypatch, on=True)
+    logged_alone = [r.getMessage() for r in caplog.records]
+    caplog.clear()
+    hidden, sent = _ask_about_an_ended_document(monkeypatch, on=True, hidden_successor=True)
+    assert hidden.assistant_message.content == alone.assistant_message.content
+    assert hidden.assistant_message.content.endswith(ENDED_NOTE)
+    assert sent == sent_alone
+    assert [r.getMessage() for r in caplog.records] == logged_alone
+    assert not any(str(NEW) in f"{r.getMessage()} {r.__dict__}" for r in caplog.records)
 
 
 def test_a_document_without_dates_or_another_version_gets_no_note() -> None:

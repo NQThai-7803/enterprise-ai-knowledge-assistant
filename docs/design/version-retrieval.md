@@ -39,7 +39,7 @@ Each part needs `RAG_VERSION_AWARE_ENABLED=true` and the simple answer mode. All
 | State of a version | Today (read in the code; the filter run on each state) | With the flag |
 |---|---|---|
 | Lifecycle SUPERSEDED or ARCHIVED | Retrieved like any other; it only loses ties in the ranking. The filter ignores it, so an ARCHIVED 2.0 drops 1.0. The source line in the prompt still says "in force", then "lifecycle: ARCHIVED" | The same |
-| `effective_to` in the past | The same, and the source line says "no longer in force". The person asking is not told | The same |
+| `effective_to` in the past | The same, and the source line says "no longer in force". The person asking is told only with `RAG_ENDED_DOCUMENT_NOTE_ENABLED` (below) | The same |
 | Lifecycle DRAFT | Never retrieved (`RAG_DRAFT_DOCUMENT_POLICY=exclude`, the default) | Not a member |
 | Processing status ARCHIVED, or any other than READY | Never retrieved | Not a member |
 
@@ -49,7 +49,27 @@ Each part needs `RAG_VERSION_AWARE_ENABLED=true` and the simple answer mode. All
 - **Known limit:** when 1.0 really should apply again (2.0 was temporary, or uploaded by mistake), the uploader removes the link or deletes 2.0. A deleted document is not a member.
 - **The lifecycle and end date of 1.0 itself are not a leak.** Someone who may read only 1.0 already sees them on its page.
 
-**Approved for after 30/12, because it would differ from today:** an answer that cites an ended or ARCHIVED version does not say so; the DEC-044 note covers only a version not yet in force. Proposal: a similar line, "Lưu ý: SK-XE v2.0 đã hết hiệu lực sau ngày 31/05/2031 [1].", in its own PR and behind its own flag (requirements in `TASKS.md`). It would also change answers from documents with a single version, so it is not in part 1.
+### The note on a document that has ended
+
+**Built on 2027-01-01 behind `RAG_ENDED_DOCUMENT_NOTE_ENABLED`, default `false`** (`_with_validity_notes` in `grounded_answer_service.py`). An answer that cites a document past its end date gets one more sentence: "Lưu ý: SK-XE v2.0 đã hết hiệu lực sau ngày 31/05/2031 [1]."
+
+- **When:** the answer is not a refusal, and it cites a document whose `effective_to` is before `retrieval_as_of()`. On the last day itself the document is still in force, so there is no note. One sentence per document. A document gets this note or the DEC-044 note, never both.
+- **Where the date comes from:** the uploader's metadata, never the text of the document. Without `effective_to` there is no note.
+- **Who writes it:** the backend, after the answer is validated. The LLM neither writes it nor reads anything new.
+- **What it never says:** that a newer version exists. That holds also when the person may read it, so the sentence is the same for everyone and tells nobody about a hidden document. Nothing is logged or counted.
+- **Not covered:** an ARCHIVED document without an end date. The prompt calls it "in force" today, and correcting that would change the prompt.
+
+**Measured on 2027-01-01, no LLM:**
+
+| Check | Result |
+|---|---|
+| The 171 dev prompts, flag off and on | 171/171 equal, by hash |
+| The same against the tag `demo-2026-12-30` | 171/171 equal |
+| Control: two retrieved chunks change places | 156 prompts differ |
+| Dev answers that could change, if the LLM cited every source it was given | 0/171 |
+| Control: every document given an end date in the past | 171/171 change |
+
+**The dev sets show that the flag does no harm there, not that it helps.** Only ND-HR-003 v2.0 has an end date, and v2.1 takes its place in every prompt after that date.
 
 ## The permission rule
 
@@ -344,4 +364,4 @@ The retrieval-only run of the 171 dev questions and part 3 wait until after 30/1
 4. Walk through a hidden version's link (case 4), rather than stop at it.
 5. `supersedes_document_id` shown to people who may not read the old version: a separate PR.
 
-**Approved by the owner, 2026-12-26, after the five above:** an answer that cites an ended or ARCHIVED version says so ("Lifecycle and end dates"). Not built yet: `TASKS.md`, "After 2026-12-30".
+**Approved by the owner, 2026-12-26, after the five above:** an answer that cites an ended or ARCHIVED version says so ("Lifecycle and end dates"). Built for an ended version on 2027-01-01, behind its flag; not for an ARCHIVED one without an end date.
