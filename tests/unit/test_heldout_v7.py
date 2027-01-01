@@ -161,6 +161,23 @@ def test_a_check_before_the_first_question_is_made_by_every_run(check: str) -> N
     assert len(lines[0]) - len(lines[0].lstrip()) == 8  # the block's own level, inside no `if`
 
 
+def test_run_refuses_a_stack_whose_prepare_did_not_finish() -> None:
+    """`prepare` alone compares the text chunks and the access matrix with what is expected."""
+    script = (ROOT / "scripts/eval/heldout_v7.ps1").read_text(encoding="ascii")
+    prepare = script[script.index("\n    'prepare' {") : script.index("\n    'run' {")]
+    marked = prepare.index("touch /private/prepared")
+    assert marked > max(prepare.index(check) for check in ("bootstrap_corpus_v3", "$want", "-Gpu"))
+    assert "Test-Private 'prepared'" in _run_block().split("$import")[0]
+
+
+def test_wipe_trusts_only_a_sealed_file_that_was_checked() -> None:
+    """A sealed file that is cut short must not open the way to `wipe`."""
+    script = (ROOT / "scripts/eval/heldout_v7.ps1").read_text(encoding="ascii")
+    seal = script[script.index("\n    'seal' {") : script.index("\n    'wipe' {")]
+    assert '-o `"$Sealed`"' not in seal
+    assert seal.index("-le $size") < seal.index("Move-Item")
+
+
 def test_the_sealed_results_hold_no_password_and_not_the_workbook(tmp_path: Path) -> None:
     for name in ("env.json", v7.BOOK, "heldout_v7.yaml", "graded.json", "errors.txt"):
         (tmp_path / name).write_text(name, encoding="utf-8")

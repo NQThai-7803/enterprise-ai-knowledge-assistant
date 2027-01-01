@@ -187,6 +187,7 @@ switch ($Action) {
             "text chunks: as in the demo ($($lockData.chunks.count))"
             Assert-Stack
             Assert-Gpu $model
+            Invoke-Docker exec "$Project-vault-1" touch /private/prepared  # `run` asks for it
         } finally { Stop-Job $log; Remove-Job $log }
         Show-Memory
         'READY. The owner closes every AI tool and leaves the laptop. Thinh: heldout_v7.ps1 run'
@@ -195,6 +196,7 @@ switch ($Action) {
         $lockData = Read-Lock
         if (Test-Path $Public) { throw "held-out v7 ran already ($Public): it runs once" }
         Assert-Stack
+        if (-not (Test-Private 'prepared')) { throw 'prepare did not finish: heldout_v7.ps1 wipe, then prepare' }
         $model = $lockData.settings.LLM_OLLAMA_MODEL
         Assert-Gpu $model
         $import = -not (Test-Private 'heldout_v7.yaml')  # a stopped run goes on with the rest
@@ -240,9 +242,10 @@ switch ($Action) {
         $lockData = Read-Lock
         if (-not (Test-Private 'graded.json')) { throw 'no graded results: heldout_v7.ps1 run' }
         $size = [long]"$(Invoke-Tool @() 'pack')".Trim()
-        Invoke-Pipe "docker exec $Project-vault-1 cat /private/results-v7.tar.gz | age -r $($lockData.age_recipient) -o `"$Sealed`""
+        Invoke-Pipe "docker exec $Project-vault-1 cat /private/results-v7.tar.gz | age -r $($lockData.age_recipient) -o `"$Sealed.part`""
         # age writes a little more than it reads: less means that the pipe was cut
-        if ((Get-Item $Sealed).Length -le $size) { Remove-Item $Sealed; throw 'the sealed file is not whole: seal again' }
+        if ((Get-Item "$Sealed.part").Length -le $size) { Remove-Item "$Sealed.part"; throw 'the sealed file is not whole: seal again' }
+        Move-Item -Force "$Sealed.part" $Sealed  # `wipe` takes a file of this name for whole results
         "$Sealed`nsha256 $((Get-FileHash $Sealed -Algorithm SHA256).Hash.ToLower())"
         'Copy it to the USB stick, then: heldout_v7.ps1 wipe'
     }
