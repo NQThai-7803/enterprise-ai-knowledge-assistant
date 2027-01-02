@@ -4,9 +4,13 @@ Ghi chú: prompt được dán nguyên văn, chỉ che MSSV. Nhật ký được
 
 | Ngày | Công cụ, model | Prompt gốc (dán nguyên văn) | Dùng cho phần nào | PR | Thịnh đã kiểm tra gì |
 |---|---|---|---|---|---|
+| 28/11/2026 | Claude Code, Claude Opus 5.5 | Bạn lấy thêm tài liệu mẫu trên mạng test, đặc biệt phải có bằng chứng rõ ràng để dễ báo cáo<br>bắt đầu theo thứ tự 1-2-3 | Claude soạn câu hỏi, đáp án và báo cáo của held-out v4 (bản thử 26 câu và bộ đầy đủ), chạy trên bản demo. | Không có | Chưa kiểm tra. |
 | 30/11/2026 | Claude Code, Claude Opus 5.5 | Xem P2 bên dưới | Báo cáo môn Kiểm thử phần mềm. Khi làm yêu cầu này, Claude viết `test_wb_permissions.py` (không nằm trong repo này); prompt không nhắc riêng đến test. | Không có | Claude chạy, 46 test đạt. Không nhớ đã tự kiểm tra gì. |
 | 03/12/2026 | Claude Code, Claude Opus 5.5 | Xem P3 bên dưới | Như dòng trên: Claude cập nhật `test_wb_permissions.py`, có 16 ca B1–B8 giống các ca trong commit 7683533. | Không có | Claude chạy lại, 46 test đạt. Không nhớ đã tự kiểm tra gì. |
 | 04/12/2026 | Claude (chưa xác định phiên bản) | Không còn lưu prompt gốc, không viết lại theo trí nhớ. | Viết test hộp trắng `test_hop_trang_quyen_tai_lieu.py`, commit 7683533. Tệp có trên máy từ 02/12/2026, commit ngày 04/12/2026. | #176 | Đã tự chạy 22 test và đo độ phủ của `permissions.py` bằng PowerShell; CI ngày 04/12 đạt. Ngày 23/12 đã so 16 ca B1–B8 với Bảng 5.2 và 5.5 của báo cáo môn Kiểm thử: khớp. |
+| 11/12/2026 | Claude Code, Claude Opus 5.5 | Xem P6 bên dưới | Claude soạn toàn bộ câu hỏi và đáp án của held-out v5 (80 câu). Thịnh giữ tệp và khóa giải mã. | Không có | Chưa kiểm tra. |
+| 13/12/2026 | Claude Code, Claude Opus 5.5 | Xem P7 bên dưới | Claude đọc 19 câu của held-out v5 bị chấm sai hoặc từ chối sai và rà các câu được chấm đúng; đổi loại HO5-024 và HO5-044. Tin gửi Thái ghi "Đội đọc" là không đúng. | Không có | Chưa kiểm tra. |
+| 18/12/2026 | Claude Code, Claude Opus 5.5 | Xem P8 bên dưới | Claude soạn câu hỏi và đáp án của held-out v6 (30 câu), bộ phiên 2 câu (20 phiên) và bộ câu mơ hồ T10 (32 câu). Tin gửi Thái ghi "đội tự đặt câu" là không đúng. | Không có | Chưa kiểm tra. |
 | 21/12/2026 | Claude Code, Claude Opus 5.5 | Xem P1 bên dưới | Thiết lập Git và quy trình làm việc; các bước đưa commit 7683533 vào `main` | #176 | Đã yêu cầu đặt cấu hình Git cho repo; Claude đặt và kiểm tra lại. |
 | 22/12/2026 | Claude Code, Claude Opus 5.6 | KAN-134. Tên nhánh sẽ là docs/KAN-134-database-design<br>KAN-135, nhánh test/KAN-135-kiem-thu-hop-trang: PR đầu tiên, làm trước.<br>KAN-134, nhánh docs/KAN-134-database-design: từ điển dữ liệu. | Chạy kiểm thử trên bản ghép với `main`, đẩy nhánh, viết mô tả và mở PR | #176, #177 | Đã chốt tên nhánh, thứ tự PR và xem trang PR KAN-135. |
 | 22/12/2026 | Claude Code, Claude Opus 5.6 | Thái chọn cách 2. Mình tạo task Jira mới "Cập nhật từ điển dữ liệu DATABASE_DESIGN.md", mã KAN-xxx. Làm trên nhánh docs/KAN-xxx-database-design, chỉ sửa DATABASE_DESIGN.md. Bổ sung các cột còn thiếu của documents, chat_messages, message_citations, chat_sessions, audit_logs. Viết bảng cột cho chat_sessions và chat_messages theo đúng mẫu các bảng khác (tên cột, kiểu, null, mặc định, ràng buộc, migration thêm cột). Mỗi cột phải xác nhận bằng model trong app/models/ và migration trong alembic/versions/, không suy đoán. Ghi nhật ký AI vào docs/ai-usage-log/thinh.md, rồi mở PR để Thái review. Mục 3.1.5 của báo cáo giữ câu trỏ tới DATABASE_DESIGN.md, thêm câu đối chiếu với app/models/. | `DATABASE_DESIGN.md`: bảng cột của `chat_sessions`, `chat_messages`; cột còn thiếu của `documents`, `message_citations`; migration của `audit_logs`; ngày 23/12 viết lại câu về cách lưu tin nhắn thành hai gạch đầu dòng theo review của Thái | [#177](https://github.com/NQThai-7803/enterprise-ai-knowledge-assistant/pull/177) | Ngày 23/12/2026, sau khi PR #177 được merge: so kiểu dữ liệu và nullable của `grounding_status`, `error_code`, `started_at`, `reply_to_message_id` với `app/models/chat_message.py`; so các cột thêm mới với migration `20261129_0015`; đọc hai gạch đầu dòng về `/messages` và `/messages/stream`, đối chiếu với `chat_generation_service.py` và `grounded_answer_service.py`. Kết quả: khớp. |
@@ -15,9 +19,13 @@ Ghi chú: prompt được dán nguyên văn, chỉ che MSSV. Nhật ký được
 | 23/12/2026 | Claude Code, Claude Opus 5.6 | Hướng dẫn mình vẽ 7 sơ đồ sau<br>Vẽ 7 sơ đồ ở Chương 3 (Hình 3.1–3.6 và 3.9). | Viết tệp hướng dẫn: danh sách khối, nhãn và mũi tên của 7 hình, lấy theo mã nguồn. | #179 | Xem dòng 24/12/2026. |
 | 22/12 và 23/12/2026 | Claude Opus 5.6 (theo Thịnh cho biết) | Không tìm thấy prompt gốc trong lịch sử trên máy, không viết lại theo trí nhớ. | Tạo bản đầu của Hình 3.1–3.6 và 3.9 (Chương 3, Mục 7), tệp draw.io, dựa trên hướng dẫn vẽ ở hai dòng trên. | #179 | Xem dòng 24/12/2026. |
 | 24/12/2026 | Claude Code, Claude Opus 5.6 | xem lại các hình giúp mình<br>Thái đồng ý sử dụng các hình AI đã sửa<br>Mục 9, 5 câu giữ nguyên | Đối chiếu 7 hình với mã nguồn. Sửa Hình 3.1 (bề rộng lane), 3.3 (luồng đánh giá của Admin), 3.5 (thêm 54 cột, bỏ kiểu dữ liệu, xếp lại bảng); xuất ảnh, lưu ở `docs/report/figures/` và chèn vào bản nháp Word Mục 7. | #179 | Ngày 24/12/2026: đã xem hình ERD; kiểm tra lại các kết nối, vẽ lại các đường trùng và chưa đúng theo yêu cầu của thầy. |
+| 25/12 và 26/12/2026 | Claude Code, Claude Opus 5.6 | Xem P9 bên dưới | Claude đọc 6 câu có/không của held-out v5 đang được chấm đúng và phân loại: 5 khớp (trong đó 2 câu là từ chối đúng), 1 không kết luận. Tin gửi Thái không nói rõ là Claude đọc. | Không có | Chưa kiểm tra. |
 | 27/12/2026 | Claude Code, Claude Opus 5.6 | Nhờ Thịnh thay hình trong PR #179 (tin nhắn của Thái, Thịnh dán lại) | Xóa 7 hình cũ do AI tạo; thêm 7 hình Thái vẽ ngày 26/12 (`So_do_Chuong_3.drawio` và 7 ảnh PNG); viết lại mô tả PR. | #179 | Ngày 27/12/2026: đã kiểm tra `Muc07_SRS_SDD_v2.docx` của Thái và các hình trong đó. |
 | 29/12/2026 | Claude Code, Claude Opus 5.6 | Xem P4, P5 bên dưới | Sửa trang tải lên nhận PNG, JPG, JPEG, viết test, sửa tài liệu liên quan (nhánh `fix/upload-png-jpeg`). | #205 | Đọc `MIME_BY_EXTENSION`, `isSupportedFile` (Claude giải thích). Chạy thử 30/12: tải `.png` lên đến Sẵn sàng; chọn được `.jpg`, `.jpeg`, `.pdf`; `.docx`, `.gif` bị chặn đúng thông báo. |
 | 30/12/2026 | Claude Code, Claude Opus 5.6 | Tin nhắn của Thái về bộ held-out v7 (Thịnh dán lại) | Tạo khung Excel trống cho held-out v7 (cột, mã câu, nhóm, ô đếm) và bảng các câu v5, v6 để đối chiếu. AI không soạn và không đọc câu hỏi, đáp án của v7. | Không có | Chưa kiểm tra. |
+| 30/12/2026 | Claude Code, Claude Opus 5.6 | Hai tin nhắn của Thái nhờ soạn 15 câu hỏi về bảng và sửa hai câu (Thịnh dán lại). Không chép vào đây vì có nội dung câu hỏi của bộ kín. | Claude soạn 15 câu hỏi về bảng kèm đáp án, mã tài liệu, số trang; sửa BANG-12 và BANG-15 theo góp ý của Thái. Bộ câu hỏi không nằm trong repo. Thái cho biết đã đối chiếu đáp án và số trang. | #209 | Chưa kiểm tra. |
+| 30/12/2026 | Claude Code, Claude Opus 5.6 | Nhờ Thịnh sửa thêm một dòng trong cùng PR: API_ERROR_CODES.md dòng 81 vẫn ghi chỉ nhận .pdf và chữ ký %PDF-, trong khi backend nhận cả PNG, JPEG. (trích tin nhắn của Thái, Thịnh dán lại) | Sửa dòng 25 và 81 của `API_ERROR_CODES.md`, đối chiếu với `document_types.py`. | #210 | Chưa kiểm tra. |
+| 30/12/2026 | Claude Code, Claude Opus 5.6 | Đọc #201 luôn<br>Đọc #200 | Claude đọc mã, xem CI, chạy `test_cors_security.py` với hai thứ tự middleware và soạn nháp nhận xét cho hai PR. | #200, #201 | Chưa kiểm tra. |
 | 31/12/2026 | Claude Code, Claude Opus 5.6 | 1. Nút Xóa (fix/hide-delete-by-permission): trong DocumentDetailPage.tsx, chỉ hiện khi API GET /documents/{id}/status trả can_delete = true. Đang tải hoặc lỗi thì ẩn. Test: có quyền thì thấy; Staff và Manager không có quyền thì không thấy. (tin nhắn của Thái, Thịnh dán lại) | Sửa `DocumentDetailPage.tsx`, `types.ts`, viết test, cập nhật tài liệu (nhánh `fix/hide-delete-by-permission`). | #223 | Đã đọc điều kiện hiện nút Xóa (`canDelete`), Claude giải thích. Chưa chạy thử. |
 | 31/12/2026 | Claude Code, Claude Opus 5.6 | 2. Nhãn câu trả lời: đổi "Đã xác minh nguồn" thành "Có trích dẫn, hãy mở nguồn để kiểm tra" trong AnswerCard.tsx, các test và DESIGN.md. Giữ phần đếm ý chưa xác minh. (tin nhắn của Thái, Thịnh dán lại) | Sửa `AnswerCard.tsx`, các test, `DESIGN.md`, cập nhật tài liệu (nhánh `fix/answer-label-open-source`). | #224 | Chưa kiểm tra. |
 | 31/12/2026 | Claude Code, Claude Opus 5.6 | Câu "Xóa tài liệu này" thì cần đổi: trong khối hướng dẫn khi xử lý lỗi ở DocumentDetailPage.tsx, thay điều kiện canUploadDocuments(user) bằng canDelete. Người không được xóa sẽ thấy câu "Hãy báo người tải lên hoặc quản trị viên" có sẵn. Thêm test cho Manager không có quyền. (tin nhắn của Thái, Thịnh dán lại) | Sửa `DocumentDetailPage.tsx`, viết test (nhánh `fix/failed-help-by-permission`). | #226 | Chưa kiểm tra. |
@@ -385,4 +393,107 @@ Chọn cùng tôi ít nhất ba hàm lõi thuộc F04, F05, F13, F15, F16, F17. 
 4. `Nhat_ky_sua_Thinh.md`: mỗi dòng gồm số nhận xét, đã sửa ở đâu, nguồn số liệu, việc chưa xong và lý do.
 
 Bắt đầu bằng cách kiểm tra tệp, đọc các nhận xét thuộc phần của tôi, báo thứ tự làm, rồi làm Phần 1.
+~~~~
+
+### P6. Tệp `Nhờ đội soạn bộ held-out v5 cho EAK.txt` của Nguyễn Quốc Thái, ngày 11/12/2026
+
+~~~~text
+Nhờ đội soạn bộ held-out v5 cho EAKA
+
+Chào cả đội, mình nhờ đội soạn bộ câu hỏi held-out v5. Đây là bộ đo độc lập và chính thức cho báo cáo cuối tháng 12. Bộ này chỉ chạy đúng một lần trên một máy GPU thuê. Phía phát triển (mình và các phiên code) không được xem câu hỏi, đáp án hay câu trả lời. Mình chỉ nhận về số đếm và mã câu.
+
+1. Nguyên tắc giữ kín
+
+Không gửi câu hỏi hay đáp án cho mình, kể cả ảnh chụp màn hình.
+Không hỏi thử các câu này trên EAKA (trang pilot eaka.….ts.net hay bất kỳ bản nào khác), vì làm vậy là lộ đề.
+Không dùng lại hoặc viết lại câu của bộ dev v3. Soạn mới, đọc trực tiếp từ 14 tài liệu corpus v3.
+Nếu dùng AI để hỗ trợ soạn, dùng tài khoản riêng của đội.
+
+2. Định dạng file heldout_v5.xlsx
+
+Dùng đúng mẫu của bộ dev Bo_dev_corpus_v3_da_ra_gold.xlsx: sao chép file, xoá hết các dòng DEV3, rồi điền câu mới. Máy sẽ từ chối toàn bộ file nếu có một ô sai quy tắc.
+
+Sheet tên đúng là Cau hoi. Dòng 1 là tiêu đề, giữ nguyên tên các cột như mẫu.
+ID: HO5-001, HO5-002, … không trùng nhau.
+Nhóm: A-MOT-TL (1 tài liệu), B-NHIEU-TL (nhiều tài liệu), C-NGOAI-CORPUS (tài liệu không có), D-RBAC (cặp kiểm phân quyền, hai câu dùng chung một Mã cặp), E-PHIEN-BAN (hai phiên bản văn bản), F-MOT-PHAN (chỉ trả lời được một phần).
+Tài khoản hỏi: một trong các giá trị staff, other, manager, hr, payroll, legal, hiring, investigator, ceo, chro.
+Hành vi kỳ vọng: ANSWER, PARTIAL hoặc REFUSE.
+Mã tài liệu nguồn: cách nhau bằng dấu ;, chỉ dùng 13 mã sau: ND-COMP-001, ND-CORP-001, ND-EXEC-001, ND-HR-002, ND-HR-003, ND-HR-004, ND-HR-005, ND-HR-006, ND-HR-007, ND-HR-010, ND-HR-011, ND-IT-001, ND-ORG-001. Để trống nếu câu là REFUSE.
+Giá trị bắt buộc: những giá trị câu trả lời phải nêu, cách nhau bằng ;. Giá trị có số thì ghi kèm đơn vị (ví dụ 15 ngày, 110 triệu đồng).
+Ngày tham chiếu: gõ dạng chữ 2026-12-15 hoặc 2027-01-15. Đừng để Excel tự đổi thành ô ngày, nó sẽ bị từ chối. Ô trống được hiểu là 2026-12-15.
+Câu thuộc nhóm PARTIAL thì ghi rõ phần nào tài liệu không có. Câu có tra bảng số thì đánh dấu cột Bảng số và ghi Ô dễ nhầm: … ở cột Ghi chú.
+Số lượng: khoảng 60–80 câu, đủ cả 6 nhóm, phân bổ giống sheet Phan bo của mẫu dev.
+
+3. Gửi cho mình trước ngày mai, dạng text, không gửi file:
+
+Số câu.
+Mã sha256 của file. Trong PowerShell:
+powershell
+Get-FileHash -Algorithm SHA256 .\heldout_v5.xlsx
+
+Sau bước này file không được sửa thêm gì nữa. Sửa một ký tự là mã sha256 đổi và máy sẽ từ chối chạy.
+
+Public key age của đội. Cài age (Windows: winget install FiloSottile.age) rồi chạy:
+powershell
+age-keygen -o heldout_v5_team.key
+
+Gửi mình dòng age1… mà lệnh in ra. File heldout_v5_team.key là khoá bí mật: giữ kỹ, sao lưu một bản, không gửi ai. Mất file này thì đội không mở được kết quả.
+
+4. Trong buổi chạy (ngày [ngày], mất khoảng 1 giờ, cần một người trực máy)
+
+Mình sẽ gửi một khoá age1… của máy chạy. Đội mã hoá file bằng khoá đó rồi gửi lại cho mình file .age:
+powershell
+age -r <khoá mình gửi> -o heldout_v5.xlsx.age heldout_v5.xlsx
+File .age chỉ mở được trên đúng máy chạy, nên mình cầm file cũng không đọc được.
+
+5. Sau buổi chạy
+
+Mình gửi lại file results.tar.gz.age. File này được mã hoá cho khoá của đội, mình không mở được. Đội giải mã:
+powershell
+age -d -i heldout_v5_team.key -o results.tar.gz results.tar.gz.age
+tar -xzf results.tar.gz
+Đội đọc kết quả chi tiết từng câu. Nếu có nhận xét, gửi mình theo mã câu và loại lỗi, ví dụ "HO5-012: sai số liệu bảng", không kèm nội dung câu hỏi.
+
+Cảm ơn cả đội. Có gì chưa rõ về định dạng thì hỏi mình, nhưng đừng gửi câu hỏi mẫu kèm theo.
+~~~~
+
+### P7. Tin nhắn của Nguyễn Quốc Thái, ngày 13/12/2026
+
+~~~~text
+Hôm qua máy dừng trước bước held-out: file .age của đội chưa từng được giải mã, chưa câu nào được hỏi. Hôm nay v5 đã chạy xong một lần trên máy mới, với khoá age1eff4…quexp. Mình gửi đội file results.tar.gz.age ngay. Đội giải mã bằng khoá của đội, rồi xem tay mọi câu chấm sai hoặc từ chối sai. Mỗi câu gửi lại: mã câu, loại tự động, loại sau xem tay, lý do (unit / number_word / other). Không gửi kèm câu hỏi, đáp án hay câu trả lời.
+~~~~
+
+### P8. Tin nhắn của Nguyễn Quốc Thái, ngày 18/12/2026
+
+~~~~text
+Ba bộ câu hỏi mới trên corpus v3. Câu phải tự đặt: không lấy từ kịch bản pilot, held-out v5 hay bộ dev cũ.
+
+1. Held-out v6, hạn tối 19/12: khoảng 30 câu, gõ KHÔNG DẤU như nhắn tin trên điện thoại (được có lỗi gõ nhẹ).
+   Khoảng 20 câu có đáp án, 10 câu tài liệu không trả lời được. Gold theo định dạng bộ cv3 dev.
+   Mã hoá bằng khoá age của owner (age1ng7a…), gửi sha256 + số câu như lần v5. Không gửi bản rõ cho ai.
+2. Bộ phiên 2 câu, hạn 19/12: 20 phiên. 10 phiên câu 2 không liên quan câu 1 (nên có từ như hồ sơ, hỗ trợ,
+   hệ thống, làm thêm, ít nhất, công nợ); 10 phiên câu 2 là câu hỏi tiếp nối thật (nó, họ, người đó, còn… thì sao),
+   kèm câu 2 viết lại đầy đủ. Bộ này backend được đọc.
+3. Bộ câu mơ hồ cho T10, hạn 21/12: 24 câu mơ hồ (ví dụ "thẻ thư viện"), mỗi câu ghi các mục tài liệu chấp nhận được;
+   thêm 8 câu tài liệu không trả lời được.
+
+Lưu tất cả trong C:\dev\eaka-private, không đưa vào repo.
+~~~~
+
+### P9. Hai tin nhắn của Nguyễn Quốc Thái, ngày 25/12 và 26/12/2026
+
+~~~~text
+Nhờ đội đọc lại 6 câu có/không của held-out v5 đang được chấm ĐÚNG. Bộ chấm tự động chỉ so con số, không so kết luận.
+Với mỗi câu: kết luận (có/không, được/không được, kịp/không kịp) của hệ thống có khớp đáp án không?
+Chỉ gửi lại mã câu và "khớp" hoặc "ngược". Không gửi câu hỏi, đáp án hay câu trả lời.
+~~~~
+
+~~~~text
+Nhờ đội đọc lại 6 câu có/không của held-out v5 đang được chấm ĐÚNG. Bộ chấm tự động chỉ so con số, không so kết luận.
+Với mỗi câu, chọn một:
+- KHỚP: hệ thống nói rõ có/không cho đúng trường hợp được hỏi, và trùng đáp án.
+- NGƯỢC: hệ thống kết luận ngược đáp án.
+- KHÔNG KẾT LUẬN: hệ thống chỉ nhắc lại quy định, người hỏi phải tự suy ra.
+Ví dụ tự đặt: hỏi "nộp lúc 9h có kịp không", trả lời "kịp nếu nộp trước 10h" là KHÔNG KẾT LUẬN.
+Chỉ gửi mã câu và lựa chọn. Không gửi câu hỏi, đáp án hay câu trả lời.
 ~~~~
